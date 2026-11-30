@@ -149,6 +149,8 @@ sched_nav_title: "Programmazione",
     sched_baseline: "Baseline fuori fascia",
     sched_activate_btn: "Attiva Profilo / Scadenza",
     sched_smart_return_btn: "Pianifica Rientro (Smart Return)",
+    sched_save_ok: "✅ Programmazione salvata",
+    sched_save_err: "❌ Errore nel salvataggio della programmazione",
     sched_reset_overrides: "Ripristina tutte le deroghe",
     sched_override_until: "Deroga fino alle",
     sched_restore: "Ripristina",
@@ -291,6 +293,8 @@ sched_nav_title: "Schedule",
     sched_baseline: "Gap Baseline",
     sched_activate_btn: "Activate Profile / Expiry",
     sched_smart_return_btn: "Smart Return Planner",
+    sched_save_ok: "✅ Schedule saved",
+    sched_save_err: "❌ Failed to save schedule",
     sched_reset_overrides: "Reset all overrides",
     sched_override_until: "Override until",
     sched_restore: "Restore",
@@ -433,6 +437,8 @@ sched_nav_title: "Расписание",
     sched_baseline: "Базовый уровень вне интервалов",
     sched_activate_btn: "Активировать профиль / Срок",
     sched_smart_return_btn: "Умное возвращение (Smart Return)",
+    sched_save_ok: "✅ Расписание сохранено",
+    sched_save_err: "❌ Ошибка сохранения расписания",
     sched_reset_overrides: "Сбросить все переопределения",
     sched_override_until: "Переопределение до",
     sched_restore: "Сбросить",
@@ -574,6 +580,8 @@ sched_nav_title: "Programmation",
     sched_baseline: "Ligne de base hors créneau",
     sched_activate_btn: "Activer Profil / Expiration",
     sched_smart_return_btn: "Retour Intelligent (Smart Return)",
+    sched_save_ok: "✅ Programmation enregistrée",
+    sched_save_err: "❌ Échec de l'enregistrement de la programmation",
     sched_reset_overrides: "Réinitialiser toutes les dérogations",
     sched_override_until: "Dérogation jusqu'à",
     sched_restore: "Rétablir",
@@ -715,6 +723,8 @@ sched_nav_title: "Zeitplan",
     sched_baseline: "Basiswert außerhalb",
     sched_activate_btn: "Profil aktivieren / Ablauf",
     sched_smart_return_btn: "Intelligente Rückkehr (Smart Return)",
+    sched_save_ok: "✅ Zeitplan gespeichert",
+    sched_save_err: "❌ Fehler beim Speichern des Zeitplans",
     sched_reset_overrides: "Alle Übersteuerungen zurücksetzen",
     sched_override_until: "Übersteuerung bis",
     sched_restore: "Zurücksetzen",
@@ -855,6 +865,8 @@ sched_nav_title: "Programación",
     sched_baseline: "Línea base fuera de bloque",
     sched_activate_btn: "Activar Perfil / Caducidad",
     sched_smart_return_btn: "Retorno Inteligente (Smart Return)",
+    sched_save_ok: "✅ Programación guardada",
+    sched_save_err: "❌ Error al guardar la programación",
     sched_reset_overrides: "Restablecer todas las anulaciones",
     sched_override_until: "Anulación hasta",
     sched_restore: "Restablecer",
@@ -6343,6 +6355,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this._lastHaScheduleJson = "";
     this._rendered = false;
     this._refreshTimer = null;
+    this._toastTimer = null;
   }
 
   setConfig(config) {
@@ -6382,6 +6395,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     if (this._refreshTimer) {
       clearInterval(this._refreshTimer);
       this._refreshTimer = null;
+    }
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
     }
   }
 
@@ -7399,6 +7416,39 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         }
         .radar-item-left { display: flex; flex-direction: column; gap: 2px; }
         .radar-item-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+        .sched-toast {
+          position: fixed;
+          bottom: 20px;
+          right: 20px;
+          z-index: 1200;
+          padding: 10px 16px;
+          border-radius: 10px;
+          font-size: 0.85rem;
+          font-weight: 600;
+          color: #f8fafc;
+          background: rgba(15, 23, 42, 0.95);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+          opacity: 0;
+          transform: translateY(8px);
+          pointer-events: none;
+          transition: opacity 0.2s ease, transform 0.2s ease;
+          max-width: min(360px, calc(100vw - 32px));
+        }
+        .sched-toast.visible {
+          opacity: 1;
+          transform: translateY(0);
+        }
+        .sched-toast.success {
+          background: rgba(6, 78, 59, 0.95);
+          border-color: rgba(52, 211, 153, 0.55);
+          color: #d1fae5;
+        }
+        .sched-toast.error {
+          background: rgba(127, 29, 29, 0.95);
+          border-color: rgba(248, 113, 113, 0.6);
+          color: #fee2e2;
+        }
       </style>
       <ha-card>
         <div id="header-container"></div>
@@ -7406,6 +7456,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         <div id="editor-container"></div>
         <div id="preset-matrix-container"></div>
         <div id="modal-container"></div>
+        <div id="sched-toast" class="sched-toast" role="status" aria-live="polite"></div>
       </ha-card>
     `;
 
@@ -8280,14 +8331,38 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     }
   }
 
-  _saveProfileToServer(profileId, profObj) {
+  _showSaveToast(message, isError = false) {
+    const toast = this.shadowRoot?.querySelector('#sched-toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.className = `sched-toast visible ${isError ? 'error' : 'success'}`;
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+    }
+    this._toastTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+      this._toastTimer = null;
+    }, isError ? 5000 : 3000);
+  }
+
+  async _saveProfileToServer(profileId, profObj) {
     if (!this._hass) return;
-    this._hass.callService('multizone_thermostat', 'save_schedule_profile', {
-      profile_id: profileId,
-      name: profObj.name || profileId,
-      baseline_preset: profObj.baseline_preset || 'eco',
-      days: profObj.days || {}
-    });
+    try {
+      await this._hass.callService('multizone_thermostat', 'save_schedule_profile', {
+        profile_id: profileId,
+        name: profObj.name || profileId,
+        baseline_preset: profObj.baseline_preset || 'eco',
+        days: profObj.days || {}
+      });
+      this._showSaveToast(this._t('sched_save_ok') || '✅ Schedule saved', false);
+    } catch (err) {
+      console.error('[Multizone Scheduler] save_schedule_profile failed:', err);
+      this._localScheduleCache = null;
+      this.renderMatrixRows();
+      const baseErr = this._t('sched_save_err') || '❌ Failed to save schedule';
+      const detail = err && err.message ? `: ${err.message}` : '';
+      this._showSaveToast(`${baseErr}${detail}`, true);
+    }
   }
 
   updateCurrentTimeIndicator() {

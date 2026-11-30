@@ -1,5 +1,19 @@
 # Changelog
 
+## [6.0.27] - 2026-11-30
+### Fix: PID Overshoot Integral Bleed, Scheduler Save Feedback, PWM Cold-Start & Sensor Reporting Docs
+- **PID Overshoot Integral Bleed (`pid.py`)**:
+  - Added exponential integral bleed (`OVERSHOOT_BLEED_MIN_THRESHOLD = 0.15 °C`, `OVERSHOOT_BLEED_TAU = 120s`, `OVERSHOOT_BLEED_MIN_TAU = 30s`) when room temperature exceeds target beyond `hot_tolerance` (`error <= -bleed_threshold`) with positive integral, clearing windup cleanly without disturbing steady-state holding around the setpoint.
+- **Scheduler Card Save Confirmation & Error Toast (`scheduler_card.js`, `01_translations.js`)**:
+  - Made `_saveProfileToServer` await `multizone_thermostat.save_schedule_profile` with `try/catch`, showing localized green confirmation or red error toast banners across all 6 languages (`it`, `en`, `ru`, `fr`, `de`, `es`) and rolling back the optimistic local cache on error.
+- **PWM Cold-Start ON-Window Fix (`pwm_engine.py`)**:
+  - Backported the `PWMEngine(phase_locked=True)` cold-start fix (`0 -> >0` demand) so fresh heating calls arriving in the second half of a grid window start immediately at `now` instead of skipping the first ON pulse.
+- **Service Schema & Documentation (`services.yaml`, `docs/wiki/*`)**:
+  - Aligned `set_pid_parameters` `ki` upper bound in `services.yaml` to `10.0`.
+  - Added FAQ #11, troubleshooting row, and Setup Wizard tip (EN/IT) explaining how to tune wireless/battery temperature sensor reporting intervals (`<= 0.2 °C`, `10–15 min` max interval).
+- **Automated Tests**:
+  - Added `tests/test_pid_overshoot_bleed.py` covering overshoot bleed, `dt`-invariance, steady-state preservation, and Scheduler Card bundle verification.
+
 ## [6.0.26] - 2026-11-28
 ### Fix & Upgrade: SIMC Autotuner, Sensorless Thermal Model, Anti-Chattering PWM & Live PID Demand Telemetry
 - **SIMC Autotuner, OLS Reaction Curve & Weekly EMA Guardrail (`autotune.py`, `zone_controller.py`, `sensor.py`)**:

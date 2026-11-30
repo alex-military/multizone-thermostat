@@ -88,6 +88,17 @@ Brevi correnti d'aria, finestre aperte o micro-oscillazioni da `0.1 °C` delle s
 
 ---
 
+### 11. Perché i sensori di temperatura a batteria si aggiornano a salti di `0.5–1.0 °C` o causano overshoot del PID? (Reporting Wireless / Zigbee)
+Anche i sensori a batteria con buona risoluzione nativa (Zigbee, Thread o BLE—come Sonoff SNZB-02P/02D, Aqara, Tuya, IKEA, ecc.) escono spesso con impostazioni di risparmio energetico molto conservative (es. `max_rep_interval = 3600 s` e `min_rep_change = 50–100`, cioè `0.5–1.0 °C`). Durante il riscaldamento il sensore resta "silenzioso" per 30–60 minuti finché non scatta un gradino ampio, causando ritardi nello spegnimento, accumulo integrale (windup) e apprendimento termico impreciso.
+* In **Zigbee2MQTT** (Dispositivo → scheda **Reporting**) o **ZHA**, imposta i parametri del cluster `msTemperatureMeasurement` / `measuredValue` su:
+  * **Intervallo min rep:** `30–60` s
+  * **Intervallo max rep:** `600–900` s (10–15 min)
+  * **Cambio min rep:** `20` (`0.20 °C`, miglior compromesso precisione/batteria; oppure `10` = `0.10 °C` se supportato dal firmware)
+* **Suggerimento per sensori a batteria in sleep:** clicca prima **Applica (`✓`)** e subito dopo sveglia il sensore (1–2 pressioni brevi del pulsantino entro pochi secondi) così riceve i comandi prima del timeout.
+* Dopo aver migliorato il reporting, conviene premere **`Reset Autotuner`** sulle zone interessate per far ricalcolare modello termico e PID su rampe pulite.
+
+---
+
 ## 🛠️ Guida alla Diagnostica & Debug
 
 ### Abilitazione dei Log Dettagliati
@@ -116,3 +127,4 @@ Dopo aver salvato, riavvia Home Assistant e accedi a **Impostazioni → Sistema 
 | `HOLD_TRV_CLOSED` ritarda l'avvio generatore | Le TRV della zona in richiesta risultano ancora chiuse (`<= 10%` o `idle`/`off`) | `HOLD_TRV_CLOSED` trattiene l'avvio fino a max 120 s in attesa apertura TRV, poi applica l'eventuale `valve_delay` (> 0 s); verifica reattività TRV e `trv_control_mode`. |
 | Allarme diagnostico `trv_not_opening` | Richiesta zona > 20% e `boiler_on` > 5 min con tutte le TRV chiuse/`idle` | Allarme non bloccante: controlla batterie TRV, copertura Zigbee/Thread, spillo valvola o entità `trv_sensor_selects` / calibrazione. |
 | Pressione OpenTherm sotto 0.8 Bar | Perdita d'acqua nel circuito o vaso di espansione scarico | Reintegrare l'acqua tramite il rubinetto di carico della caldaia fino a raggiungere 1.2–1.5 Bar. |
+| La temperatura della stanza salta di `0.5–1.0 °C` alla volta / PID lento a chiudere | Soglia di reporting di fabbrica del sensore a batteria troppo larga (`repChange = 50–100`, `maxRep = 3600 s`) | Riduci il reporting di `msTemperatureMeasurement` in Zigbee2MQTT/ZHA a `min: 30–60 s`, `max: 600–900 s`, `change: 20` (`0.20 °C`) svegliando il sensore al salvataggio (vedi FAQ #11). |

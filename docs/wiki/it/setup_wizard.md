@@ -81,7 +81,7 @@ La schermata di creazione della stanza raccoglie tutti i componenti tramite sezi
 
 * **Impostazioni Principali**:
   * **Nome Stanza (`name`)**: Etichetta visualizzata nella dashboard (es. "Salone", "Camera Matrimoniale").
-  * **Sensore Temperatura Principale (`temp_sensor`)**: Il termometro di riferimento posto ad altezza d'uomo (`sensor.*`).
+  * **Sensore Temperatura Principale (`temp_sensor`)**: Il termometro di riferimento posto ad altezza d'uomo (`sensor.*`). Per sensori wireless/a batteria (Zigbee, Thread, BLE), imposta il reporting a `<= 0.2 °C` e max `10–15 min` per evitare salti da `0.5–1.0 °C` che penalizzano PID e autotuning (vedi [FAQ #11](faq_troubleshooting.md)).
   * **Sensore Umidità (`humidity_sensor`)** *(Opzionale)*: Usato per il calcolo del punto di rugiada e protezione anti-condensa in raffrescamento idronico.
   * **Tipo Terminale (`emitter_type`)**: Seleziona `radiator` *(default)*, `underfloor` (pavimento radiante) o `fancoil` per calibrare curve di mandata e limiti di sicurezza.
   * **Temperatura Target di Base (`target_temperature`)**: Setpoint iniziale (default: `20.0 °C`, regolabile a passi di `0.1 °C`).

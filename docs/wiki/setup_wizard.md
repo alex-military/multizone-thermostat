@@ -81,7 +81,7 @@ Organized into collapsible accordion sections:
 
 * **Main Settings**:
   * **Room Name (`name`)**: Display label in the dashboard (e.g. "Living Room", "Master Bedroom").
-  * **Primary Temperature Sensor (`temp_sensor`)**: Eye-level reference thermometer (`sensor.*`).
+  * **Primary Temperature Sensor (`temp_sensor`)**: Eye-level reference thermometer (`sensor.*`). For wireless/battery sensors (Zigbee, Thread, BLE), configure reporting to `<= 0.2 °C` and `10–15 min` max interval so PID and autotuning don't wait on `0.5–1.0 °C` jumps (see [FAQ #11](faq_troubleshooting.md)).
   * **Humidity Sensor (`humidity_sensor`)** *(Optional)*: Used for indoor dew-point anti-condensation protection during hydronic cooling.
   * **Emitter Type (`emitter_type`)**: Choose `radiator` *(default)*, `underfloor`, or `fancoil` to tailor flow curves and safety ceilings.
   * **Base Target Temperature (`target_temperature`)**: Initial setpoint (default: `20.0 °C`, configurable in `0.1 °C` increments).

@@ -202,7 +202,7 @@ set_pid_parameters:
       selector:
         number:
           min: 0.0
-          max: 1.0
+          max: 10.0
           step: any
           mode: box
     kd:
