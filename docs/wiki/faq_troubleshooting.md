@@ -88,6 +88,17 @@ Brief drafts, open windows, or `0.1 °C` wireless sensor quantization jitter use
 
 ---
 
+### 11. Why do battery temperature sensors update in `0.5–1.0 °C` jumps or cause PID overshoot? (Wireless / Zigbee Reporting)
+Even high-resolution battery sensors (Zigbee, Thread, or BLE—such as Sonoff SNZB-02P/02D, Aqara, Tuya, or IKEA sensors) often ship with conservative power-saving reporting defaults (e.g., `max_rep_interval = 3600 s` and `min_rep_change = 50–100`, i.e. `0.5–1.0 °C`). While heating, the sensor stays silent for 30–60 minutes until a large jump occurs, causing delayed shutoff, integral windup, and coarse thermal learning.
+* In **Zigbee2MQTT** (Device → **Reporting** tab) or **ZHA**, tune the `msTemperatureMeasurement` / `measuredValue` reporting parameters to:
+  * **Min reporting interval:** `30–60` s
+  * **Max reporting interval:** `600–900` s (10–15 min)
+  * **Min reportable change:** `20` (`0.20 °C`, recommended battery/precision balance; or `10` = `0.10 °C` where supported by firmware)
+* **Sleepy battery device tip:** Click **Apply** first, then immediately wake the sensor (1–2 brief button presses within a few seconds) so it receives the configuration before timing out.
+* After tightening sensor reporting, consider pressing **`Reset Autotuner`** on affected zones so the thermal model and PID re-learn cleanly from high-resolution ramps.
+
+---
+
 ## 🛠️ Diagnostics & Debug Logging
 
 ### Enabling Debug Logs
@@ -116,3 +127,4 @@ Restart Home Assistant and view logs under **Settings → System → Logs**.
 | `HOLD_TRV_CLOSED` delays generator start | Demanding zone TRVs still report closed (`<= 10%` or `idle`/`off`) | `HOLD_TRV_CLOSED` holds start up to 120 s max until TRVs open, followed by `valve_delay` if > 0 s; verify TRV responsiveness and `trv_control_mode`. |
 | `trv_not_opening` diagnostic alert | Zone demand > 20% & `boiler_on` > 5 min while all zone TRVs remain closed/`idle` | Non-blocking alert: check TRV batteries, Zigbee/Thread link, valve pin, or `trv_sensor_selects` / calibration entities. |
 | OpenTherm pressure below 0.8 Bar | Low water pressure in heating loop | Use the boiler filling loop valve to repressurize the system to 1.2–1.5 Bar. |
+| Room temperature updates only in `0.5–1.0 °C` jumps / slow PID shutoff | Battery sensor default reporting threshold is too coarse (`repChange = 50–100`, `maxRep = 3600 s`) | Lower `msTemperatureMeasurement` reporting in Zigbee2MQTT/ZHA to `min: 30–60 s`, `max: 600–900 s`, `change: 20` (`0.20 °C`) and wake the sensor while applying (see FAQ #11). |

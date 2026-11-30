@@ -23,6 +23,9 @@ class PID:
     MIN_SPAN_FRACTION = 1.0 / 3.0
     MIN_DERIVATIVE_TEMP_SPAN = 0.105
     INTEGRAL_DEADBAND = 0.03
+    OVERSHOOT_BLEED_MIN_THRESHOLD = 0.15
+    OVERSHOOT_BLEED_TAU = 120.0
+    OVERSHOOT_BLEED_MIN_TAU = 30.0
     error: float
 
     def __init__(self, kp, ki, kd, ke=0, out_min=float('-inf'), out_max=float('+inf'),
@@ -354,6 +357,19 @@ class PID:
             min_i = self._out_min - self._external
             max_i = self._out_max - self._external
             self._integral = max(min(self._integral, max_i), min_i)
+
+            # Accelerated overshoot integral bleed: if room temperature exceeds target
+            # beyond hot_tolerance (error <= -bleed_threshold), exponentially bleed
+            # positive integral windup so heating/cooling shuts off promptly without
+            # disturbing steady-state holding around the setpoint.
+            bleed_threshold = max(self.OVERSHOOT_BLEED_MIN_THRESHOLD, float(self._hot_tolerance))
+            if self._integral > 0.0 and self._error <= -bleed_threshold and dt_int > 0.0:
+                excess = (-self._error) - bleed_threshold
+                tau = max(
+                    self.OVERSHOOT_BLEED_MIN_TAU,
+                    self.OVERSHOOT_BLEED_TAU / (1.0 + excess / 0.3),
+                )
+                self._integral *= math.exp(-dt_int / tau)
 
             pre_backcalc_total = self._proportional + self._integral + self._derivative + self._external
 

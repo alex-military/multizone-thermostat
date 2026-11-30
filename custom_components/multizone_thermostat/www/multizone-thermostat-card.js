@@ -272,6 +272,8 @@ sched_nav_title: "Programmazione",
     btn_save: "Salva",
     sched_no_change_baseline: "⏸️ Nessuna modifica / Baseline",
     sched_save_slot: "💾 Salva Fascia",
+    sched_save_ok: "✅ Programmazione salvata",
+    sched_save_err: "❌ Errore nel salvataggio della programmazione",
     sched_permanent: "Permanente (Nessuna scadenza)",
     sched_arrival_label: "Orario di Rientro Previsto:",
     sched_plan_return: "Pianifica Rientro",
@@ -506,6 +508,8 @@ sched_nav_title: "Schedule",
     btn_save: "Save",
     sched_no_change_baseline: "⏸️ No change / Baseline",
     sched_save_slot: "💾 Save Slot",
+    sched_save_ok: "✅ Schedule saved",
+    sched_save_err: "❌ Failed to save schedule",
     sched_permanent: "Permanent (No expiration)",
     sched_arrival_label: "Expected Arrival Time:",
     sched_plan_return: "Plan Return",
@@ -740,6 +744,8 @@ sched_nav_title: "Расписание",
     btn_save: "Сохранить",
     sched_no_change_baseline: "⏸️ Без изменений / База",
     sched_save_slot: "💾 Сохранить слот",
+    sched_save_ok: "✅ Расписание сохранено",
+    sched_save_err: "❌ Ошибка сохранения расписания",
     sched_permanent: "Постоянно (Без срока)",
     sched_arrival_label: "Ожидаемое время возврата:",
     sched_plan_return: "Запланировать возврат",
@@ -973,6 +979,8 @@ sched_nav_title: "Programmation",
     btn_save: "Enregistrer",
     sched_no_change_baseline: "⏸️ Aucun changement / Base",
     sched_save_slot: "💾 Enregistrer créneau",
+    sched_save_ok: "✅ Programmation enregistrée",
+    sched_save_err: "❌ Échec de l'enregistrement de la programmation",
     sched_permanent: "Permanent (Sans expiration)",
     sched_arrival_label: "Heure de retour prévue :",
     sched_plan_return: "Planifier le retour",
@@ -1206,6 +1214,8 @@ sched_nav_title: "Zeitplan",
     btn_save: "Speichern",
     sched_no_change_baseline: "⏸️ Keine Änderung / Basis",
     sched_save_slot: "💾 Zeitfenster speichern",
+    sched_save_ok: "✅ Zeitplan gespeichert",
+    sched_save_err: "❌ Fehler beim Speichern des Zeitplans",
     sched_permanent: "Dauerhaft (Kein Ablauf)",
     sched_arrival_label: "Erwartete Rückkehrzeit:",
     sched_plan_return: "Rückkehr planen",
@@ -1439,6 +1449,8 @@ sched_nav_title: "Programación",
     btn_save: "Guardar",
     sched_no_change_baseline: "⏸️ Sin cambios / Base",
     sched_save_slot: "💾 Guardar Franja",
+    sched_save_ok: "✅ Programación guardada",
+    sched_save_err: "❌ Error al guardar la programación",
     sched_permanent: "Permanente (Sin caducidad)",
     sched_arrival_label: "Hora prevista de llegada:",
     sched_plan_return: "Planificar Regreso",
@@ -9880,6 +9892,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this._rendered = false;
     this._refreshTimer = null;
     this._presetRefreshTimer = null;
+    this._toastTimer = null;
   }
 
   setConfig(config) {
@@ -9935,6 +9948,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     if (this._presetRefreshTimer) {
       clearTimeout(this._presetRefreshTimer);
       this._presetRefreshTimer = null;
+    }
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
     }
   }
 
@@ -11033,6 +11050,39 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         }
         .radar-item-left { display: flex; flex-direction: column; gap: 2px; }
         .radar-item-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+        .sched-toast {
+          position: fixed;
+          bottom: 20px;
+          right: 20px;
+          z-index: 1200;
+          padding: 10px 16px;
+          border-radius: 10px;
+          font-size: 0.85rem;
+          font-weight: 600;
+          color: #f8fafc;
+          background: rgba(15, 23, 42, 0.95);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+          opacity: 0;
+          transform: translateY(8px);
+          pointer-events: none;
+          transition: opacity 0.2s ease, transform 0.2s ease;
+          max-width: min(360px, calc(100vw - 32px));
+        }
+        .sched-toast.visible {
+          opacity: 1;
+          transform: translateY(0);
+        }
+        .sched-toast.success {
+          background: rgba(6, 78, 59, 0.95);
+          border-color: rgba(52, 211, 153, 0.55);
+          color: #d1fae5;
+        }
+        .sched-toast.error {
+          background: rgba(127, 29, 29, 0.95);
+          border-color: rgba(248, 113, 113, 0.6);
+          color: #fee2e2;
+        }
       </style>
       <ha-card>
         <div id="header-container"></div>
@@ -11040,6 +11090,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         <div id="editor-container"></div>
         <div id="preset-matrix-container"></div>
         <div id="modal-container"></div>
+        <div id="sched-toast" class="sched-toast" role="status" aria-live="polite"></div>
       </ha-card>
     `;
 
@@ -11938,15 +11989,39 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     }
   }
 
+  _showSaveToast(message, isError = false) {
+    const toast = this.shadowRoot?.querySelector('#sched-toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.className = `sched-toast visible ${isError ? 'error' : 'success'}`;
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+    }
+    this._toastTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+      this._toastTimer = null;
+    }, isError ? 5000 : 3000);
+  }
+
   async _saveProfileToServer(profileId, profObj) {
     if (!this._hass) return;
-    await this._hass.callService('multizone_thermostat', 'save_schedule_profile', {
-      profile_id: profileId,
-      name: profObj.name || profileId,
-      baseline_preset: profObj.baseline_preset || 'eco',
-      days: profObj.days || {},
-      profile: profObj
-    });
+    try {
+      await this._hass.callService('multizone_thermostat', 'save_schedule_profile', {
+        profile_id: profileId,
+        name: profObj.name || profileId,
+        baseline_preset: profObj.baseline_preset || 'eco',
+        days: profObj.days || {},
+        profile: profObj
+      });
+      this._showSaveToast(this._t('sched_save_ok') || '✅ Schedule saved', false);
+    } catch (err) {
+      console.error('[Multizone Scheduler] save_schedule_profile failed:', err);
+      this._localScheduleCache = null;
+      this.renderMatrixRows();
+      const baseErr = this._t('sched_save_err') || '❌ Failed to save schedule';
+      const detail = err && err.message ? `: ${err.message}` : '';
+      this._showSaveToast(`${baseErr}${detail}`, true);
+    }
   }
 
   updateCurrentTimeIndicator() {

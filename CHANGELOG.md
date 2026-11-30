@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.1.0-beta.23] - 2026-11-30
+### Fix: PID Overshoot Integral Bleed, Scheduler Save Feedback & Sensor Reporting Docs
+- **PID Overshoot Integral Bleed (`pid.py`)**:
+  - Added exponential integral bleed (`OVERSHOOT_BLEED_MIN_THRESHOLD = 0.15 °C`, `OVERSHOOT_BLEED_TAU = 120s`, `OVERSHOOT_BLEED_MIN_TAU = 30s`) when room temperature exceeds target beyond `hot_tolerance` (`error <= -bleed_threshold`) with positive integral, clearing windup cleanly in both heating and cooling modes without disturbing steady-state holding around the setpoint.
+- **Scheduler Card Save Confirmation & Error Toast (`scheduler_card.js`, `01_translations.js`)**:
+  - Added `try/catch` error handling and localized save confirmation/error toast banners (`sched_save_ok` / `sched_save_err`) across all 6 languages (`it`, `en`, `ru`, `fr`, `de`, `es`), with optimistic local cache rollback if `save_schedule_profile` fails.
+- **Documentation (`docs/wiki/*`)**:
+  - Added FAQ #11, troubleshooting row, and Setup Wizard tip (EN/IT) explaining how to tune wireless/battery temperature sensor reporting intervals (`<= 0.2 °C`, `10–15 min` max interval).
+- **Automated Tests**:
+  - Added `tests/test_pid_overshoot_bleed.py` covering overshoot bleed, cooling symmetry, `dt`-invariance, steady-state preservation, and Scheduler Card bundle verification.
+
 ## [6.1.0-beta.22] - 2026-11-28
 ### Feat: Dedicated Adaptive Telemetry & Charts Subview, Support Snapshot & 4-Dashboard Live Simulator
 - **Dedicated `telemetria` Subview & Auto-Discovered `multizone-thermostat-telemetry-card` (`chart_engine.js`, `telemetry_card.js`, `dashboard_strategy.js`)**:
