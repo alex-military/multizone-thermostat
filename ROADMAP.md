@@ -84,6 +84,7 @@ Multizone Thermostat transforms Home Assistant into an **autonomous, self-learni
   - Dual-track isolated preset memory (`presets_heat` and `presets_cool`).
   - Visual Twin Lovelace cards with 14px dial stroke, direct arc touch, and active heat source badges.
 - [x] **Native Adaptive Telemetry & PID/Plant Charts Card (`v6.1.0-beta.22`)**: Dedicated `telemetria` subview (`multizone-thermostat-telemetry-card`) with 100% auto-discovery, zero-dependency interactive SVG charts adapting automatically to control mode (Smart PID vs Hysteresis), actuator class, and central generator (`opentherm`, `relay`, `heat_pump`, `centralized`), plus one-click **`📋 Copy Support Snapshot`** and modal fallback for custom dashboards.
+- [x] **Flexible Zone Roles (`hydronic`, `diagnostic_only`, `independent` — `v6.1.0-beta.24`)**: Per-zone role selection allowing sensor-only passive diagnostic zones (`cooling_rate`, `k_loss`, Energy Class, anomaly monitoring without actuators or boiler calls, upgradable later while preserving `thermal_models`) and standalone `independent` climate/PID/scheduler zones isolated from central heating generators.
 
 ---
 

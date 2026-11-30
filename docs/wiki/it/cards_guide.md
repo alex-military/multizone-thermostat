@@ -134,6 +134,7 @@ Visualizza le prestazioni dell'involucro edilizio e i parametri termici fisici d
 * **Livello Batteria TRV**: Monitoraggio universale dello stato di carica delle valvole termostatiche Zigbee / Z-Wave.
 * **Pannello PID Stagionale Live**: Mostra i valori `Kp`, `Ki` e `Kd` della stagione attiva (`heat`/`cool`) in 3 riquadri interattivi. Facendoci clic si apre il modal protetto con le schede **Override Manuale** e **Baseline Auto EMA** (`Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000`, modalità PI puro preservata con `Kd = 0.0`) e il pulsante **Ripristina Backup** pre-reset quando disponibile.
 * **Controlli Interattivi**: Possibilità di ciclare la modalità della stanza o abilitare l'Apporto Passivo direttamente dalla card.
+* **Supporto Ruoli Zona (`zone_role`)** <span class="badge-beta">BETA</span>: Si adatta automaticamente alle zone **`diagnostic_only`** (rilevate tramite `sensor.<zona>_energy_class` in `multizone-thermostat-diagnostics`, mostra la temperatura live da `temp_sensor` e un badge Diagnostico non cliccabile nascondendo Dimensionamento Radiatore e pannello PID) e alle zone **`independent`** (badge Indipendente non cliccabile).
 
 ```yaml
 type: custom:multizone-thermostat-zone-energy-card
@@ -149,7 +150,7 @@ Studio grafico SVG nativo a schermo intero (griglia **2×2**) con **autodiscover
 
 * **Motore SVG Nativo Zero-Dipendenze**: Grafici a doppio asse Y alimentati direttamente dallo storico nativo Recorder di Home Assistant (`6h` / `24h` / `48h` / `7g`), con crosshair e tooltip interattivi al passaggio del mouse/tap.
 * **Grafici Impianto Adattivi al Generatore**: Commuta automaticamente la vista in base a `boiler_type` (`opentherm`: Mandata/Ritorno/Condensa `55 °C`/Modulazione/ACS + `ΔT`; `relay`: `Master Demand` + impulsi PWM singolo ciclo + `cicli/h`; `heat_pump`: PDC/Esterna + Batteria SoC/Surplus FV; `centralized`: Demand + runtime), affiancata dal grafico **Contributo Zone vs Master Demand**.
-* **Grafici Zona Adattivi a Modalità e Attuatore**: Temperatura/Setpoint/Domanda (con fasce grigie `window_open` e impulsi PWM ON/OFF), modello fisico a 7 giorni (`Heating Rate`, `Cooling Rate`, `Thermal Inertia`, `k_loss`), scomposizione live **`P / I / D / Weather FF`** (oppure `Errore ΔT` vs banda `±0.3 °C` in fase Isteresi) e barre visuali di bilancio output.
+* **Grafici Zona Adattivi a Modalità e Attuatore**: Temperatura/Setpoint/Domanda (con fasce grigie `window_open` e impulsi PWM ON/OFF), modello fisico a 7 giorni (`Heating Rate`, `Cooling Rate`, `Thermal Inertia`, `k_loss`), scomposizione live **`P / I / D / Weather FF`** (oppure `Errore ΔT` vs banda `±0.3 °C` in fase Isteresi) e barre visuali di bilancio output. Per le zone **`diagnostic_only`** passa automaticamente alla vista a 2 pannelli **Temperatura Sensore + Cooling Rate / `k_loss`**.
 * **Pulsante Rapido `📋 Copia Snapshot Supporto`**: Copia negli appunti un riepilogo diagnostico pulito con stato impianto/zona, guadagni PID, termini P/I/D live e parametri termici per facilitare segnalazioni su GitHub o Forum.
 
 ```yaml

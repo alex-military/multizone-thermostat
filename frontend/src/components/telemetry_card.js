@@ -100,12 +100,33 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       if (isFallback && !zones.some((z) => z.climate === entityId)) {
         let title = (states[entityId] && states[entityId].attributes && states[entityId].attributes.friendly_name) || entityId;
         title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
-        zones.push({ climate: entityId, title });
+        const zoneRole = (states[entityId] && states[entityId].attributes && states[entityId].attributes.zone_role) || 'hydronic';
+        zones.push({ climate: entityId, title, zoneRole });
+      }
+    }
+    for (const entityId of keys) {
+      if (!entityId.startsWith('sensor.')) continue;
+      const attrs = states[entityId] && states[entityId].attributes;
+      if (!attrs || attrs.zone_role !== 'diagnostic_only' || !attrs.zone_id) continue;
+      const zoneId = attrs.zone_id;
+      if (!zones.some((z) => z.climate === zoneId)) {
+        let title = attrs.zone_name || attrs.friendly_name || zoneId;
+        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '').replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+        zones.push({
+          climate: zoneId,
+          title,
+          zoneRole: 'diagnostic_only',
+          tempSensor: attrs.temp_sensor || null,
+          energyClass: entityId,
+        });
       }
     }
     zones.sort((a, b) => a.title.localeCompare(b.title));
 
     zones.forEach((z) => {
+      if (!z.zoneRole && z.climate && states[z.climate] && states[z.climate].attributes) {
+        z.zoneRole = states[z.climate].attributes.zone_role || 'hydronic';
+      }
       const rawName = z.climate.split('.')[1] || '';
       const slug = rawName.replace(/^multizone_thermostat_/, '');
       const cleanSlug = slug.replace(/^zona_/, '');
@@ -115,7 +136,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       z.heatingRate = keys.find((k) => k.startsWith('sensor.') && (k.includes('heating_rate') || k.includes('velocita_riscaldamento')) && matchFn(k)) || null;
       z.coolingRate = keys.find((k) => k.startsWith('sensor.') && (k.includes('cooling_rate') || k.includes('velocita_raffrescamento')) && matchFn(k)) || null;
       z.inertia = keys.find((k) => k.startsWith('sensor.') && (k.includes('thermal_inertia') || k.includes('inerzia_termica')) && matchFn(k)) || null;
-      z.energyClass = keys.find((k) => k.startsWith('sensor.') && (k.includes('energy_class') || k.includes('classe_energetica')) && matchFn(k)) || null;
+      z.energyClass = z.energyClass || keys.find((k) => k.startsWith('sensor.') && (k.includes('energy_class') || k.includes('classe_energetica')) && matchFn(k)) || null;
       z.retention = keys.find((k) => k.startsWith('sensor.') && (k.includes('retention') || k.includes('ritenzione')) && matchFn(k)) || null;
       z.sizing = keys.find((k) => k.startsWith('sensor.') && (k.includes('sizing') || k.includes('dimensionamento')) && matchFn(k)) || null;
     });
@@ -138,6 +159,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     }
     const z = zones.find((item) => item.climate === this._target);
     if (!z) return [];
+    if (z.zoneRole === 'diagnostic_only') {
+      return [z.tempSensor, z.coolingRate, z.energyClass].filter(Boolean);
+    }
     return [z.climate, z.demand, z.heatingRate, z.coolingRate, z.inertia].filter(Boolean);
   }
 
@@ -505,6 +529,57 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     const axis7d = this._buildTimeAxis(endMs - 168 * 3600 * 1000, endMs, 42, 168);
     const unit = getTempUnit(this._hass);
 
+    if (zone.zoneRole === 'diagnostic_only') {
+      const ecState = zone.energyClass ? states[zone.energyClass] : null;
+      const ecAttrs = (ecState && ecState.attributes) || {};
+      const tempSensorId = zone.tempSensor || ecAttrs.temp_sensor || null;
+      const tsState = tempSensorId ? states[tempSensorId] : null;
+      const tsHist = tempSensorId ? (histData[tempSensorId] || []) : [];
+
+      const tempS = this._sampleSeries(tsHist, tsState, startMs, endMs, N, (ev) => {
+        const v = parseFloat(ev.state);
+        return !isNaN(v) ? celsiusToDisplay(v, this._hass) : null;
+      });
+      const [tMin, tMax] = this._computeBounds([tempS], 0.8, 16, 26);
+
+      const panel1 = {
+        title: `${this._t('temp_detected')} (${this._timeframe})`,
+        badge: this._t('zone_role_diagnostic'),
+        badgeColor: '#a78bfa',
+        axis, yLeftLabel: unit, yLeftMin: tMin, yLeftMax: tMax,
+        series: [
+          { name: this._t('temp_detected'), data: tempS, axis: 'left', color: '#a78bfa', width: 2.4, unit },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const start7 = endMs - 168 * 3600 * 1000;
+      const crS = this._sampleSeries(zone.coolingRate ? (histData[zone.coolingRate] || []) : [], zone.coolingRate ? states[zone.coolingRate] : null, start7, endMs, 42, (ev) => parseFloat(ev.state));
+      const [rMin, rMax] = this._computeBounds([crS], 0.3, 0, 2.5);
+      const kLoss = ecAttrs.k_loss ?? 0;
+
+      const panel2 = {
+        title: this._t('tel_phys_chart'),
+        badge: kLoss ? `k_loss: ${kLoss}/h` : 'THERMAL OBSERVER',
+        badgeColor: '#a78bfa',
+        axis: axis7d, yLeftLabel: `${unit}/h`, yLeftMin: Math.max(0, rMin), yLeftMax: Math.max(0.5, rMax),
+        series: [
+          { name: this._t('tel_cool_rate'), data: crS, axis: 'left', color: '#38bdf8', width: 2.1, unit: `${unit}/h` },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const curTempNum = this._numFromState(tsState);
+      const eCls = ecState ? ecState.state : '--';
+      const retH = zone.retention && states[zone.retention] ? states[zone.retention].state : '--';
+      const kpis = [
+        { icon: '🌡️', label: this._t('temp_detected'), val: curTempNum !== null ? `${celsiusToDisplay(curTempNum, this._hass).toFixed(1)} ${unit}` : '--', color: '#a78bfa' },
+        { icon: '📉', label: 'Cooling / k_loss', val: `${this._numFromState(zone.coolingRate ? states[zone.coolingRate] : null) ?? '--'} ${unit}/h (${kLoss}/h)`, color: '#38bdf8' },
+        { icon: '🏆', label: `${this._t('tel_energy_ret')}`, val: `${eCls} • ${retH} ${this._t('hours')}`, color: '#34d399' },
+      ];
+      return { mode: 'zone', panels: [panel1, panel2], kpis, bars: null };
+    }
+
     const clState = states[zone.climate];
     const demState = zone.demand ? states[zone.demand] : null;
     const autoState = zone.autotune ? states[zone.autotune] : null;
@@ -704,6 +779,20 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
 
     const activeZones = this._target === 'plant' ? zones : zones.filter((z) => z.climate === this._target);
     activeZones.forEach((z) => {
+      const cr = z.coolingRate && states[z.coolingRate] ? states[z.coolingRate].state : '--';
+      const ecObj = z.energyClass ? states[z.energyClass] : null;
+      const ec = ecObj ? ecObj.state : '--';
+      if (z.zoneRole === 'diagnostic_only') {
+        const ecAttrs = (ecObj && ecObj.attributes) || {};
+        const tsId = z.tempSensor || ecAttrs.temp_sensor;
+        const ts = tsId && states[tsId] ? states[tsId].state : '--';
+        const ret = z.retention && states[z.retention] ? states[z.retention].state : '--';
+        lines.push('');
+        lines.push(`[Zone: ${z.title}] (role=diagnostic_only)`);
+        lines.push(`temp=${ts} sensor=${tsId || '--'}`);
+        lines.push(`thermal: cool=${cr} k_loss=${ecAttrs.k_loss ?? 0} class=${ec} retention=${ret}h`);
+        return;
+      }
       const cl = states[z.climate];
       const dm = z.demand ? states[z.demand] : null;
       const at = z.autotune ? states[z.autotune] : null;
@@ -711,11 +800,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       const da = (dm && dm.attributes) || {};
       const aa = (at && at.attributes) || {};
       const hr = z.heatingRate && states[z.heatingRate] ? states[z.heatingRate].state : '--';
-      const cr = z.coolingRate && states[z.coolingRate] ? states[z.coolingRate].state : '--';
       const inr = z.inertia && states[z.inertia] ? states[z.inertia].state : '--';
-      const ec = z.energyClass && states[z.energyClass] ? states[z.energyClass].state : '--';
       lines.push('');
-      lines.push(`[Zone: ${z.title}]`);
+      lines.push(`[Zone: ${z.title}] (role=${z.zoneRole || ca.zone_role || 'hydronic'})`);
       lines.push(`control_mode=${da.control_mode || '--'} track=${da.active_track || '--'} actuator=${da.actuator_type || '--'}`);
       lines.push(`temp=${ca.current_temperature ?? '--'} target=${ca.temperature ?? '--'} step=${ca.target_temp_step ?? '--'} demand=${dm ? dm.state : '--'}% window_open=${da.window_open ?? false}`);
       lines.push(`gains: Kp=${da.kp ?? aa.Kp ?? '--'} Ki=${da.ki ?? aa.Ki ?? '--'} Kd=${da.kd ?? aa.Kd ?? '--'} guardrail=${aa.weekly_guardrail_status || 'idle'}`);

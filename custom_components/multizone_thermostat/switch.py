@@ -38,6 +38,7 @@ from .const import (
     make_zone_entity_id,
     make_via_device_kwargs,
     make_zone_device_info,
+    is_diagnostic_zone,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +81,8 @@ async def async_setup_entry(
     # Per-Zone Physical Control Synchronization Switches (for zones with climates)
     zones = coordinator.zones
     for zone in zones:
+        if is_diagnostic_zone(zone):
+            continue
         zone_name = zone[CONF_ZONE_NAME]
         if zone.get(CONF_ZONE_CLIMATES) or zone.get("climate_entities"):
             entities.append(MultizonePhysicalSyncSwitch(coordinator, config_entry.entry_id, zone_name))

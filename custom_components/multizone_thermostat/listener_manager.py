@@ -14,7 +14,9 @@ from homeassistant.helpers.event import (
 
 from .const import (
     CONF_ZONE_NAME,
+    CONF_ZONE_TEMP_SENSOR,
     CONF_ZONE_WINDOW_SENSOR,
+    is_diagnostic_zone,
     make_zone_entity_id,
 )
 
@@ -37,7 +39,7 @@ class ListenerManager:
         tracked_ids: set[str] = {
             make_zone_entity_id(z[CONF_ZONE_NAME])
             for z in coord.zones
-            if z.get(CONF_ZONE_NAME)
+            if z.get(CONF_ZONE_NAME) and not is_diagnostic_zone(z)
         }
         aliases = getattr(coord, "_entity_id_aliases", None)
         if isinstance(aliases, dict):
@@ -76,6 +78,22 @@ class ListenerManager:
                 )
             )
             _LOGGER.debug("Listening to window state changes for: %s", window_sensors)
+
+        # Listen to temperature sensors for diagnostic_only zones (no climate entity)
+        diag_sensors = [
+            z[CONF_ZONE_TEMP_SENSOR]
+            for z in coord.zones
+            if is_diagnostic_zone(z) and z.get(CONF_ZONE_TEMP_SENSOR) and z[CONF_ZONE_TEMP_SENSOR] != "none"
+        ]
+        if diag_sensors:
+            self._unsub_listeners.append(
+                async_track_state_change_event(
+                    self.hass,
+                    diag_sensors,
+                    self.async_on_diagnostic_sensor_changed,
+                )
+            )
+            _LOGGER.debug("Listening to diagnostic_only temp sensors: %s", diag_sensors)
 
         # Start periodic PWM evaluation (every 10 seconds)
         self._unsub_listeners.append(
@@ -160,6 +178,22 @@ class ListenerManager:
         for unsub in self._unsub_listeners:
             unsub()
         self._unsub_listeners.clear()
+
+    async def async_on_diagnostic_sensor_changed(self, event: Any) -> None:
+        """Update thermal model and anomalies when a diagnostic_only zone sensor updates."""
+        sensor_id = event.data.get("entity_id")
+        if not sensor_id:
+            return
+        coord = self.coordinator
+        zc = getattr(coord, "zone_controller", None)
+        diag = getattr(coord, "plant_diagnostics", None)
+        for z in getattr(coord, "zones", []) or []:
+            if is_diagnostic_zone(z) and z.get(CONF_ZONE_TEMP_SENSOR) == sensor_id and z.get(CONF_ZONE_NAME):
+                cid = make_zone_entity_id(z[CONF_ZONE_NAME])
+                if zc is not None and callable(getattr(zc, "update_diagnostic_zone", None)):
+                    zc.update_diagnostic_zone(cid)
+                if diag is not None and callable(getattr(diag, "evaluate_zone_anomalies", None)):
+                    diag.evaluate_zone_anomalies(cid)
 
     async def async_on_climate_state_changed(self, event: Any) -> None:
         """Handle temperature or preset changes on individual zone climate entities."""

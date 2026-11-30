@@ -34,7 +34,8 @@
           "emitter_type": "Tipo di emettitore",
           "humidity_sensor": "Sensore di Umidità (Opzionale)",
           "invert_switch": "Inverti logica relè (Attuatore Normalmente Aperto - NO)",
-          "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)"
+          "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)",
+          "zone_role": "Ruolo Zona"
         },
         "sections": {
           "trv_settings": {
@@ -96,7 +97,8 @@
           "temp_sensor": "Sensore di temperatura ambiente principale per la zona",
           "target_temperature": "Temperatura di riferimento predefinita per la zona",
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
-          "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento"
+          "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
+          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)"
         }
       },
       "trv_calibration": {
@@ -208,7 +210,8 @@
       "no_actuators_selected": "Devi selezionare almeno un'entità climate o switch per la zona.",
       "zone_name_exists": "Esiste già una zona con questo nome.",
       "no_plants_selected": "Devi selezionare almeno una centrale termica (Caldaia a gas o Pompa di calore).",
-      "hp_temps_invalid": "La temperatura minima di riscaldamento/raffrescamento della PDC deve essere inferiore a quella massima."
+      "hp_temps_invalid": "La temperatura minima di riscaldamento/raffrescamento della PDC deve essere inferiore a quella massima.",
+      "temp_sensor_required": "Per una zona Solo Diagnostica è necessario selezionare un sensore di temperatura."
     }
   },
   "options": {
@@ -261,7 +264,8 @@
           "emitter_type": "Tipo di emettitore",
           "humidity_sensor": "Sensore di Umidità (Opzionale)",
           "invert_switch": "Inverti logica relè (Attuatore Normalmente Aperto - NO)",
-          "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)"
+          "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)",
+          "zone_role": "Ruolo Zona"
         },
         "sections": {
           "trv_settings": {
@@ -326,7 +330,8 @@
           "name": "Un nome per questa zona (precompilato dal nome dell'entità climate)",
           "trv_preset_sync": "Sincronizza automaticamente la modalità preset quando cambia la modalità HVAC (per valvole TRV fisiche)",
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
-          "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)"
+          "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
+          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)"
         }
       },
       "remove_zone": {
@@ -347,7 +352,8 @@
           "emitter_type": "Tipo di emettitore",
           "humidity_sensor": "Sensore di Umidità (Opzionale)",
           "invert_switch": "Inverti logica relè (Attuatore Normalmente Aperto - NO)",
-          "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)"
+          "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)",
+          "zone_role": "Ruolo Zona"
         },
         "sections": {
           "trv_settings": {
@@ -406,7 +412,8 @@
         },
         "data_description": {
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
-          "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)"
+          "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
+          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)"
         }
       },
       "edit_geofencing": {
@@ -519,7 +526,8 @@
       "no_actuators_selected": "Devi selezionare almeno un'entità climate o switch per la zona.",
       "zone_name_exists": "Esiste già una zona con questo nome.",
       "hp_temps_invalid": "La temperatura minima di riscaldamento/raffrescamento della PDC deve essere inferiore a quella massima.",
-      "no_plants_selected": "Devi selezionare almeno un generatore d'impianto (Caldaia a gas, Pompa di calore o Split di zona)."
+      "no_plants_selected": "Devi selezionare almeno un generatore d'impianto (Caldaia a gas, Pompa di calore o Split di zona).",
+      "temp_sensor_required": "Per una zona Solo Diagnostica è necessario selezionare un sensore di temperatura."
     }
   },
   "entity": {

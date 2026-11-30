@@ -34,7 +34,8 @@
           "emitter_type": "Tipo de emisor",
           "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
-          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)"
+          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
+          "zone_role": "Rol de la zona"
         },
         "sections": {
           "trv_settings": {
@@ -96,7 +97,8 @@
           "temp_sensor": "Sensor principal de temperatura ambiente de la zona",
           "target_temperature": "Temperatura objetivo predeterminada para esta zona",
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
-          "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración"
+          "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)"
         }
       },
       "trv_calibration": {
@@ -208,7 +210,8 @@
       "no_actuators_selected": "Debe seleccionar al menos una entidad climate o interruptor para la zona.",
       "zone_name_exists": "Ya existe una zona con este nombre.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
-      "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima."
+      "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima.",
+      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico."
     }
   },
   "options": {
@@ -261,7 +264,8 @@
           "emitter_type": "Tipo de emisor",
           "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
-          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)"
+          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
+          "zone_role": "Rol de la zona"
         },
         "sections": {
           "trv_settings": {
@@ -326,7 +330,8 @@
           "name": "Un nombre descriptivo para esta zona (rellenado previamente con el nombre de la entidad climate)",
           "trv_preset_sync": "Sincronizar automáticamente el modo preestablecido cuando cambia el modo HVAC (para válvulas TRV físicas)",
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
-          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)"
+          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)"
         }
       },
       "remove_zone": {
@@ -347,7 +352,8 @@
           "emitter_type": "Tipo de emisor",
           "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
-          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)"
+          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
+          "zone_role": "Rol de la zona"
         },
         "sections": {
           "trv_settings": {
@@ -406,7 +412,8 @@
         },
         "data_description": {
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
-          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)"
+          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)"
         }
       },
       "edit_geofencing": {
@@ -519,7 +526,8 @@
       "no_actuators_selected": "Debe seleccionar al menos una entidad climate o interruptor para la zona.",
       "zone_name_exists": "Ya existe una zona con este nombre.",
       "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima.",
-      "no_plants_selected": "Debe seleccionar al menos un generador (Caldera de gas, Bomba de calor o Split de zona)."
+      "no_plants_selected": "Debe seleccionar al menos un generador (Caldera de gas, Bomba de calor o Split de zona).",
+      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico."
     }
   },
   "entity": {

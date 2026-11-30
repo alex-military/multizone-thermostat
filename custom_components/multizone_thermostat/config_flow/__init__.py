@@ -74,6 +74,9 @@ from ..const import (
     DEFAULT_ZONE_WEIGHT,
     CONF_ZONE_AUTHORITATIVE_SYNC,
     DEFAULT_AUTHORITATIVE_SYNC,
+    CONF_ZONE_ROLE,
+    ZONE_ROLE_DIAGNOSTIC,
+    get_zone_role,
     # Phase 11
     CONF_ENABLE_GAS_HEATER,
     CONF_ENABLE_HEAT_PUMP,
@@ -367,6 +370,8 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             user_input = flatten_zone_user_input(user_input)
             zone_name = user_input[CONF_ZONE_NAME].strip()
+            zone_role = get_zone_role(user_input)
+            temp_sensor = user_input.get(CONF_ZONE_TEMP_SENSOR)
             climates = user_input.get(CONF_ZONE_CLIMATES, [])
             switches = user_input.get(CONF_ZONE_SWITCHES, [])
             valves = user_input.get(CONF_ZONE_VALVES, [])
@@ -374,10 +379,22 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if split_climate == "none":
                 split_climate = None
             
-            errors.update(validate_zone_input(zone_name, climates, switches, already_added, valves=valves, split_climate=split_climate))
+            errors.update(
+                validate_zone_input(
+                    zone_name,
+                    climates,
+                    switches,
+                    already_added,
+                    valves=valves,
+                    split_climate=split_climate,
+                    zone_role=zone_role,
+                    temp_sensor=temp_sensor,
+                )
+            )
             if not errors:
                 zone_data = {
                     CONF_ZONE_NAME: zone_name,
+                    CONF_ZONE_ROLE: zone_role,
                     CONF_ZONE_CLIMATES: climates,
                     CONF_ZONE_SWITCHES: switches,
                     CONF_ZONE_INVERT_SWITCH: bool(user_input.get(CONF_ZONE_INVERT_SWITCH, DEFAULT_ZONE_INVERT_SWITCH)),
@@ -420,7 +437,7 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._current_zone_data = zone_data
                 
                 # If they added an external temp sensor AND there are TRVs, ask for calibration entities
-                if CONF_ZONE_TEMP_SENSOR in zone_data and climates:
+                if zone_role != ZONE_ROLE_DIAGNOSTIC and CONF_ZONE_TEMP_SENSOR in zone_data and climates:
                     return await self.async_step_trv_calibration()
                 
                 self._zones.append(zone_data)

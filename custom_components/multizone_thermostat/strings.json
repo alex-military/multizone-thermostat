@@ -34,7 +34,8 @@
           "emitter_type": "Emitter Type",
           "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
-          "invert_valve": "Invert valve position (Normally Open / Inverted action)"
+          "invert_valve": "Invert valve position (Normally Open / Inverted action)",
+          "zone_role": "Zone Role"
         },
         "sections": {
           "trv_settings": {
@@ -96,7 +97,8 @@
           "temp_sensor": "Zone primary ambient temperature sensor",
           "target_temperature": "Default setpoint target for this zone",
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
-          "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling"
+          "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)"
         }
       },
       "trv_calibration": {
@@ -208,7 +210,8 @@
       "no_actuators_selected": "You must select at least one climate entity or switch for the zone.",
       "zone_name_exists": "A zone with this name already exists.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
-      "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature."
+      "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature.",
+      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone."
     }
   },
   "options": {
@@ -261,7 +264,8 @@
           "emitter_type": "Emitter Type",
           "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
-          "invert_valve": "Invert valve position (Normally Open / Inverted action)"
+          "invert_valve": "Invert valve position (Normally Open / Inverted action)",
+          "zone_role": "Zone Role"
         },
         "sections": {
           "trv_settings": {
@@ -326,7 +330,8 @@
           "name": "A friendly name for this zone (pre-filled from climate entity name)",
           "trv_preset_sync": "Automatically sync preset mode when HVAC mode changes (for physical TRV valves)",
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
-          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)"
+          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)"
         }
       },
       "remove_zone": {
@@ -347,7 +352,8 @@
           "emitter_type": "Emitter Type",
           "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
-          "invert_valve": "Invert valve position (Normally Open / Inverted action)"
+          "invert_valve": "Invert valve position (Normally Open / Inverted action)",
+          "zone_role": "Zone Role"
         },
         "sections": {
           "trv_settings": {
@@ -406,7 +412,8 @@
         },
         "data_description": {
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
-          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)"
+          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)"
         }
       },
       "edit_geofencing": {
@@ -519,7 +526,8 @@
       "no_actuators_selected": "You must select at least one climate entity or switch for the zone.",
       "zone_name_exists": "A zone with this name already exists.",
       "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature.",
-      "no_plants_selected": "You must select at least one plant generator (Gas boiler, Heat pump, or Split zone)."
+      "no_plants_selected": "You must select at least one plant generator (Gas boiler, Heat pump, or Split zone).",
+      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone."
     }
   },
   "entity": {

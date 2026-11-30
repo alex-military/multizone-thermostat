@@ -34,6 +34,7 @@ from .const import (
     CONF_MASTER_HVAC_MODE,
     HVAC_MODE_HEAT,
     HVAC_MODE_COOL,
+    zone_calls_central_plant,
 )
 from .coordinator import MultizoneCoordinator
 from .demand_aggregator import VALID_DEMAND_STRATEGIES, DEMAND_STRATEGY_MAX
@@ -58,6 +59,8 @@ async def async_setup_entry(
     ]
     
     for zone in coordinator.zones:
+        if not zone_calls_central_plant(zone):
+            continue
         zone_name = zone[CONF_ZONE_NAME]
         entities.append(MultizoneZoneSelect(coordinator, entry.entry_id, zone_name))
         

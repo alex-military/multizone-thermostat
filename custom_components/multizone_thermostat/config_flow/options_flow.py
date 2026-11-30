@@ -20,6 +20,11 @@ from .helpers import (
 from ..plant_diagnostics.anomalies import find_suggested_dhw_sensor
 from ..const import *
 from ..const import (
+    CONF_ZONE_ROLE,
+    ZONE_ROLE_DIAGNOSTIC,
+    ZONE_ROLE_INDEPENDENT,
+    get_zone_role,
+    make_zone_entity_id,
     CONF_ZONE_WEIGHT,
     DEFAULT_ZONE_WEIGHT,
     CONF_ZONE_AUTHORITATIVE_SYNC,
@@ -409,6 +414,8 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             user_input = flatten_zone_user_input(user_input)
             name = user_input[CONF_ZONE_NAME].strip()
+            zone_role = get_zone_role(user_input)
+            temp_sensor = user_input.get(CONF_ZONE_TEMP_SENSOR)
             climates = user_input.get(CONF_ZONE_CLIMATES, [])
             switches = user_input.get(CONF_ZONE_SWITCHES, [])
             valves = user_input.get(CONF_ZONE_VALVES, [])
@@ -416,10 +423,22 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             if split_climate == "none":
                 split_climate = None
             
-            errors.update(validate_zone_input(name, climates, switches, already_added, valves=valves, split_climate=split_climate))
+            errors.update(
+                validate_zone_input(
+                    name,
+                    climates,
+                    switches,
+                    already_added,
+                    valves=valves,
+                    split_climate=split_climate,
+                    zone_role=zone_role,
+                    temp_sensor=temp_sensor,
+                )
+            )
             if not errors:
                 zone_data = {
                     CONF_ZONE_NAME: name,
+                    CONF_ZONE_ROLE: zone_role,
                     CONF_ZONE_CLIMATES: climates,
                     CONF_ZONE_SWITCHES: switches,
                     CONF_ZONE_INVERT_SWITCH: bool(user_input.get(CONF_ZONE_INVERT_SWITCH, DEFAULT_ZONE_INVERT_SWITCH)),
@@ -461,7 +480,7 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                     
                 self._current_zone_data = zone_data
                 
-                if CONF_ZONE_TEMP_SENSOR in zone_data and climates:
+                if zone_role != ZONE_ROLE_DIAGNOSTIC and CONF_ZONE_TEMP_SENSOR in zone_data and climates:
                     return await self.async_step_trv_calibration_add()
                 
                 self._zones.append(zone_data)
@@ -583,6 +602,52 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         schema = get_zone_select_schema(zone_options)
         return self.async_show_form(step_id="remove_zone", data_schema=schema)
 
+    def _cleanup_zone_role_entities(self, zone_name: str, zone_role: str) -> None:
+        """Remove control-only entities from registry when switching to diagnostic_only or independent."""
+        if zone_role not in (ZONE_ROLE_DIAGNOSTIC, ZONE_ROLE_INDEPENDENT):
+            return
+        try:
+            ent_reg = er.async_get(self.hass)
+        except Exception:
+            return
+        if not ent_reg:
+            return
+
+        safe_name = zone_name.lower().replace(" ", "_").replace("-", "_")
+        safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
+        cid = make_zone_entity_id(zone_name)
+        eid_prefix = f"{DOMAIN}_{self.config_entry.entry_id}"
+
+        keys_to_remove: list[tuple[str, str]] = [
+            ("select", f"{eid_prefix}_zone_mode_{cid.replace('.', '_')}"),
+            ("select", f"{eid_prefix}_zone_mode_{safe_name}"),
+        ]
+        if zone_role == ZONE_ROLE_DIAGNOSTIC:
+            _remove_entity_from_registry(self.hass, cid)
+            for domain_name, stem in (
+                ("climate", "zone"),
+                ("switch", "physical_sync"),
+                ("switch", "passive_heat"),
+                ("switch", "pid_manual_unlock"),
+                ("number", "pid_kp"),
+                ("number", "pid_ki"),
+                ("number", "pid_kd"),
+                ("button", "reset_autotune"),
+                ("sensor", "demand"),
+                ("sensor", "autotune"),
+                ("sensor", "heating_rate"),
+                ("sensor", "thermal_inertia"),
+                ("sensor", "radiator_sizing"),
+            ):
+                keys_to_remove.append((domain_name, f"{eid_prefix}_{stem}_{safe_name}"))
+                keys_to_remove.append((domain_name, f"{eid_prefix}_{stem}_{cid}"))
+
+        for domain_name, unique_id in keys_to_remove:
+            ent_id = ent_reg.async_get_entity_id(domain_name, DOMAIN, unique_id)
+            if ent_id:
+                ent_reg.async_remove(ent_id)
+                _LOGGER.debug("Removed %s entity %s after zone role change to %s", domain_name, ent_id, zone_role)
+
     async def async_step_edit_zone(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
@@ -595,6 +660,14 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             if self._current_zone_name is not None:
                 user_input = flatten_zone_user_input(user_input)
+                existing_zone = next(
+                    (z for z in self._zones if z.get(CONF_ZONE_NAME, 'Unnamed Zone') == self._current_zone_name),
+                    {},
+                )
+                zone_role = get_zone_role(
+                    {CONF_ZONE_ROLE: user_input.get(CONF_ZONE_ROLE, existing_zone.get(CONF_ZONE_ROLE))}
+                )
+                temp_sensor = user_input.get(CONF_ZONE_TEMP_SENSOR)
                 climates = user_input.get(CONF_ZONE_CLIMATES, [])
                 switches = user_input.get(CONF_ZONE_SWITCHES, [])
                 valves = user_input.get(CONF_ZONE_VALVES, [])
@@ -602,12 +675,17 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                 if split_climate == "none":
                     split_climate = None
                 
-                if not climates and not switches and not valves and not split_climate:
+                if zone_role == ZONE_ROLE_DIAGNOSTIC:
+                    if not temp_sensor or temp_sensor == "none":
+                        errors[CONF_ZONE_TEMP_SENSOR] = "temp_sensor_required"
+                elif not climates and not switches and not valves and not split_climate:
                     errors["base"] = "no_actuators_selected"
-                else:
+
+                if not errors:
                     edited_idx: int | None = None
                     for i, z in enumerate(self._zones):
                         if z.get(CONF_ZONE_NAME, 'Unnamed Zone') == self._current_zone_name:
+                            self._zones[i][CONF_ZONE_ROLE] = zone_role
                             self._zones[i][CONF_ZONE_CLIMATES] = climates
                             self._zones[i][CONF_ZONE_SWITCHES] = switches
                             self._zones[i][CONF_ZONE_INVERT_SWITCH] = bool(user_input.get(CONF_ZONE_INVERT_SWITCH, self._zones[i].get(CONF_ZONE_INVERT_SWITCH, DEFAULT_ZONE_INVERT_SWITCH)))
@@ -660,6 +738,7 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
 
                     if (
                         edited_idx is not None
+                        and zone_role != ZONE_ROLE_DIAGNOSTIC
                         and CONF_ZONE_TEMP_SENSOR in self._zones[edited_idx]
                         and climates
                     ):
@@ -679,6 +758,7 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                             self._zones[edited_idx][CONF_ZONE_TRV_SENSOR_SELECTS] = {
                                 k: v for k, v in (self._zones[edited_idx].get(CONF_ZONE_TRV_SENSOR_SELECTS) or {}).items() if k in allowed
                             }
+                        self._cleanup_zone_role_entities(self._current_zone_name, zone_role)
 
                     self._current_zone_name = None
                     self._current_zone_data = None

@@ -82,6 +82,8 @@ from .const import (
     make_zone_device_info,
     get_state_temp_unit,
     to_celsius,
+    get_zone_role,
+    is_diagnostic_zone,
 )
 from .sync_manager import ZoneSyncManager
 from .state_restorer import ZoneStateRestorer
@@ -102,6 +104,8 @@ async def async_setup_entry(
 
     entities = []
     for zone_data in zones:
+        if is_diagnostic_zone(zone_data):
+            continue
         entities.append(
             MultizoneVirtualThermostat(
                 hass=hass,
@@ -400,6 +404,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             "local_pwm_active": self._sync_manager.local_pwm_state,
             "boiler_entity_id": coord.boiler_switch,
             "zone_mode": coord.get_zone_mode(zone_id),
+            "zone_role": get_zone_role(self._zone_data),
             "zone_weight": coord.demand_aggregator.get_zone_weight(zone_id),
             "authoritative_climate_sync": self._authoritative_sync,
             "allow_passive_heat": coord.zone_manager.is_passive_heat_allowed(zone_id),

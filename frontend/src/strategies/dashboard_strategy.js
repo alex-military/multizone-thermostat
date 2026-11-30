@@ -115,6 +115,21 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
       }
     }
 
+    // Also discover diagnostic_only zones (no climate entity; exposed via Energy Class sensor)
+    for (const entityId of Object.keys(hass.states)) {
+      if (!entityId.startsWith("sensor.")) continue;
+      const attrs = hass.states[entityId]?.attributes;
+      if (attrs && attrs.zone_role === "diagnostic_only" && attrs.zone_id) {
+        if (!zones.some(z => z.climate === attrs.zone_id || z.entity === entityId)) {
+          zones.push({
+            climate: attrs.zone_id,
+            entity: entityId,
+            title: attrs.zone_name || attrs.zone_id,
+          });
+        }
+      }
+    }
+
     zones.sort((a, b) => a.title.localeCompare(b.title));
 
     let columns = parseInt(strategyConfig.columns, 10);
@@ -124,7 +139,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
 
     const zoneCards = zones.map(zone => ({
       type: "custom:multizone-thermostat-zone-energy-card",
-      entity: zone.climate,
+      entity: zone.entity || zone.climate,
       title: zone.title,
       border_radius: "20px",
     }));

@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_ZONE_NAME, DOMAIN, make_zone_device_info, make_zone_entity_id
+from .const import CONF_ZONE_NAME, DOMAIN, is_diagnostic_zone, make_zone_device_info, make_zone_entity_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +26,8 @@ async def async_setup_entry(
 
     entities: list[ButtonEntity] = []
     for zone in coordinator.zones:
+        if is_diagnostic_zone(zone):
+            continue
         zone_name = zone.get(CONF_ZONE_NAME)
         if not zone_name:
             continue

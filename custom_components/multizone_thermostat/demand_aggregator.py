@@ -12,10 +12,15 @@ from typing import Any, Callable
 
 from .const import (
     CONF_ZONE_NAME,
+    CONF_ZONE_ROLE,
+    DEFAULT_ZONE_ROLE,
     ZONE_MODE_BYPASS,
     ZONE_MODE_PRIMARY,
     ZONE_MODE_SECONDARY,
+    ZONE_ROLE_HYDRONIC,
+    get_zone_role,
     make_zone_entity_id,
+    zone_calls_central_plant,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +89,7 @@ class DemandAggregator:
         # Internal state
         self._zone_demands: dict[str, float] = {}
         self._zone_modes: dict[str, str] = {}
+        self._zone_roles: dict[str, str] = {}
         self._zone_weights: dict[str, float] = {}
         self._zone_names: dict[str, str] = {}
 
@@ -97,7 +103,8 @@ class DemandAggregator:
                 if name:
                     weight = float(zone_cfg.get("weight", DEFAULT_ZONE_WEIGHT))
                     climate_id = zone_cfg.get("climate_id", None)
-                    self.register_zone(name=name, climate_id=climate_id, weight=weight)
+                    zone_role = get_zone_role(zone_cfg)
+                    self.register_zone(name=name, climate_id=climate_id, weight=weight, zone_role=zone_role)
 
     @property
     def strategy(self) -> str:
@@ -120,6 +127,7 @@ class DemandAggregator:
         climate_id: str | None = None,
         weight: float = DEFAULT_ZONE_WEIGHT,
         mode: str = ZONE_MODE_PRIMARY,
+        zone_role: str = DEFAULT_ZONE_ROLE,
     ) -> str:
         """Register a new zone in the aggregator.
 
@@ -127,6 +135,7 @@ class DemandAggregator:
         :param climate_id: Entity ID of the climate device (auto-generated if None).
         :param weight: Weight for weighted average calculations (e.g., surface area or kW).
         :param mode: Priority mode (primary, secondary, bypass).
+        :param zone_role: Operational role ('hydronic', 'diagnostic_only', 'independent').
         :return: The climate_id key used for tracking.
         """
         if not climate_id:
@@ -134,6 +143,7 @@ class DemandAggregator:
 
         self._zone_names[climate_id] = name
         self._zone_modes[climate_id] = mode
+        self._zone_roles[climate_id] = get_zone_role({CONF_ZONE_ROLE: zone_role})
         self._zone_weights[climate_id] = max(0.0, float(weight))
         self._zone_demands.setdefault(climate_id, 0.0)
 
@@ -296,15 +306,20 @@ class DemandAggregator:
         :param is_dhw_active: Whether Domestic Hot Water is currently being produced.
         :return: AggregatedDemand object (also unpackable as (demand, peak_zone)).
         """
-        # Resolve target zones to evaluate
+        # Resolve target zones to evaluate (excluding diagnostic_only / independent zones)
         zone_entries: list[tuple[str, str]] = []  # (climate_id, display_name)
         if zones is not None:
             for z in zones:
+                if not zone_calls_central_plant(z):
+                    continue
                 name = z.get(CONF_ZONE_NAME, "")
                 cid = z.get("climate_id") or make_zone_entity_id(name)
                 zone_entries.append((cid, name))
         else:
             for cid, name in self._zone_names.items():
+                z_role = self._zone_roles.get(cid, ZONE_ROLE_HYDRONIC)
+                if not zone_calls_central_plant({CONF_ZONE_ROLE: z_role}):
+                    continue
                 zone_entries.append((cid, name))
 
         primary_demands: dict[str, float] = {}

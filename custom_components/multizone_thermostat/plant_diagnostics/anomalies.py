@@ -21,7 +21,7 @@ from .const import (
     ANOMALY_LABELS,
 )
 from ..boiler.valve_readiness import is_trv_reported_closed
-from ..const import CONF_ZONE_CLIMATES, get_state_temp_unit, to_celsius
+from ..const import CONF_ZONE_CLIMATES, get_state_temp_unit, is_diagnostic_zone, to_celsius
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -398,27 +398,46 @@ def evaluate_zone_anomalies(
     try:
         now_wall = time.time()
         now_mono = time.monotonic()
-        st = hass.states.get(climate_id)
-        if not st:
-            return ANOMALY_NONE, "Zone not ready"
-
-        attrs = getattr(st, "attributes", None) or {}
-        current_temp = attrs.get("current_temperature") if hasattr(attrs, "get") else None
-        target_temp = attrs.get("temperature") if hasattr(attrs, "get") else None
-        st_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if hasattr(attrs, "get") else None
-        demand = coordinator.get_zone_demand(climate_id)
-
-        if current_temp is None:
-            return ANOMALY_NONE, "Waiting for temperature reading"
-
-        current_temp = to_celsius(float(current_temp), st_unit, hass)
-        if target_temp is not None:
-            try:
-                target_temp = to_celsius(float(target_temp), st_unit, hass)
-            except (ValueError, TypeError):
-                target_temp = None
-
         zone = coordinator.zone_manager.get_zone(climate_id)
+        is_diag_only = is_diagnostic_zone(zone)
+
+        if is_diag_only:
+            sensor_entity = zone.get("temp_sensor") if zone else None
+            s_state = hass.states.get(sensor_entity) if sensor_entity else None
+            if s_state is None:
+                return ANOMALY_NONE, "Waiting for temperature reading"
+            raw_val = getattr(s_state, "state", None)
+            if raw_val in (None, "unavailable", "unknown"):
+                state["active_anomaly"] = ANOMALY_SENSOR_TIMEOUT
+                state["anomaly_details"] = f"Sensor {sensor_entity} offline/unavailable ({raw_val})"
+                return ANOMALY_SENSOR_TIMEOUT, state["anomaly_details"]
+            st_unit = get_state_temp_unit(s_state)
+            try:
+                current_temp = to_celsius(float(raw_val), st_unit, hass)
+            except (ValueError, TypeError):
+                return ANOMALY_NONE, "Waiting for temperature reading"
+            target_temp = None
+            demand = 0.0
+        else:
+            st = hass.states.get(climate_id)
+            if not st:
+                return ANOMALY_NONE, "Zone not ready"
+
+            attrs = getattr(st, "attributes", None) or {}
+            current_temp = attrs.get("current_temperature") if hasattr(attrs, "get") else None
+            target_temp = attrs.get("temperature") if hasattr(attrs, "get") else None
+            st_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if hasattr(attrs, "get") else None
+            demand = coordinator.get_zone_demand(climate_id)
+
+            if current_temp is None:
+                return ANOMALY_NONE, "Waiting for temperature reading"
+
+            current_temp = to_celsius(float(current_temp), st_unit, hass)
+            if target_temp is not None:
+                try:
+                    target_temp = to_celsius(float(target_temp), st_unit, hass)
+                except (ValueError, TypeError):
+                    target_temp = None
 
         # 0.b Sanity Check (Plausibility)
         # Only physically impossible values are flagged: cold rooms (garage,
@@ -517,6 +536,19 @@ def evaluate_zone_anomalies(
         if state.get("last_temp_seen") is None or state.get("last_temp_seen") != current_temp:
             state["last_temp_seen"] = current_temp
             state["last_temp_time"] = now_mono
+
+        if is_diag_only:
+            if zone:
+                sensor_id = zone.get("temp_sensor")
+                if sensor_id:
+                    bat = get_battery_level(hass, sensor_id)
+                    if bat is not None and bat <= 10:
+                        state["active_anomaly"] = ANOMALY_LOW_BATTERY
+                        state["anomaly_details"] = f"Sensor {sensor_id} battery low ({bat}%)"
+                        return ANOMALY_LOW_BATTERY, state["anomaly_details"]
+            state["active_anomaly"] = ANOMALY_NONE
+            state["anomaly_details"] = "Diagnostic sensor nominal"
+            return ANOMALY_NONE, state["anomaly_details"]
 
         if (
             sensor_ts is not None

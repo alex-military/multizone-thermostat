@@ -108,6 +108,12 @@ CONF_ZONE_WEIGHT = "weight"
 DEFAULT_ZONE_WEIGHT = 1.0
 CONF_ZONE_AUTHORITATIVE_SYNC = "authoritative_climate_sync"
 DEFAULT_AUTHORITATIVE_SYNC = False
+CONF_ZONE_ROLE = "zone_role"
+ZONE_ROLE_HYDRONIC = "hydronic"
+ZONE_ROLE_DIAGNOSTIC = "diagnostic_only"
+ZONE_ROLE_INDEPENDENT = "independent"
+ZONE_ROLES = [ZONE_ROLE_HYDRONIC, ZONE_ROLE_DIAGNOSTIC, ZONE_ROLE_INDEPENDENT]
+DEFAULT_ZONE_ROLE = ZONE_ROLE_HYDRONIC
 KEY_DEMAND_STRATEGY = "demand_strategy"
 CONF_GLOBAL_CALENDAR = "global_calendar"
 
@@ -428,3 +434,27 @@ def resolve_zone_id_safe(coordinator: Any, climate_id: str) -> str:
         if isinstance(resolved, str) and resolved:
             return resolved
     return climate_id
+
+
+def get_zone_role(zone: Any) -> str:
+    """Return normalized zone role ('hydronic', 'diagnostic_only', or 'independent')."""
+    if isinstance(zone, Mapping):
+        raw = zone.get(CONF_ZONE_ROLE)
+        if isinstance(raw, str) and raw in ZONE_ROLES:
+            return raw
+    return DEFAULT_ZONE_ROLE
+
+
+def is_diagnostic_zone(zone: Any) -> bool:
+    """Return True if the zone is diagnostic-only (temperature sensor only, no climate/boiler)."""
+    return get_zone_role(zone) == ZONE_ROLE_DIAGNOSTIC
+
+
+def is_independent_zone(zone: Any) -> bool:
+    """Return True if the zone is an independent standalone actuator excluded from central boiler."""
+    return get_zone_role(zone) == ZONE_ROLE_INDEPENDENT
+
+
+def zone_calls_central_plant(zone: Any) -> bool:
+    """Return True if the zone participates in central boiler / heat pump demand routing."""
+    return get_zone_role(zone) == ZONE_ROLE_HYDRONIC

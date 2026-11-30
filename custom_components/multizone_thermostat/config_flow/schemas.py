@@ -79,6 +79,12 @@ from ..const import (
     DEFAULT_ZONE_WEIGHT,
     CONF_ZONE_AUTHORITATIVE_SYNC,
     DEFAULT_AUTHORITATIVE_SYNC,
+    CONF_ZONE_ROLE,
+    ZONE_ROLE_HYDRONIC,
+    ZONE_ROLE_DIAGNOSTIC,
+    ZONE_ROLE_INDEPENDENT,
+    DEFAULT_ZONE_ROLE,
+    get_zone_role,
     # Phase 11 — Central Heating Plants
     CONF_ENABLE_GAS_HEATER,
     CONF_ENABLE_HEAT_PUMP,
@@ -406,9 +412,33 @@ def get_boiler_opentherm_schema(dhw_active_sensor: str | None = None, has_mixing
     return vol.Schema(schema_dict)
 
 
+def _zone_role_selector() -> selector.SelectSelector:
+    """Return SelectSelector for per-zone operational role."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                selector.SelectOptionDict(
+                    value=ZONE_ROLE_HYDRONIC,
+                    label="Hydronic / Central Plant (Boiler / Heat Pump)",
+                ),
+                selector.SelectOptionDict(
+                    value=ZONE_ROLE_DIAGNOSTIC,
+                    label="Diagnostic Only (Temperature Sensor Only — No Thermostat / Boiler)",
+                ),
+                selector.SelectOptionDict(
+                    value=ZONE_ROLE_INDEPENDENT,
+                    label="Independent Zone (Standalone Electric / Stove — Excluded from Central Boiler)",
+                ),
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
 def get_add_zone_schema() -> vol.Schema:
     return vol.Schema({
         vol.Required(CONF_ZONE_NAME): str,
+        vol.Optional(CONF_ZONE_ROLE, default=DEFAULT_ZONE_ROLE): _zone_role_selector(),
         vol.Optional(CONF_ZONE_TEMP_SENSOR): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="temperature")),
         vol.Optional(CONF_ZONE_HUMIDITY_SENSOR): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="humidity")),
         vol.Optional(CONF_ZONE_TARGET_TEMP, default=20.0): selector.NumberSelector(selector.NumberSelectorConfig(min=5, max=35, step=0.1, mode=selector.NumberSelectorMode.BOX)),
@@ -687,8 +717,10 @@ def get_options_edit_zone_schema(zone_data: dict[str, Any], temp_desc: dict[str,
     )
 
     current_step_str = f"{normalize_zone_temp_step(zone_data.get(CONF_ZONE_TEMP_STEP, DEFAULT_ZONE_TEMP_STEP)):.1f}"
+    current_role = get_zone_role(zone_data)
 
     return vol.Schema({
+        vol.Optional(CONF_ZONE_ROLE, default=current_role): _zone_role_selector(),
         vol.Optional(CONF_ZONE_TEMP_SENSOR, **temp_desc): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="temperature")),
         vol.Optional(CONF_ZONE_HUMIDITY_SENSOR, **humidity_desc): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="humidity")),
         vol.Optional(CONF_ZONE_TARGET_TEMP, default=zone_data.get(CONF_ZONE_TARGET_TEMP, 20.0)): selector.NumberSelector(selector.NumberSelectorConfig(min=5, max=35, step=0.1, mode=selector.NumberSelectorMode.BOX)),

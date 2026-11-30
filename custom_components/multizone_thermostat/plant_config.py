@@ -16,6 +16,9 @@ from .const import (
     CONF_ZONE_EMITTER_TYPE,
     CONF_ZONE_SPLIT_CLIMATE,
     CONF_ZONE_SPLIT_ROLE,
+    CONF_ZONE_ROLE,
+    DEFAULT_ZONE_ROLE,
+    get_zone_role,
     EMITTER_TYPE_RADIATOR,
     EMITTER_TYPE_UNDERFLOOR,
     EMITTER_TYPE_FANCOIL,
@@ -186,6 +189,7 @@ class ZoneConfig(Mapping[str, Any]):
     valves: list[str] = field(default_factory=list)
     split_climate_entity: str | None = None
     split_role: str = DEFAULT_SPLIT_ROLE
+    zone_role: str = DEFAULT_ZONE_ROLE
     raw_config: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -231,6 +235,7 @@ class ZoneConfig(Mapping[str, Any]):
             valves=get_zone_valves(data),
             split_climate_entity=data.get(CONF_ZONE_SPLIT_CLIMATE) or data.get("split_climate_entity"),
             split_role=split_role,
+            zone_role=get_zone_role(data),
             raw_config=dict(data),
         )
 

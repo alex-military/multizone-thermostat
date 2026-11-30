@@ -28,7 +28,13 @@ def validate_heat_pump_cool_temps(min_temp: float, max_temp: float) -> dict[str,
         errors["base"] = "hp_temps_invalid"
     return errors
 
-from ..const import CONF_ZONE_NAME, make_zone_entity_id
+from ..const import (
+    CONF_ZONE_NAME,
+    CONF_ZONE_TEMP_SENSOR,
+    DEFAULT_ZONE_ROLE,
+    ZONE_ROLE_DIAGNOSTIC,
+    make_zone_entity_id,
+)
 
 def validate_zone_input(
     zone_name: str,
@@ -37,6 +43,8 @@ def validate_zone_input(
     already_added: list[str],
     valves: list[str] | None = None,
     split_climate: str | None = None,
+    zone_role: str = DEFAULT_ZONE_ROLE,
+    temp_sensor: str | None = None,
 ) -> dict[str, str]:
     """Validate user input when adding or editing a zone."""
     errors = {}
@@ -45,6 +53,9 @@ def validate_zone_input(
         errors[CONF_ZONE_NAME] = "zone_name_required"
     elif zone_name in already_added or make_zone_entity_id(zone_name) in existing_slugs:
         errors[CONF_ZONE_NAME] = "zone_name_exists"
+    elif zone_role == ZONE_ROLE_DIAGNOSTIC:
+        if not temp_sensor or temp_sensor == "none":
+            errors[CONF_ZONE_TEMP_SENSOR] = "temp_sensor_required"
     elif not climates and not switches and not (valves or []) and not split_climate:
         errors["base"] = "no_actuators_selected"
     return errors

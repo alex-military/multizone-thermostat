@@ -13,6 +13,7 @@ from .const import (
     DEFAULT_SPLIT_ROLE,
     SPLIT_ROLE_HEAT_COOL,
     SPLIT_ROLE_COOLING_ONLY,
+    is_diagnostic_zone,
     make_zone_entity_id,
     resolve_zone_id_safe,
 )
@@ -53,8 +54,8 @@ class CoolingPolicy:
                 zone_conf = z
                 break
 
-        if not zone_conf:
-            # If zone configuration is not found in central coordinator, it cannot be safely cooled
+        if not zone_conf or is_diagnostic_zone(zone_conf):
+            # If zone configuration is not found or diagnostic-only, it cannot be cooled
             return False
 
         if zone_conf.get("allow_cooling") is True:

@@ -43,6 +43,7 @@ from .const import (
     KEY_ANTI_SEIZE_DURATION,
     KEY_WEATHER_CURVE,
     KEY_FROST_PROTECTION_TEMP,
+    is_diagnostic_zone,
     DEFAULT_FROST_PROTECTION_TEMP,
     KEY_FROST_FLOW_TEMP,
     DEFAULT_FROST_FLOW_TEMP,
@@ -233,6 +234,8 @@ async def async_setup_entry(
         ])
 
     for zone in getattr(coordinator, "zones", []) or []:
+        if is_diagnostic_zone(zone):
+            continue
         zone_name = zone.get(CONF_ZONE_NAME) if isinstance(zone, dict) else None
         if not zone_name:
             continue

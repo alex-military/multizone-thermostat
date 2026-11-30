@@ -13,7 +13,7 @@ import time
 from homeassistant.core import HomeAssistant
 from .base import BoilerBackend
 from .valve_readiness import evaluate_trvs_ready
-from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, to_celsius, from_celsius
+from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, to_celsius, from_celsius, zone_calls_central_plant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,6 +82,7 @@ class OpenThermBoilerBackend(BoilerBackend):
         zones = getattr(self.coordinator, "zones", None)
         if not isinstance(zones, list):
             zones = []
+        zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
         if peak_zone:
             for z in zones:
                 if z.get("name") == peak_zone or z.get("zone_name") == peak_zone:
@@ -102,6 +103,7 @@ class OpenThermBoilerBackend(BoilerBackend):
         zones = getattr(self.coordinator, "zones", None)
         if not isinstance(zones, list):
             return False
+        zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
         has_underfloor = any(isinstance(z, dict) and z.get("emitter_type") == EMITTER_UNDERFLOOR for z in zones)
         has_high_temp = any(
             isinstance(z, dict) and (z.get("emitter_type") in (EMITTER_RADIATOR, EMITTER_FANCOIL) or z.get("is_fancoil"))

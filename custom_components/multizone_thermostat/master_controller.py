@@ -22,6 +22,7 @@ from .const import (
     HVAC_MODE_OFF,
     ZONE_MODE_BYPASS,
     from_celsius,
+    is_diagnostic_zone,
     make_zone_entity_id,
 )
 
@@ -53,6 +54,8 @@ class MasterController:
             self.coordinator._select_entities["global_preset"].async_write_ha_state()
 
         for zone in self.coordinator.zones:
+            if is_diagnostic_zone(zone):
+                continue
             name = zone.get(CONF_ZONE_NAME)
             if not name:
                 continue
@@ -73,6 +76,8 @@ class MasterController:
         if self.coordinator.get_master_state():
             if mode == HVAC_MODE_COOL:
                 for zone in self.coordinator.zones:
+                    if is_diagnostic_zone(zone):
+                        continue
                     name = zone.get(CONF_ZONE_NAME)
                     if not name:
                         continue
@@ -89,6 +94,8 @@ class MasterController:
                         await self.async_set_hvac_mode(cid, HVAC_MODE_OFF)
             else:
                 for zone in self.coordinator.zones:
+                    if is_diagnostic_zone(zone):
+                        continue
                     name = zone.get(CONF_ZONE_NAME)
                     if not name:
                         continue
@@ -116,6 +123,8 @@ class MasterController:
         _LOGGER.debug("Master ON (mode: %s) → applying to all zones", self.coordinator.master_hvac_mode)
         if self.coordinator.master_hvac_mode == HVAC_MODE_COOL:
             for zone in self.coordinator.zones:
+                if is_diagnostic_zone(zone):
+                    continue
                 zname = zone.get(CONF_ZONE_NAME) or zone.get("zone_name")
                 if not zname:
                     continue
@@ -132,6 +141,8 @@ class MasterController:
                     await self.async_set_hvac_mode(cid, HVAC_MODE_OFF)
         else:
             for zone in self.coordinator.zones:
+                if is_diagnostic_zone(zone):
+                    continue
                 zname = zone.get(CONF_ZONE_NAME) or zone.get("zone_name")
                 if not zname:
                     continue
@@ -151,6 +162,8 @@ class MasterController:
         """Master turned OFF: turn off all zones and boiler."""
         _LOGGER.debug("Master OFF → turning off all zones")
         for zone in self.coordinator.zones:
+            if is_diagnostic_zone(zone):
+                continue
             zname = zone.get(CONF_ZONE_NAME) or zone.get("zone_name")
             if not zname:
                 continue

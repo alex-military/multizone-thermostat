@@ -133,6 +133,7 @@ Displays physical building performance metrics for each room:
 * **Universal TRV Battery Gauge**: Battery monitoring for wireless Zigbee/Z-Wave valves.
 * **Live Seasonal PID Panel**: Displays active season (`heat`/`cool`) `Kp`, `Ki`, and `Kd` values in 3 interactive boxes. Clicking them opens the protected PID modal with **Manual Override** and **Auto EMA Baseline** tabs (`Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000`, pure PI preserved when seeding `Kd = 0.0`) plus pre-reset **Restore Backup** when available.
 * **Interactive Toggles**: Cycle zone mode or toggle passive heat directly from the card.
+* **Zone Role Awareness (`zone_role`)** <span class="badge-beta">BETA</span>: Automatically adapts to **`diagnostic_only`** zones (discovered from `sensor.<zone>_energy_class` in `multizone-thermostat-diagnostics`, displays live temperature from `temp_sensor` and a non-clickable Diagnostic badge while hiding Radiator Sizing and PID panels) and **`independent`** zones (displays a non-clickable Independent badge).
 
 ```yaml
 type: custom:multizone-thermostat-zone-energy-card
@@ -148,7 +149,7 @@ A dedicated full-screen 2×2 native SVG telemetry studio with **100% auto-discov
 
 * **Zero-Dependency Interactive SVG Engine**: Dual Y-axis charts reading directly from Home Assistant's native Recorder history (`6h` / `24h` / `48h` / `7d`), with hover/touch crosshair tooltips.
 * **Backend-Aware Plant Charts**: Automatically switches charts based on detected `boiler_type` (`opentherm` Flow/Return/Condensing `55 °C`/Modulation/DHW + Boiler `ΔT`; `relay` `Master Demand` + single-pulse PWM ON/OFF + `cycles/h`; `heat_pump` Demand/Outdoor + Battery SoC/Solar Boost; `centralized` Demand + runtime) alongside a live **Zone Contributions vs Master Demand** chart.
-* **Control- & Actuator-Aware Zone Charts**: Plots Temperature/Setpoint/Demand (plus `window_open` shaded bands and PWM ON/OFF pulses), 7-day physical thermal model (`Heating Rate`, `Cooling Rate`, `Thermal Inertia`, `k_loss`), live **P / I / D / Weather FF** terms (or `Error ΔT` vs `±0.3 °C` band while learning in Hysteresis), and a visual output-balance panel.
+* **Control- & Actuator-Aware Zone Charts**: Plots Temperature/Setpoint/Demand (plus `window_open` shaded bands and PWM ON/OFF pulses), 7-day physical thermal model (`Heating Rate`, `Cooling Rate`, `Thermal Inertia`, `k_loss`), live **P / I / D / Weather FF** terms (or `Error ΔT` vs `±0.3 °C` band while learning in Hysteresis), and a visual output-balance panel. For **`diagnostic_only`** zones, switches automatically to a 2-panel **Sensor Temperature + Cooling Rate / `k_loss`** layout.
 * **One-Click `📋 Copy Support Snapshot`**: Copies a clean diagnostic summary of plant and zone state, PID gains, live P/I/D breakdown, and thermal metrics for effortless community/issue troubleshooting.
 
 ```yaml

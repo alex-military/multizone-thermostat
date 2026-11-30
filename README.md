@@ -39,6 +39,7 @@ A comprehensive, 100% UI-configured custom integration for Home Assistant provid
 - ❄️ **Room Split AC Integration**: Per-zone split units with ceiling sensor bypass (target injection), Quick Heat Boost, and automatic hydronic decoupling.
 - ☀️ **Off-Grid & Solar Self-Consumption**: Inverter anti-clipping, battery discharge safeguard, night SoC reserve, and EMHASS / Predbat bridge.
 - 🌡️ **Four-Season Dual-Track Engine**: Independent winter/summer preset memories, dual-track PID loops, indoor dew-point anti-condensation, and automatic summer card filtering.
+- 🧩 **Flexible Zone Roles (`hydronic`, `diagnostic_only`, `independent`)**: Configure sensor-only passive thermal diagnostic rooms (no `climate.*` or boiler demand, upgradable anytime while keeping `thermal_models`) alongside standalone `independent` electric zones excluded from triggering central generators.
 
 ### Safety, Diagnostics & Lovelace UI
 - 🛡️ **Plant & Pipe Safeguards**: Anti-short-cycle timers (boiler & heat pump), motorized valve opening delay & **TRV hydraulic valve-readiness guard (`HOLD_TRV_CLOSED`)**, summer anti-seize exercise, persistent anti-frost protection, and window-open cutouts.

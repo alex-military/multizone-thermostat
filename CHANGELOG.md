@@ -1,5 +1,20 @@
 # Changelog
 
+## [6.1.0-beta.24] - 2026-11-30
+### Feat: Flexible Zone Roles (`hydronic`, `diagnostic_only`, `independent`) & Bilingual Documentation
+- **Per-Zone `zone_role` Support (`hydronic` | `diagnostic_only` | `independent`)**:
+  - **`hydronic`** *(default)*: Standard central boiler / heat pump zone.
+  - **`diagnostic_only`**: Sensor-only passive diagnostic rooms (requires `temp_sensor`, allows 0 actuators, skips TRV calibration step). Creates no `climate.*`, `select`, `switch`, `number`, `button`, or `demand`/`autotune` entities and is excluded from central plant aggregation and scheduling, while running `ThermalObserver` (`cooling_rate`, Newton `k_loss`, Energy Class, Thermal Retention Time) via `ZoneController.update_diagnostic_zone()` and sensor/battery/timeout supervision via `evaluate_zone_anomalies()`. Upgradable anytime in Options Flow while preserving learned `thermal_models` (with automatic registry cleanup on downgrade).
+  - **`independent`**: Standalone zones with full `climate.*`, PID, and Weekly Scheduler support, excluded from `select.*_mode` and central plant `DemandAggregator` / boiler backends.
+- **Config Flow, Options Flow & 6-Language Parity**:
+  - Added `CONF_ZONE_ROLE` schema/validator handling and localized keys across `strings.json` and all 6 translation files (`en`, `it`, `ru`, `fr`, `de`, `es`).
+- **Frontend Lovelace Cards & Auto-Dashboards (`zone_energy_card.js`, `telemetry_card.js`, `dashboard_strategy.js`, `01_translations.js`)**:
+  - Updated `ZoneEnergyCard`, `TelemetryCard`, and `generateDiagnosticView` to auto-discover `diagnostic_only` zones from `sensor.*` (`zone_role`, `zone_id`, `temp_sensor`), show read-only role badges, adapt charts to a 2-panel sensor/cooling layout, and display non-clickable Independent badges for `independent` zones; rebuilt production bundles (`544.3 KB`).
+- **Bilingual Wiki (`EN`/`IT`), `README.md` & `ROADMAP.md`**:
+  - Documented Zone Roles across `setup_wizard`, `entities_services`, `cards_guide`, `diagnostics_safety`, `README.md`, and `ROADMAP.md`, plus PID Overshoot Integral Bleed in `algorithms_tuning`.
+- **Automated Tests**:
+  - Added `tests/test_zone_roles.py` covering validation, Config/Options Flow lifecycle & registry cleanup, platform entity filtering, `DemandAggregator` isolation, `update_diagnostic_zone()`, anomaly evaluation, and frontend bundle markers (`538 passed`).
+
 ## [6.1.0-beta.23] - 2026-11-30
 ### Fix: PID Overshoot Integral Bleed, Scheduler Save Feedback & Sensor Reporting Docs
 - **PID Overshoot Integral Bleed (`pid.py`)**:

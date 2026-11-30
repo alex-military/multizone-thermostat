@@ -10,6 +10,7 @@ from .const import (
     GLOBAL_PRESET_AWAY,
     HVAC_MODE_COOL,
     get_state_temp_unit,
+    is_diagnostic_zone,
     make_zone_entity_id,
     resolve_zone_id_safe,
     to_celsius,
@@ -211,6 +212,8 @@ class CalendarManager:
 
                     if parsed["global_temperature"] is not None and not is_away_locked:
                         for zone in self.coordinator.zones:
+                            if is_diagnostic_zone(zone):
+                                continue
                             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
                             if is_cool and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(climate_id):
                                 continue
@@ -314,6 +317,8 @@ class CalendarManager:
                 continue
             parsed_next = parse_calendar_event(fut_event.get("summary", ""))
             for zone in self.coordinator.zones:
+                if is_diagnostic_zone(zone):
+                    continue
                 climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
                 if climate_id in evaluated_zones:
                     continue

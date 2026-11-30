@@ -49,22 +49,27 @@ Tutte le entità di stanza (eccetto `climate.*`) sono raggruppate sotto il dispo
 
 | Entity ID (Esempio per "Salone") | Dominio / Categoria | Tipo / Valori | Descrizione |
 |---|---|---|---|
-| `climate.multizone_thermostat_salone` | Climate (Controllo) | hvac_modes, setpoint, presets | **Termostato Principale di Stanza**: regola temperatura (step configurabile `target_temp_step`: `0.5°` o `0.1°`), modalità HVAC ed espone gli attributi TRV e PID (`trv_calibration_mode`, `trv_sensor_selects`, `trv_control_mode`, `trv_open_boost`, `trv_close_offset`, `trv_demand_valve_open`, `pid_kp`, `pid_ki`, `pid_kd`, `active_heating_source`, `safety_fallback_active`, `local_pwm_active`). |
-| `select.zona_salone_mode` | Select (Controllo) | `primary`, `secondary`, `bypass` | **Ruolo Termico della Stanza**: determina se la stanza comanda l'accensione della caldaia. |
+| `climate.multizone_thermostat_salone` | Climate (Controllo) | hvac_modes, setpoint, presets | **Termostato Principale di Stanza**: regola temperatura (step configurabile `target_temp_step`: `0.5°` o `0.1°`), modalità HVAC ed espone `zone_role` e gli attributi TRV/PID (`trv_calibration_mode`, `trv_sensor_selects`, `trv_control_mode`, `trv_open_boost`, `trv_close_offset`, `trv_demand_valve_open`, `pid_kp`, `pid_ki`, `pid_kd`, `active_heating_source`, `safety_fallback_active`, `local_pwm_active`). |
+| `select.zona_salone_mode` | Select (Controllo) | `primary`, `secondary`, `bypass` | **Ruolo Termico della Stanza**: determina se la stanza comanda l'accensione della caldaia (solo zone `hydronic`). |
 | `switch.zona_salone_pid_manual_unlock` | Switch (Config) | `on` / `off` | Sblocca la modifica manuale dei parametri PID stagionali (`Kp`, `Ki`, `Kd`). Bloccato di default. |
 | `number.zona_salone_pid_kp` / `ki` / `kd` | Number (Config) | `Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000` | Guadagni PID stagionali della stanza per la stagione attiva (`heat` o `cool`). |
 | `button.zona_salone_reset_autotuner` | Button (Config) | press | Resetta l'autotuner della sola stagione attiva (salvando un backup) e riblocca `PID Manual Unlock`. |
 | `switch.zona_salone_physical_controls_sync` | Switch (Config) | `on` / `off` | Sincronizzazione bidirezionale se qualcuno modifica manualmente la manopola fisica della valvola TRV. |
 | `switch.zona_salone_passive_heat` | Switch (Config) | `on` / `off` | Modalità apporto passivo (sopprime falsi allarmi *ghost heating* su open space). |
-| `sensor.zona_salone_demand` | Sensor (Diagnostica) | `0.0–100.0%` | Fabbisogno termico istantaneo (Isteresi o PID). Espone live negli attributi `p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `set_point`, `raw_output`, `clamped_output`, `kp`, `ki`, `kd`, `control_mode`, `weather_ff`, `smart_stop_offset`, `window_open` e `active_track`. |
+| `sensor.zona_salone_demand` | Sensor (Diagnostica) | `0.0–100.0%` | Fabbisogno termico istantaneo (Isteresi o PID). Espone live negli attributi `zone_role`, `p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `set_point`, `raw_output`, `clamped_output`, `kp`, `ki`, `kd`, `control_mode`, `weather_ff`, `smart_stop_offset`, `window_open` e `active_track`. |
 | `sensor.zona_salone_autotuning` | Sensor (Diagnostica) | stato e parametri | Stato apprendimento SIMC, guadagni PID (`Kp`, `Ki`, `Kd`) e `weekly_guardrail_status` (`idle`, `monitoring`, `confirmed`, `reverted`). |
 | `sensor.zona_salone_heating_rate` | Sensor (Diagnostica) | `°C/hr` (`°F/hr`) | Pendenza $R$ misurata durante la fase di riscaldamento a pieno carico. |
 | `sensor.zona_salone_cooling_rate` | Sensor (Diagnostica) | `°C/hr` (`°F/hr`) | Tasso di dispersione naturale $D$ o velocità di raffrescamento attivo. |
 | `sensor.zona_salone_thermal_inertia` | Sensor (Diagnostica) | **`°C` (`°F`)** | Stima delta di inerzia termica post-spegnimento. |
-| `sensor.zona_salone_energy_class` | Sensor (Diagnostica) | `A4, A, B, C, D, E, F, G` | Classe energetica stimata dell'involucro (basata su `k_loss` di Newton indipendente dal meteo, con filtro spifferi e auto-riparazione all'avvio). |
+| `sensor.zona_salone_energy_class` | Sensor (Diagnostica) | `A4, A, B, C, D, E, F, G` | Classe energetica stimata dell'involucro (basata su `k_loss` di Newton indipendente dal meteo, con filtro spifferi e auto-riparazione all'avvio; espone inoltre `zone_role`, `zone_id`, `temp_sensor`, `k_loss`). |
 | `sensor.zona_salone_thermal_retention_time` | Sensor (Diagnostica) | ore (`h`) | Ore necessarie all'ambiente per perdere `1.0 °C` in assenza di riscaldamento. |
 | `sensor.zona_salone_radiator_sizing` | Sensor (Diagnostica) | `Undersized`, `Optimal`, `Oversized` | Valutazione quantitativa della potenza dei corpi scaldanti rispetto al volume della stanza. |
 | `binary_sensor.zona_salone_anomaly` | Binary Sensor (Diagnostica) | `on` / `off` | Segnala anomalie locali (`stuck_closed`, `trv_not_opening`, `ghost_heating`, `overshoot`, `stale_sensor`, `sensor_fault`). |
+
+> [!NOTE]
+> **Entità create in base a `zone_role`** <span class="badge-beta">BETA</span>:
+> * **`diagnostic_only`**: crea **solo** `cooling_rate`, `energy_class`, `thermal_retention_time` e `binary_sensor.zona_<nome>_anomaly` (nessuna entità `climate.*`, `select`, `switch`, `number`, `button` né sensori `demand`/`autotuning`).
+> * **`independent`**: crea termostato, PID, domanda e diagnostica completa **eccetto** `select.zona_<nome>_mode`, poiché la zona non attiva mai la caldaia o pompa di calore centrale.
 
 ---
 

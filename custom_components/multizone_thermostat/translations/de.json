@@ -34,7 +34,8 @@
           "emitter_type": "Emittententyp",
           "humidity_sensor": "Feuchtigkeitssensor (Optional)",
           "invert_switch": "Schaltlogik invertieren (Stellantrieb stromlos offen - NO)",
-          "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)"
+          "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)",
+          "zone_role": "Zonenrolle"
         },
         "sections": {
           "trv_settings": {
@@ -96,7 +97,8 @@
           "temp_sensor": "Primärer Raumtemperatursensor der Zone",
           "target_temperature": "Standard-Solltemperatur für diese Zone",
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
-          "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen"
+          "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
+          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)"
         }
       },
       "trv_calibration": {
@@ -208,7 +210,8 @@
       "no_actuators_selected": "Sie müssen mindestens eine Climate-Entität oder einen Schalter für die Zone auswählen.",
       "zone_name_exists": "Eine Zone mit diesem Namen existiert bereits.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
-      "hp_temps_invalid": "Die minimale Heiz-/Kühltemperatur der Wärmepumpe muss niedriger sein als die maximale Temperatur."
+      "hp_temps_invalid": "Die minimale Heiz-/Kühltemperatur der Wärmepumpe muss niedriger sein als die maximale Temperatur.",
+      "temp_sensor_required": "Für eine reine Diagnose-Zone ist ein Temperatursensor erforderlich."
     }
   },
   "options": {
@@ -261,7 +264,8 @@
           "emitter_type": "Emittententyp",
           "humidity_sensor": "Feuchtigkeitssensor (Optional)",
           "invert_switch": "Schaltlogik invertieren (Stellantrieb stromlos offen - NO)",
-          "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)"
+          "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)",
+          "zone_role": "Zonenrolle"
         },
         "sections": {
           "trv_settings": {
@@ -326,7 +330,8 @@
           "name": "Ein benutzerfreundlicher Name für diese Zone (vorausgefüllt aus dem Namen der Climate-Entität)",
           "trv_preset_sync": "Preset-Modus automatisch synchronisieren, wenn sich der HVAC-Modus ändert (für physische TRV-Ventile)",
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
-          "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)"
+          "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
+          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)"
         }
       },
       "remove_zone": {
@@ -347,7 +352,8 @@
           "emitter_type": "Emittententyp",
           "humidity_sensor": "Feuchtigkeitssensor (Optional)",
           "invert_switch": "Schaltlogik invertieren (Stellantrieb stromlos offen - NO)",
-          "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)"
+          "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)",
+          "zone_role": "Zonenrolle"
         },
         "sections": {
           "trv_settings": {
@@ -406,7 +412,8 @@
         },
         "data_description": {
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
-          "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)"
+          "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
+          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)"
         }
       },
       "edit_geofencing": {
@@ -519,7 +526,8 @@
       "no_actuators_selected": "Sie müssen mindestens eine Climate-Entität oder einen Schalter für die Zone auswählen.",
       "zone_name_exists": "Eine Zone mit diesem Namen existiert bereits.",
       "hp_temps_invalid": "Die minimale Heiz-/Kühltemperatur der Wärmepumpe muss niedriger sein als die maximale Temperatur.",
-      "no_plants_selected": "Mindestens ein Wärmeerzeuger muss ausgewählt sein (Gaskessel, Wärmepumpe oder Split-Zone)."
+      "no_plants_selected": "Mindestens ein Wärmeerzeuger muss ausgewählt sein (Gaskessel, Wärmepumpe oder Split-Zone).",
+      "temp_sensor_required": "Für eine reine Diagnose-Zone ist ein Temperatursensor erforderlich."
     }
   },
   "entity": {

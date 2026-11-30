@@ -27,6 +27,8 @@ from .const import (
     ZONE_MODE_BYPASS,
     KEY_WEATHER_CURVE,
     SOURCE_PRIORITY_ELECTRIC_ONLY,
+    get_state_temp_unit,
+    is_diagnostic_zone,
     to_celsius,
 )
 from .pid_wrapper import MultizonePID
@@ -61,6 +63,9 @@ class ZoneController:
             if not name:
                 continue
             climate_id = make_zone_entity_id(name)
+            self._thermal_models[climate_id] = ThermalObserver(climate_id)
+            if is_diagnostic_zone(zone):
+                continue
             raw_timeout = zone.get(CONF_ZONE_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT_MIN)
             timeout_min = float(DEFAULT_SENSOR_TIMEOUT_MIN if raw_timeout is None else raw_timeout)
             sensor_timeout_s = max(0.0, timeout_min * 60.0)
@@ -75,8 +80,6 @@ class ZoneController:
                 kp=100.0, ki=0.0, kd=0.0, out_min=0.0, out_max=100.0, sensor_timeout=sensor_timeout_s, zone_id=climate_id, action="cool"
             )
             self._autotuners_cool[climate_id] = PassiveAutotuneObserver(climate_id, required_cycles=3, mode="cool")
-
-            self._thermal_models[climate_id] = ThermalObserver(climate_id)
 
         # Backward compatibility aliases
         self._pids = self._pids_heat
@@ -490,9 +493,63 @@ class ZoneController:
             return float(raw_offset)
         return 0.0
 
+    def update_diagnostic_zone(self, entity_id: str) -> None:
+        """Update ThermalObserver passively from temp_sensor for a diagnostic_only zone."""
+        entity_id = self._resolve_zone_id(entity_id)
+        zone_conf = next(
+            (
+                z for z in (self.zones or [])
+                if isinstance(z, dict)
+                and (z.get("climate_id") == entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == entity_id)
+            ),
+            None,
+        )
+        if not zone_conf or not is_diagnostic_zone(zone_conf):
+            return
+        thermal = self._thermal_models.get(entity_id)
+        if thermal is None:
+            return
+        sensor_id = zone_conf.get(CONF_ZONE_TEMP_SENSOR)
+        states_obj = getattr(self.hass, "states", None)
+        if not sensor_id or sensor_id == "none" or states_obj is None:
+            return
+        s_state = states_obj.get(sensor_id)
+        raw_val = getattr(s_state, "state", None) if s_state is not None else None
+        if raw_val in (None, STATE_UNAVAILABLE, STATE_UNKNOWN, "unavailable", "unknown"):
+            return
+        try:
+            temp_c = to_celsius(float(raw_val), get_state_temp_unit(s_state), self.hass)
+        except (ValueError, TypeError):
+            return
+        if not math.isfinite(temp_c):
+            return
+        self._last_seen_temps[entity_id] = temp_c
+        reported = getattr(s_state, "last_reported", None) or getattr(s_state, "last_updated", None)
+        if reported is not None:
+            self._last_sensor_reports[entity_id] = reported
+        thermal.update(
+            current_temp=temp_c,
+            is_heating=False,
+            demand=0.0,
+            outdoor_temp=self._get_outdoor_temp(),
+            window_open=self._is_zone_window_open(entity_id),
+        )
+
     async def async_update_zone(self, entity_id: str, new_state: Any) -> float:
         """Calculate and update PID demand, autotuner and thermal model for a zone in HEAT or COOL mode."""
         entity_id = self._resolve_zone_id(entity_id)
+        zone_conf = next(
+            (
+                z for z in (self.zones or [])
+                if isinstance(z, dict)
+                and (z.get("climate_id") == entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == entity_id)
+            ),
+            None,
+        )
+        if zone_conf is not None and is_diagnostic_zone(zone_conf):
+            self.update_diagnostic_zone(entity_id)
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0
         attrs = getattr(new_state, "attributes", None) or {}
         is_map = isinstance(attrs, Mapping)
         current_temp = attrs.get("current_temperature") if is_map else None

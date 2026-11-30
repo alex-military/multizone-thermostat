@@ -20,6 +20,8 @@ except ImportError:
 from ..const import (
     CONF_ZONE_NAME,
     make_zone_entity_id,
+    is_diagnostic_zone,
+    zone_calls_central_plant,
     HVAC_MODE_HEAT,
     HVAC_MODE_COOL,
     ZONE_MODE_BYPASS,
@@ -157,13 +159,22 @@ class PlantOrchestrator:
         existing_demands = getattr(self.demand_aggregator, "_zone_demands", None)
 
         ordered_cids: list[str] = []
+        diag_cids: set[str] = set()
         if isinstance(zones, list):
             for z in zones:
                 if isinstance(z, dict) and z.get(CONF_ZONE_NAME):
-                    ordered_cids.append(make_zone_entity_id(z[CONF_ZONE_NAME]))
+                    zcid = make_zone_entity_id(z[CONF_ZONE_NAME])
+                    if is_diagnostic_zone(z):
+                        diag_cids.add(zcid)
+                    else:
+                        ordered_cids.append(zcid)
+        for diag_cid in diag_cids:
+            if callable(getattr(zone_ctrl, "update_diagnostic_zone", None)):
+                zone_ctrl.update_diagnostic_zone(diag_cid)
         for raw_id in climates_map.keys():
             canon = resolve_fn(raw_id) if callable(resolve_fn) else raw_id
-            ordered_cids.append(canon)
+            if canon not in diag_cids:
+                ordered_cids.append(canon)
         unique_cids = list(dict.fromkeys(ordered_cids))
 
         for cid in unique_cids:
@@ -278,8 +289,12 @@ class PlantOrchestrator:
         mode_fn = getattr(self.coordinator, "get_zone_mode", None)
         dem_fn = getattr(self.demand_aggregator, "get_zone_demand", None)
 
+        zm = getattr(self.coordinator, "zone_manager", None)
         diag = getattr(self.coordinator, "plant_diagnostics", None)
         for cid, ent in list(climate_entities.items()):
+            zone_conf = zm.get_zone(cid) if zm and callable(getattr(zm, "get_zone", None)) else None
+            if zone_conf is not None and not zone_calls_central_plant(zone_conf):
+                continue
             if callable(mode_fn) and mode_fn(cid) == ZONE_MODE_BYPASS:
                 continue
             if diag is not None and diag.has_critical_sensor_fault(cid) is True:

@@ -501,7 +501,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           <span class="stat-eval" id="retention-eval" style="color: #38bdf8;">--</span>
         </div>
 
-        <div class="stat-box">
+        <div class="stat-box" id="sizing-box">
           <span class="stat-label" id="sizing-label">${t('sizing_label')}</span>
           <div>
             <span class="stat-val" id="sizing-val">--</span>
@@ -510,7 +510,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
         </div>
       </div>
 
-      <div class="pid-panel">
+      <div class="pid-panel" id="pid-panel">
         <div class="pid-header">
           <div class="pid-title-row">
             <span id="pid-section-title">${t('pid_section_title')}</span>
@@ -610,8 +610,9 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
     if (chartsBtn) {
       chartsBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (this._config && this._config.entity) {
-          try { sessionStorage.setItem('mz_telemetry_target', this._config.entity); } catch (err) {}
+        const targetId = this._resolvedZoneId || (this._config && this._config.entity);
+        if (targetId) {
+          try { sessionStorage.setItem('mz_telemetry_target', targetId); } catch (err) {}
         }
         navigateOrFallbackModal(this, 'telemetria', () => openMzStandaloneModal('telemetry', this._hass));
       });
@@ -894,9 +895,25 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       const climateState = this._hass.states[climateId];
       if (!climateState) return;
 
-      let title = this._config.title || climateState.attributes.friendly_name || climateId;
-      title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
-      let slug = climateId.replace("climate.multizone_thermostat_", "").replace("climate.", "");
+      const entityAttrs = climateState.attributes || {};
+      const zoneRole = entityAttrs.zone_role || 'hydronic';
+      const isDiagnostic = zoneRole === 'diagnostic_only';
+      const isIndependent = zoneRole === 'independent';
+      const canonicalZoneId = entityAttrs.zone_id || climateId;
+      this._resolvedZoneId = canonicalZoneId;
+      this._isDiagnosticZone = isDiagnostic;
+      this._isNonCentralRole = isDiagnostic || isIndependent;
+
+      let title = this._config.title || entityAttrs.zone_name || entityAttrs.friendly_name || climateId;
+      title = title
+        .replace(/^Virtual Thermostats VT /i, '')
+        .replace(/^Heating Zones(?: Zone)? /i, '')
+        .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+      let slug = canonicalZoneId
+        .replace("climate.multizone_thermostat_", "")
+        .replace("climate.", "")
+        .replace("sensor.multizone_thermostat_", "")
+        .replace("sensor.", "");
       const cleanSlug = slug.replace(/^zona_/, "");
       const isSlugMatch = (id) => {
         if (typeof isZoneEntityMatch === 'function') return isZoneEntityMatch(id, cleanSlug);
@@ -911,9 +928,12 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
         return objId.endsWith('_' + cSlug) || objId.endsWith('_zona_' + cSlug);
       };
 
-      const energyEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
+      let energyEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
         k.startsWith('sensor.') && (k.includes('energy_class') || k.includes('classe_energetica')) && isSlugMatch(k)
       );
+      if (!energyEntity && isDiagnostic && climateId.startsWith('sensor.')) {
+        energyEntity = climateId;
+      }
       const retentionEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
         k.startsWith('sensor.') && (k.includes('thermal_retention') || k.includes('tempo_ritenzione_termica') || k.includes('tempo_di_ritenzione_termica')) && isSlugMatch(k)
       );
@@ -939,6 +959,11 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       const batteryText = this.shadowRoot.getElementById('battery-text');
       const batteryIcon = this.shadowRoot.getElementById('battery-icon');
 
+      const sizingBox = this.shadowRoot.getElementById('sizing-box');
+      if (sizingBox) sizingBox.style.display = isDiagnostic ? 'none' : '';
+      const pidPanel = this.shadowRoot.getElementById('pid-panel');
+      if (pidPanel) pidPanel.style.display = isDiagnostic ? 'none' : '';
+
       if (retentionLabel) retentionLabel.innerText = t('retention_label');
       if (retentionUnit) retentionUnit.innerText = t('hours');
       if (sizingLabel) sizingLabel.innerText = t('sizing_label');
@@ -948,39 +973,49 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
 
       // Robust determination of zone mode (primary, secondary, bypass)
       let zoneMode = "primary";
-      const switchEntity = autoDiscoverSwitch(this._hass, climateId);
-      if (switchEntity && this._hass.states[switchEntity]) {
-        const sState = this._hass.states[switchEntity];
-        if (switchEntity.startsWith("switch.")) {
-          zoneMode = (sState.state === "off") ? "bypass" : "primary";
+      const switchEntity = (isDiagnostic || isIndependent) ? null : autoDiscoverSwitch(this._hass, climateId);
+      if (!isDiagnostic && !isIndependent) {
+        if (switchEntity && this._hass.states[switchEntity]) {
+          const sState = this._hass.states[switchEntity];
+          if (switchEntity.startsWith("switch.")) {
+            zoneMode = (sState.state === "off") ? "bypass" : "primary";
+          } else {
+            zoneMode = sState.state || "primary";
+          }
+        } else if (entityAttrs.zone_mode) {
+          zoneMode = entityAttrs.zone_mode;
         } else {
-          zoneMode = sState.state || "primary";
-        }
-      } else if (climateState.attributes && climateState.attributes.zone_mode) {
-        zoneMode = climateState.attributes.zone_mode;
-      } else {
-        const selectObj = Object.values(this._hass.states).find(s => 
-          s.entity_id && (s.entity_id.startsWith('select.') || s.entity_id.startsWith('switch.')) && (
-            (s.attributes && s.attributes.climate_entity === climateId) ||
-            (isSlugMatch(s.entity_id) && (s.entity_id.includes('mode') || s.entity_id.includes('zone') || s.entity_id.includes('modalita')))
-          )
-        );
-        if (selectObj && selectObj.state) {
-          zoneMode = selectObj.state;
+          const selectObj = Object.values(this._hass.states).find(s => 
+            s.entity_id && (s.entity_id.startsWith('select.') || s.entity_id.startsWith('switch.')) && (
+              (s.attributes && s.attributes.climate_entity === climateId) ||
+              (isSlugMatch(s.entity_id) && (s.entity_id.includes('mode') || s.entity_id.includes('zone') || s.entity_id.includes('modalita')))
+            )
+          );
+          if (selectObj && selectObj.state) {
+            zoneMode = selectObj.state;
+          }
         }
       }
 
       if (titleEl) titleEl.innerText = title;
 
       if (tempSubEl) {
-        const cur = climateState.attributes.current_temperature;
-        const tgt = climateState.attributes.temperature;
-        const curText = (cur !== undefined && cur !== null) ? cur : '--';
-        const tgtText = (tgt !== undefined && tgt !== null) ? tgt : '--';
-        if (zoneMode === "bypass") {
-          tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} / (${t('bypassed_tag')})`;
+        if (isDiagnostic) {
+          const tsId = entityAttrs.temp_sensor;
+          const tsState = tsId ? this._hass.states[tsId] : null;
+          const rawTemp = tsState && !['unavailable', 'unknown'].includes(tsState.state) ? parseFloat(tsState.state) : NaN;
+          const curText = !isNaN(rawTemp) ? rawTemp.toFixed(1) : '--';
+          tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} • ${t('zone_role_diagnostic')}`;
         } else {
-          tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} / ${t('target')} ${tgtText}${getTempUnit(this._hass)}`;
+          const cur = entityAttrs.current_temperature;
+          const tgt = entityAttrs.temperature;
+          const curText = (cur !== undefined && cur !== null) ? cur : '--';
+          const tgtText = (tgt !== undefined && tgt !== null) ? tgt : '--';
+          if (zoneMode === "bypass") {
+            tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} / (${t('bypassed_tag')})`;
+          } else {
+            tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} / ${t('target')} ${tgtText}${getTempUnit(this._hass)}`;
+          }
         }
       }
 
@@ -992,6 +1027,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           this._modeListenerAttached = true;
           modeBadge.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (this._isNonCentralRole) return;
             const activeSwitchEntity = this._currentSwitchEntity;
             const activeZoneMode = this._currentZoneMode || 'primary';
             if (!activeSwitchEntity) return;
@@ -1011,18 +1047,33 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           });
         }
 
-        if (zoneMode === "bypass") {
+        if (isDiagnostic) {
+          modeBadge.innerText = t('zone_role_diagnostic');
+          modeBadge.style.cursor = "default";
+          modeBadge.style.background = "rgba(139, 92, 246, 0.2)";
+          modeBadge.style.color = "#c4b5fd";
+          modeBadge.style.border = "1px solid rgba(139, 92, 246, 0.35)";
+        } else if (isIndependent) {
+          modeBadge.innerText = t('zone_role_independent');
+          modeBadge.style.cursor = "default";
+          modeBadge.style.background = "rgba(20, 184, 166, 0.2)";
+          modeBadge.style.color = "#5eead4";
+          modeBadge.style.border = "1px solid rgba(20, 184, 166, 0.35)";
+        } else if (zoneMode === "bypass") {
           modeBadge.innerText = t('bypassed_tag');
+          modeBadge.style.cursor = "pointer";
           modeBadge.style.background = "rgba(100, 116, 139, 0.25)";
           modeBadge.style.color = "#94a3b8";
           modeBadge.style.border = "1px solid rgba(148, 163, 184, 0.3)";
         } else if (zoneMode === "secondary") {
           modeBadge.innerText = t('secondary_tag');
+          modeBadge.style.cursor = "pointer";
           modeBadge.style.background = "rgba(168, 85, 247, 0.2)";
           modeBadge.style.color = "#c084fc";
           modeBadge.style.border = "1px solid rgba(168, 85, 247, 0.3)";
         } else {
           modeBadge.innerText = t('primary_tag');
+          modeBadge.style.cursor = "pointer";
           modeBadge.style.background = "rgba(59, 130, 246, 0.2)";
           modeBadge.style.color = "#60a5fa";
           modeBadge.style.border = "1px solid rgba(59, 130, 246, 0.3)";
@@ -1112,11 +1163,12 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
 
       const valveStatusEl = this.shadowRoot.getElementById('valve-status');
       if (valveStatusEl) {
-        if (!this._valveListenerAttached) {
+        if (!isDiagnostic && !this._valveListenerAttached) {
           this._valveListenerAttached = true;
           valveStatusEl.style.cursor = 'pointer';
           valveStatusEl.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (this._isDiagnosticZone) return;
             const sw = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => 
               k.startsWith('switch.') && (k.includes('passive_heat') || k.includes('apporto_passivo')) && isSlugMatch(k)
             );
@@ -1125,9 +1177,15 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             }
           });
         }
-        valveStatusEl.title = allowPassive 
-          ? getTranslation(this._hass, 'passive_heat_active_tooltip') 
-          : getTranslation(this._hass, 'passive_heat_inactive_tooltip');
+        if (isDiagnostic) {
+          valveStatusEl.style.cursor = 'default';
+          valveStatusEl.title = t('zone_role_diagnostic');
+        } else {
+          valveStatusEl.style.cursor = 'pointer';
+          valveStatusEl.title = allowPassive 
+            ? getTranslation(this._hass, 'passive_heat_active_tooltip') 
+            : getTranslation(this._hass, 'passive_heat_inactive_tooltip');
+        }
       }
 
       if (valveDot && valveText) {
@@ -1136,6 +1194,10 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           valveDot.className = "pulse-dot pulse-red";
           valveText.innerText = (aState.attributes && aState.attributes.details) || getTranslation(this._hass, 'anomaly_detected');
           valveText.style.color = "#f87171";
+        } else if (isDiagnostic) {
+          valveDot.className = "pulse-dot pulse-green";
+          valveText.innerText = t('zone_role_diagnostic');
+          valveText.style.color = "#c4b5fd";
         } else if (zoneMode === "bypass") {
           valveDot.className = "pulse-dot pulse-green";
           valveText.innerText = allowPassive ? `${t('valve_closed_bypass')} (${t('passive_heat_active')})` : t('valve_closed_bypass');
@@ -1177,8 +1239,9 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             return null;
           };
 
-          if (climateState.attributes && climateState.attributes.temperature_sensor) {
-            batVal = checkEntityBattery(climateState.attributes.temperature_sensor);
+          const tempSensorId = (climateState.attributes && (climateState.attributes.temp_sensor || climateState.attributes.temperature_sensor)) || null;
+          if (tempSensorId) {
+            batVal = checkEntityBattery(tempSensorId);
           }
           if (batVal === null && climateState.attributes && Array.isArray(climateState.attributes.climates)) {
             for (const trv of climateState.attributes.climates) {
@@ -1226,6 +1289,8 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           batteryIcon.style.color = "var(--secondary-text-color, #94a3b8)";
         }
       }
+
+      if (isDiagnostic) return;
 
       // PID & Autotuner Display
       const attrs = climateState.attributes || {};

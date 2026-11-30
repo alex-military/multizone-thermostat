@@ -11,6 +11,7 @@ from ..const import (
     ZONE_MODE_PRIMARY,
     ZONE_MODE_SECONDARY,
     make_zone_entity_id,
+    zone_calls_central_plant,
 )
 
 VALVE_POSITION_ATTRS = (
@@ -76,7 +77,7 @@ def evaluate_trvs_ready(hass: Any, coordinator: Any) -> tuple[bool, bool]:
     if not isinstance(zones, list) or not zones:
         return True, False
 
-    dict_zones = [z for z in zones if isinstance(z, dict)]
+    dict_zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
     if not dict_zones:
         return True, False
 

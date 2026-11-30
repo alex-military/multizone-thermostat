@@ -81,6 +81,10 @@ La schermata di creazione della stanza raccoglie tutti i componenti tramite sezi
 
 * **Impostazioni Principali**:
   * **Nome Stanza (`name`)**: Etichetta visualizzata nella dashboard (es. "Salone", "Camera Matrimoniale").
+  * **Ruolo della Zona (`zone_role`)** <span class="badge-beta">BETA</span>: Definisce come la stanza interagisce con la centrale termica:
+    * `hydronic` *(default)*: Stanza idronica tradizionale servita da caldaia centrale o pompa di calore.
+    * `diagnostic_only`: Stanza passiva di sola diagnostica tramite sensore di temperatura (es. stanza con stufa a pellet o termosifone ancora privo di valvola). Richiede `temp_sensor`, consente 0 attuatori, salta la calibrazione TRV, non crea `climate.*`/PID né chiama la caldaia, ma calcola dispersione, `k_loss`, Classe Energetica, tempo di ritenzione e anomalie/batteria sonda. Può essere promossa in qualsiasi momento dall'**Options Flow** a `hydronic` o `independent` conservando i modelli termici appresi (`thermal_models`).
+    * `independent`: Zona autonoma dotata di proprio `climate.*`, PID e Scheduler settimanale, ma esclusa dall'accensione di caldaia o pompa di calore centrale (ideale per scaldini elettrici o termoarredi elettrici).
   * **Sensore Temperatura Principale (`temp_sensor`)**: Il termometro di riferimento posto ad altezza d'uomo (`sensor.*`). Per sensori wireless/a batteria (Zigbee, Thread, BLE), imposta il reporting a `<= 0.2 °C` e max `10–15 min` per evitare salti da `0.5–1.0 °C` che penalizzano PID e autotuning (vedi [FAQ #11](faq_troubleshooting.md)).
   * **Sensore Umidità (`humidity_sensor`)** *(Opzionale)*: Usato per il calcolo del punto di rugiada e protezione anti-condensa in raffrescamento idronico.
   * **Tipo Terminale (`emitter_type`)**: Seleziona `radiator` *(default)*, `underfloor` (pavimento radiante) o `fancoil` per calibrare curve di mandata e limiti di sicurezza.

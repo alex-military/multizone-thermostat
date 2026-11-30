@@ -33,6 +33,7 @@ from ..const import (
     KEY_FROST_FLOW_TEMP,
     DEFAULT_FROST_FLOW_TEMP,
     to_celsius,
+    zone_calls_central_plant,
     from_celsius,
     KEY_HP_MIN_CYCLE_ON,
     KEY_HP_MIN_CYCLE_OFF,
@@ -333,7 +334,10 @@ class CentralHeatPumpBackend(BoilerBackend):
 
     def _get_plant_emitter_type(self, peak_zone: str | None = None) -> str:
         """Determine dominant emitter type."""
-        zones = getattr(self.coordinator, "zones", [])
+        zones = [
+            z for z in (getattr(self.coordinator, "zones", []) or [])
+            if isinstance(z, dict) and zone_calls_central_plant(z)
+        ]
         if peak_zone:
             for z in zones:
                 if z.get("name") == peak_zone or z.get("zone_name") == peak_zone:
@@ -351,7 +355,10 @@ class CentralHeatPumpBackend(BoilerBackend):
 
     def _has_mixed_underfloor(self) -> bool:
         """Check if plant has mixed underfloor and high-temp emitters."""
-        zones = getattr(self.coordinator, "zones", [])
+        zones = [
+            z for z in (getattr(self.coordinator, "zones", []) or [])
+            if isinstance(z, dict) and zone_calls_central_plant(z)
+        ]
         has_underfloor = any(z.get("emitter_type") == EMITTER_UNDERFLOOR for z in zones)
         has_high_temp = any(
             z.get("emitter_type") in (EMITTER_RADIATOR, EMITTER_FANCOIL) or z.get("is_fancoil")
@@ -361,7 +368,7 @@ class CentralHeatPumpBackend(BoilerBackend):
 
     def _is_zone_cooling_candidate(self, z: dict[str, Any]) -> bool:
         """Return True if zone is an active hydronic cooling candidate for dew point floor calculation."""
-        if not isinstance(z, dict):
+        if not isinstance(z, dict) or not zone_calls_central_plant(z):
             return False
 
         if z.get("split_role") == SPLIT_ROLE_COOLING_ONLY or z.get("split_role") == "cooling_only" or z.get("cooling_only"):
@@ -440,7 +447,10 @@ class CentralHeatPumpBackend(BoilerBackend):
             safe_floor = max(safe_floor, 17.0)
 
         highest_dew_point = -999.0
-        zones = getattr(self.coordinator, "zones", []) or []
+        zones = [
+            z for z in (getattr(self.coordinator, "zones", []) or [])
+            if isinstance(z, dict) and zone_calls_central_plant(z)
+        ] or []
 
         for z in zones:
             if not self._is_zone_cooling_candidate(z):

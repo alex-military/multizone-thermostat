@@ -34,7 +34,8 @@
           "emitter_type": "Type d'émetteur",
           "humidity_sensor": "Capteur d'Humidité (Optionnel)",
           "invert_switch": "Inverser la logique du relais (Actionneur normalement ouvert - NO)",
-          "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)"
+          "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)",
+          "zone_role": "Rôle de la zone"
         },
         "sections": {
           "trv_settings": {
@@ -96,7 +97,8 @@
           "temp_sensor": "Capteur principal de température ambiante de la zone",
           "target_temperature": "Consigne de température par défaut pour cette zone",
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
-          "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement"
+          "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
+          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)"
         }
       },
       "trv_calibration": {
@@ -208,7 +210,8 @@
       "no_actuators_selected": "Vous devez sélectionner au moins une entité climate ou un interrupteur pour la zone.",
       "zone_name_exists": "Une zone avec ce nom existe déjà.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
-      "hp_temps_invalid": "La température minimale chaud/froid de la PAC doit être inférieure à la température maximale."
+      "hp_temps_invalid": "La température minimale chaud/froid de la PAC doit être inférieure à la température maximale.",
+      "temp_sensor_required": "Un capteur de température est requis pour une zone Diagnostic seul."
     }
   },
   "options": {
@@ -261,7 +264,8 @@
           "emitter_type": "Type d'émetteur",
           "humidity_sensor": "Capteur d'Humidité (Optionnel)",
           "invert_switch": "Inverser la logique du relais (Actionneur normalement ouvert - NO)",
-          "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)"
+          "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)",
+          "zone_role": "Rôle de la zone"
         },
         "sections": {
           "trv_settings": {
@@ -326,7 +330,8 @@
           "name": "Un nom convivial pour cette zone (pré-rempli à partir du nom de l'entité climate)",
           "trv_preset_sync": "Synchroniser automatiquement le mode prédéfini lors du changement de mode HVAC (pour vannes TRV physiques)",
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
-          "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)"
+          "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
+          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)"
         }
       },
       "remove_zone": {
@@ -347,7 +352,8 @@
           "emitter_type": "Type d'émetteur",
           "humidity_sensor": "Capteur d'Humidité (Optionnel)",
           "invert_switch": "Inverser la logique du relais (Actionneur normalement ouvert - NO)",
-          "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)"
+          "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)",
+          "zone_role": "Rôle de la zone"
         },
         "sections": {
           "trv_settings": {
@@ -406,7 +412,8 @@
         },
         "data_description": {
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
-          "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)"
+          "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
+          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)"
         }
       },
       "edit_geofencing": {
@@ -519,7 +526,8 @@
       "no_actuators_selected": "Vous devez sélectionner au moins une entité climate ou un interrupteur pour la zone.",
       "zone_name_exists": "Une zone avec ce nom existe déjà.",
       "hp_temps_invalid": "La température minimale chaud/froid de la PAC doit être inférieure à la température maximale.",
-      "no_plants_selected": "Vous devez sélectionner au moins un générateur (Chaudière gaz, Pompe à chaleur ou Split de zone)."
+      "no_plants_selected": "Vous devez sélectionner au moins un générateur (Chaudière gaz, Pompe à chaleur ou Split de zone).",
+      "temp_sensor_required": "Un capteur de température est requis pour une zone Diagnostic seul."
     }
   },
   "entity": {

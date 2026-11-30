@@ -24,7 +24,19 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 
-from .const import DOMAIN, CONF_ZONES, CONF_ZONE_NAME, make_zone_entity_id, make_via_device_kwargs, make_zone_device_info
+from .const import (
+    DOMAIN,
+    CONF_ZONES,
+    CONF_ZONE_NAME,
+    CONF_ZONE_TEMP_SENSOR,
+    CONF_ZONE_HUMIDITY_SENSOR,
+    CONF_ZONE_WINDOW_SENSOR,
+    get_zone_role,
+    is_diagnostic_zone,
+    make_zone_entity_id,
+    make_via_device_kwargs,
+    make_zone_device_info,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,6 +77,11 @@ async def async_setup_entry(
     for zone in zones:
         climate_entity_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
         name = zone.get(CONF_ZONE_NAME, climate_entity_id.split(".")[-1].replace("_", " ").title())
+        if is_diagnostic_zone(zone):
+            entities.append(CoolingRateSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+            entities.append(MultizoneZoneEnergyClassSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+            entities.append(MultizoneZoneRetentionTimeSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+            continue
         entities.append(DemandSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
         entities.append(AutotuneSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
         entities.append(HeatingRateSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
@@ -112,11 +129,16 @@ class DemandSensor(SensorEntity):
         """Return live PID breakdown and zone control telemetry."""
         zc = getattr(self._coordinator, "zone_controller", None)
         getter = getattr(zc, "get_zone_demand_attributes", None)
+        attrs: dict[str, Any] = {}
         if callable(getter):
-            attrs = getter(self._climate_entity_id)
-            if isinstance(attrs, dict):
-                return attrs
-        return {}
+            raw_attrs = getter(self._climate_entity_id)
+            if isinstance(raw_attrs, dict):
+                attrs = dict(raw_attrs)
+        zm = getattr(self._coordinator, "zone_manager", None)
+        zone_conf = zm.get_zone(self._climate_entity_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if isinstance(zone_conf, dict):
+            attrs["zone_role"] = get_zone_role(zone_conf)
+        return attrs
 
     async def async_added_to_hass(self) -> None:
         """Listen to updates from the climate entity."""
@@ -677,11 +699,31 @@ class MultizoneZoneEnergyClassSensor(ThermalSensorBase):
     def extra_state_attributes(self) -> dict[str, Any]:
         zc = getattr(self._coordinator, "zone_controller", None)
         thermal = zc.get_thermal_model(self._climate_entity_id) if zc else None
-        return {
+        zm = getattr(self._coordinator, "zone_manager", None)
+        zone_conf = zm.get_zone(self._climate_entity_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if not isinstance(zone_conf, dict):
+            zone_conf = next(
+                (
+                    z for z in (getattr(self._coordinator, "zones", []) or [])
+                    if isinstance(z, dict)
+                    and (z.get("climate_id") == self._climate_entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == self._climate_entity_id)
+                ),
+                None,
+            )
+        attrs: dict[str, Any] = {
+            "zone_id": self._climate_entity_id,
+            "zone_name": self._name,
+            "zone_role": get_zone_role(zone_conf),
             "cooling_rate": round(thermal.cooling_rate, 3) if thermal else 0.0,
             "heating_rate": round(thermal.heating_rate, 3) if thermal else 0.0,
             "thermal_inertia": round(thermal.thermal_inertia, 2) if thermal else 0.0,
+            "k_loss": round(float(getattr(thermal, "k_loss", 0.0) or 0.0), 4) if thermal else 0.0,
         }
+        if isinstance(zone_conf, dict):
+            attrs["temp_sensor"] = zone_conf.get(CONF_ZONE_TEMP_SENSOR)
+            attrs["humidity_sensor"] = zone_conf.get(CONF_ZONE_HUMIDITY_SENSOR)
+            attrs["window_sensor"] = zone_conf.get(CONF_ZONE_WINDOW_SENSOR)
+        return attrs
 
 
 class MultizoneZoneRetentionTimeSensor(ThermalSensorBase):
