@@ -1,5 +1,13 @@
 # Changelog
 
+## [6.1.0-beta.26] - 2026-12-01
+### Feat & Fix: DHW Bumpless Integrator Hold (#21)
+- **DHW Bumpless Integrator Hold (`pid_wrapper.py`, `zone_controller.py`)**:
+  - Short Domestic Hot Water (DHW / ACS) draws (`<= 15 min` / `900s`) now hold the zone PID's steady-state `integral` across the pause while still clearing `dt` and derivative history (`clear_samples(preserve_integral=True)`), preventing demand from collapsing down to `P`-only (`e.g. 41% -> 6%`) after a brief hot water tap.
+  - Prolonged DHW cycles (`> 15 min`), unknown start durations, or zones whose room temperature reached or exceeded `target` during the DHW pause still reset `integral = 0.0` cleanly on resumption, and out-of-range/non-finite integrals are clamped/reset safely.
+- **Automated Tests**:
+  - Updated `tests/test_dhw_pid_reset.py` with bumpless short-DHW hold and post-DHW target-reached integral reset tests (`545 passed`).
+
 ## [6.1.0-beta.25] - 2026-12-01
 ### Fix: Hysteresis Learning Stop Target, TRV Drift Offset Sync, OpenTherm Discovery & Underfloor Learning Thresholds
 - **Hysteresis Learning Stop Threshold (`zone_controller.py`)**:

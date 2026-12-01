@@ -65,18 +65,17 @@ async def test_pid_recovery_after_20_minute_dhw():
     coord.is_dhw_active = True
     with patch("time.monotonic", return_value=t0 + 120.0):
         await zc.async_update_zone(cid, st)
-        # PID frozen during DHW, clear_samples called
-        assert pid._pid.integral == 0.0
+        # During the first 15 min, integral is frozen (bumpless hold) rather than wiped prematurely
+        assert pid._pid.integral == pytest.approx(3.0)
 
-    # 3. DHW ends 20 minutes later
+    # 3. DHW ends 19 minutes later (> 15 min hold limit)
     coord.is_dhw_active = False
     with patch("time.monotonic", return_value=t0 + 1260.0):
         # Resume heating
         res_post_dhw = await zc.async_update_zone(cid, st)
 
         # CRITICAL VERIFICATION:
-        # If dt had not been reset, dt would be 1200s, and Ki * error * 1200 = 60% jump!
-        # Instead, dt must be 0 on resumption and integral reset to 0.0.
+        # After a prolonged DHW cycle (> 15 min), dt is 0 on resumption and integral resets to 0.0.
         assert pid._pid._dt == 0.0
         assert pid._pid.integral == 0.0
         # Demand resumes cleanly from proportional baseline (10.0%) without sudden spike
@@ -114,3 +113,82 @@ def test_multizone_pid_clear_samples_resets_all_timing_and_integral():
         assert pid._pid._dt == 0.0
         assert pid._pid.integral == 0.0
         assert demand == pytest.approx(20.0)  # Pure proportional: 10.0 * 2.0
+
+
+@pytest.mark.asyncio
+async def test_pid_bumpless_hold_after_short_dhw():
+    """Verify short DHW draw (<= 15 min) preserves steady-state integral while resetting dt and derivative."""
+    hass = MagicMock()
+    coord, demands = _create_mock_coordinator()
+    zc = ZoneController(hass, coord)
+    cid = make_zone_entity_id("Salone")
+
+    tuner = zc.get_autotuner(cid)
+    tuner.state = tuner.STATE_COMPLETED
+    pid = zc.get_pid(cid)
+    pid.set_pid_param(kp=30.0, ki=0.05, kd=10.0)
+
+    t0 = 1000.0
+    st_warm = DummyState("heat", current_temp=19.6, target_temp=19.8)
+    with patch("time.monotonic", return_value=t0):
+        await zc.async_update_zone(cid, st_warm)
+
+    # Seed steady-state integral (35.0%) as in @andreatarabu's graph: P = 30 * 0.2 = 6%, total ~ 41%
+    pid._pid.integral = 35.0
+
+    # Short 5-minute DHW draw activates at t0 + 60s
+    coord.is_dhw_active = True
+    with patch("time.monotonic", return_value=t0 + 60.0):
+        await zc.async_update_zone(cid, st_warm)
+        assert pid._pid.integral == pytest.approx(35.0)
+
+    with patch("time.monotonic", return_value=t0 + 240.0):
+        await zc.async_update_zone(cid, st_warm)
+        assert pid._pid.integral == pytest.approx(35.0)
+
+    # DHW ends after 5 minutes (300s <= 900s) with room still below target (19.6 < 19.8)
+    coord.is_dhw_active = False
+    with patch("time.monotonic", return_value=t0 + 360.0):
+        res_post = await zc.async_update_zone(cid, st_warm)
+        assert pid._pid._dt == 0.0
+        assert pid._pid.integral == pytest.approx(35.0)
+        assert res_post == pytest.approx(41.0)  # No drop to 6.0% and no dt spike
+
+    # Subsequent sample 30s later resumes normal integration with dt=30s
+    with patch("time.monotonic", return_value=t0 + 390.0):
+        res_next = await zc.async_update_zone(cid, st_warm)
+        assert pid._pid._dt == pytest.approx(30.0)
+        assert pid._pid.integral == pytest.approx(35.0 + 0.05 * 0.2 * 30.0)
+        assert res_next == pytest.approx(41.3)
+
+
+@pytest.mark.asyncio
+async def test_pid_short_dhw_resets_integral_if_room_reached_target():
+    """Short DHW draw still resets integral to 0.0 if room reaches/exceeds target during pause."""
+    hass = MagicMock()
+    coord, demands = _create_mock_coordinator()
+    zc = ZoneController(hass, coord)
+    cid = make_zone_entity_id("Salone")
+
+    tuner = zc.get_autotuner(cid)
+    tuner.state = tuner.STATE_COMPLETED
+    pid = zc.get_pid(cid)
+    pid.set_pid_param(kp=30.0, ki=0.05, kd=0.0)
+
+    t0 = 1000.0
+    st_below = DummyState("heat", current_temp=19.6, target_temp=19.8)
+    with patch("time.monotonic", return_value=t0):
+        await zc.async_update_zone(cid, st_below)
+    pid._pid.integral = 35.0
+
+    coord.is_dhw_active = True
+    with patch("time.monotonic", return_value=t0 + 60.0):
+        await zc.async_update_zone(cid, st_below)
+
+    # Room warms passively to target (19.8 >= 19.8) by the time DHW ends 4 min later
+    coord.is_dhw_active = False
+    st_at_target = DummyState("heat", current_temp=19.8, target_temp=19.8)
+    with patch("time.monotonic", return_value=t0 + 300.0):
+        res_post = await zc.async_update_zone(cid, st_at_target)
+        assert pid._pid.integral == 0.0
+        assert res_post == pytest.approx(0.0)
