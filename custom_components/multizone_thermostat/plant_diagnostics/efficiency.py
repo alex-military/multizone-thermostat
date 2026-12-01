@@ -20,7 +20,7 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
         if isinstance(k_loss, (int, float)) and not isinstance(k_loss, bool) and k_loss >= 0.001:
             normalized_dispersion = k_loss * 20.0
         else:
-            if thermal.cooling_rate <= 0.02:
+            if thermal.cooling_rate < 0.02:
                 return "Learning..."
 
             st = hass.states.get(climate_id)
@@ -38,12 +38,12 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
                     except (ValueError, TypeError):
                         pass
 
-            # If weather is mild (inside - outside < 7.0°C), thermal gradient is too small for reliable calculation
+            # If weather is mild (inside - outside < 5.0°C), thermal gradient is too small for reliable calculation
             if outdoor_temp is None:
                 return "Learning..."
 
             delta_t = current_temp - outdoor_temp
-            if delta_t < 7.0:
+            if delta_t < 5.0:
                 return "Learning..."
             normalized_dispersion = (thermal.cooling_rate / delta_t) * 20.0
 
@@ -73,7 +73,7 @@ def get_zone_thermal_retention_hours(coordinator: Any, climate_id: str) -> float
     """Calculate how many hours the room takes to lose 1°C."""
     try:
         thermal = coordinator.zone_controller.get_thermal_model(climate_id)
-        if not thermal or thermal.cooling_rate < 0.05:
+        if not thermal or thermal.cooling_rate < 0.02:
             return None
         return round(1.0 / thermal.cooling_rate, 1)
     except Exception:
@@ -86,7 +86,7 @@ def get_zone_radiator_sizing(coordinator: Any, climate_id: str) -> str:
     """
     try:
         thermal = coordinator.zone_controller.get_thermal_model(climate_id)
-        if not thermal or thermal.heating_rate < 0.1 or thermal.cooling_rate < 0.05:
+        if not thermal or thermal.heating_rate < 0.05 or thermal.cooling_rate < 0.02:
             return "Learning..."
 
         ratio = thermal.heating_rate / thermal.cooling_rate

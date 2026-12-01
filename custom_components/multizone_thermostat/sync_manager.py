@@ -417,13 +417,26 @@ class ZoneSyncManager:
             )
             return False
 
+    def _parse_trv_current_temp_c(self, st: State) -> float | None:
+        """Parse and normalize a physical TRV's current_temperature to Celsius."""
+        trv_current = st.attributes.get("current_temperature")
+        if trv_current is None:
+            return None
+        try:
+            trv_attrs = st.attributes if isinstance(getattr(st, "attributes", None), Mapping) else {}
+            trv_unit = trv_attrs.get("temperature_unit") or trv_attrs.get("unit_of_measurement")
+            parsed = to_celsius(float(trv_current), trv_unit, self.hass)
+            return parsed if math.isfinite(parsed) else None
+        except (ValueError, TypeError):
+            return None
+
     async def async_external_temp_heartbeat(
         self,
         master_current_temp: float | None,
         safety_fallback_active: bool,
         has_external_sensor: bool,
     ) -> None:
-        """Periodic heartbeat / fallback check for TRVs configured with external temperature feed."""
+        """Periodic heartbeat / fallback check for TRVs with external temperature or offset calibration."""
         if (
             self._calibration_mode == TRV_CALIB_MODE_DISABLED
             or not has_external_sensor
@@ -441,15 +454,64 @@ class ZoneSyncManager:
                 if not st or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                     continue
                 calib_state = self.hass.states.get(calib_entity)
-                if self.resolve_calibration_mode(calib_entity, calib_state) != TRV_CALIB_MODE_EXTERNAL:
-                    continue
-                if safety_fallback_active:
-                    self._last_ext_temp_push.pop(trv, None)
-                    await self._async_set_trv_sensor_source(trv, use_remote=False)
-                elif master_current_temp is not None:
-                    await self._async_push_external_temp(
-                        trv, calib_entity, float(master_current_temp)
-                    )
+                resolved_mode = self.resolve_calibration_mode(calib_entity, calib_state)
+                if resolved_mode == TRV_CALIB_MODE_EXTERNAL:
+                    if safety_fallback_active:
+                        self._last_ext_temp_push.pop(trv, None)
+                        await self._async_set_trv_sensor_source(trv, use_remote=False)
+                    elif master_current_temp is not None:
+                        await self._async_push_external_temp(
+                            trv, calib_entity, float(master_current_temp)
+                        )
+                elif resolved_mode == TRV_CALIB_MODE_OFFSET:
+                    if not safety_fallback_active and master_current_temp is not None and st.state != HVACMode.OFF:
+                        trv_curr_f = self._parse_trv_current_temp_c(st)
+                        if trv_curr_f is not None:
+                            await self._async_sync_trv_offset(
+                                trv,
+                                calib_entity,
+                                calib_state,
+                                float(master_current_temp),
+                                trv_curr_f,
+                            )
+
+    async def async_sync_trv_offset_on_drift(
+        self,
+        trv: str,
+        master_current_temp: float | None,
+        safety_fallback_active: bool,
+        has_external_sensor: bool,
+    ) -> None:
+        """Re-evaluate TRV offset calibration when the TRV's own temperature drifts."""
+        if (
+            self._calibration_mode == TRV_CALIB_MODE_DISABLED
+            or safety_fallback_active
+            or not has_external_sensor
+            or master_current_temp is None
+            or not self._calibrations
+            or trv not in self._calibrations
+        ):
+            return
+
+        async with self._sync_lock:
+            st = self.hass.states.get(trv)
+            if not st or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, HVACMode.OFF):
+                return
+            calib_entity = self._calibrations.get(trv)
+            if not calib_entity:
+                return
+            calib_state = self.hass.states.get(calib_entity)
+            if self.resolve_calibration_mode(calib_entity, calib_state) != TRV_CALIB_MODE_OFFSET:
+                return
+            trv_curr_f = self._parse_trv_current_temp_c(st)
+            if trv_curr_f is not None:
+                await self._async_sync_trv_offset(
+                    trv,
+                    calib_entity,
+                    calib_state,
+                    float(master_current_temp),
+                    trv_curr_f,
+                )
 
     async def _async_sync_trv_offset(
         self,
@@ -771,15 +833,7 @@ class ZoneSyncManager:
                     # Sync Target Temp & Calibration
                     if master_target_temp is not None:
                         trv_target = float(master_target_temp)
-                        trv_current = st.attributes.get("current_temperature")
-                        trv_curr_f: float | None = None
-                        if trv_current is not None:
-                            try:
-                                trv_attrs = st.attributes if isinstance(getattr(st, "attributes", None), Mapping) else {}
-                                trv_unit = trv_attrs.get("temperature_unit") or trv_attrs.get("unit_of_measurement")
-                                trv_curr_f = to_celsius(float(trv_current), trv_unit, self.hass)
-                            except (ValueError, TypeError):
-                                trv_curr_f = None
+                        trv_curr_f = self._parse_trv_current_temp_c(st)
 
                         if has_external_sensor and not safety_fallback_active and master_current_temp is not None and trv_curr_f is not None:
                             try:

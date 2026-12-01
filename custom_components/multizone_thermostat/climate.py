@@ -614,6 +614,27 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         if needs_sync:
             self.async_write_ha_state()
             await self._trigger_trv_sync()
+        elif (
+            self._hvac_mode == HVACMode.HEAT
+            and self._temp_sensor
+            and not self._safety_fallback_active
+            and self._current_temperature is not None
+            and self._calibrations
+            and self._trv_calibration_mode != TRV_CALIB_MODE_DISABLED
+        ):
+            trv_eid = event.data.get("entity_id")
+            new_state = event.data.get("new_state")
+            old_state = event.data.get("old_state")
+            if trv_eid and trv_eid in self._calibrations and new_state is not None:
+                new_curr = new_state.attributes.get("current_temperature")
+                old_curr = old_state.attributes.get("current_temperature") if old_state else None
+                if new_curr is not None and new_curr != old_curr:
+                    await self._sync_manager.async_sync_trv_offset_on_drift(
+                        trv=trv_eid,
+                        master_current_temp=self._current_temperature,
+                        safety_fallback_active=self._safety_fallback_active,
+                        has_external_sensor=bool(self._temp_sensor),
+                    )
 
     async def _trigger_trv_sync(self) -> None:
         """Helper to invoke SyncManager's TRV sync."""

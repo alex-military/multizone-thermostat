@@ -13,6 +13,8 @@ class ThermalObserver:
 
     MIN_COOLING_WINDOW_SECONDS = 1800.0
     MIN_COOLING_DELTA_C = 0.25
+    MIN_SLOW_COOLING_WINDOW_SECONDS = 5400.0  # 90 min for high-insulation / underfloor zones
+    MIN_SLOW_COOLING_DELTA_C = 0.15
     COOLING_REBOUND_CONFIRM_SECONDS = 600.0
     COOLING_REBOUND_DELTA_C = 0.1
     DRAFT_DETECT_MIN_DROP_C = 0.35
@@ -351,7 +353,15 @@ class ThermalObserver:
                 if outdoor_temp is not None and math.isfinite(outdoor_temp):
                     self._cooling_outdoor_samples.append(float(outdoor_temp))
 
-                if delta_temp <= -self.MIN_COOLING_DELTA_C and elapsed_seconds >= self.MIN_COOLING_WINDOW_SECONDS:
+                standard_cooling_ready = (
+                    delta_temp <= -self.MIN_COOLING_DELTA_C
+                    and elapsed_seconds >= self.MIN_COOLING_WINDOW_SECONDS
+                )
+                slow_cooling_ready = (
+                    delta_temp <= -self.MIN_SLOW_COOLING_DELTA_C
+                    and elapsed_seconds >= self.MIN_SLOW_COOLING_WINDOW_SECONDS
+                )
+                if standard_cooling_ready or slow_cooling_ready:
                     ols_res = self._fit_ols_cooling(list(self._cooling_window_history))
                     if ols_res is not None:
                         ols_rate, r2 = ols_res
