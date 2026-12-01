@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.0.30] - 2026-12-01
+### Fix: Relay Runtime Tracking on Master OFF, In-Flight Cycle Hold Guards & Autotuner Min Cycle Duration
+- **Boiler 24h Runtime Tracking on Master OFF (`boiler/relay_backend.py`)**:
+  - Updated `RelayBoilerBackend.async_emergency_off()` to close `diag.record_boiler_state(False)` (and reset `_last_known_boiler_on` / pending OFF command) once the boiler switch confirms `off`, preventing `Boiler Daily Runtime (24h)` from climbing to `24.0 h` when Master is turned OFF while firing.
+- **Prevent False `HOLD_OFF` / `HOLD_ON` on Concurrent Zone Ticks (`boiler/relay_backend.py`)**:
+  - Skipped redundant `min_cycle_off` / `min_cycle_on` hold transitions in `RelayBoilerBackend.async_update()` while a matching `"on"` or `"off"` command is already in flight awaiting HA switch confirmation.
+- **Autotuner Minimum Cycle Duration (`autotune.py`)**:
+  - Raised the fallback minimum cycle duration in `PassiveAutotuneObserver._analyze_reaction_curve()` from `60s` to `MIN_CYCLE_DURATION_SECONDS = 180s` so ultra-short runs truncated by manual shutoff do not pollute learned PID gains.
+- **Automated Tests**:
+  - Added `tests/test_fixes_v6_0_30.py` covering all three fixes (`297 passed`).
+
 ## [6.0.29] - 2026-12-01
 ### Feat & Fix: DHW Bumpless Integrator Hold (#21)
 - **DHW Bumpless Integrator Hold (`pid_wrapper.py`, `zone_controller.py`)**:

@@ -22,6 +22,7 @@ class PassiveAutotuneObserver:
 
     HISTORY_MIN_INTERVAL = 30.0
     HISTORY_MIN_TEMP_DELTA = 0.05
+    MIN_CYCLE_DURATION_SECONDS = 180.0
     WEEKLY_INTERVAL_SECONDS = 604800.0
     WEEKLY_EMA_ALPHA = 0.15
     WEEKLY_MAX_STEP_PCT = 0.10
@@ -520,7 +521,7 @@ class PassiveAutotuneObserver:
             t1, temp1 = history_list[0]
             t2, temp2 = history_list[-1]
             dt = t2 - t1
-            if dt < 60.0:
+            if dt < self.MIN_CYCLE_DURATION_SECONDS:
                 _LOGGER.warning(
                     "Autotune [%s]: Fallback slope dt too short (%.1fs). Cycle discarded.",
                     self.zone_name,
