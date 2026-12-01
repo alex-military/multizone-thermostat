@@ -236,6 +236,13 @@ class RelayBoilerBackend(BoilerBackend):
         if boiler_state is None or boiler_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             _LOGGER.debug("Boiler switch %s is not available yet, skipping emergency off", self.boiler_switch)
             return
+        if boiler_state.state == STATE_OFF:
+            self._last_known_boiler_on = False
+            if self._pending_command is not None and self._pending_command[0] == "off":
+                self._pending_command = None
+            diag = getattr(self.coordinator, "plant_diagnostics", None)
+            if diag and hasattr(diag, "record_boiler_state") and getattr(diag, "_current_boiler_start", None) is not None:
+                diag.record_boiler_state(False)
         has_pending_on = self._pending_command is not None and self._pending_command[0] == "on"
         if boiler_state.state == STATE_ON or has_pending_on:
             await self._force_boiler_off()
@@ -296,8 +303,13 @@ class RelayBoilerBackend(BoilerBackend):
         # DHW & Cooling priorities: heating request is suppressed, so release the relay even if min_cycle_on is active
         dhw_override = bool(getattr(self.coordinator, "is_dhw_active", False)) and not frost_emergency
         cooling_override = getattr(self.coordinator, "master_hvac_mode", None) == HVAC_MODE_COOL and not frost_emergency
+        has_pending_on = self._pending_command is not None and self._pending_command[0] == "on"
+        has_pending_off = self._pending_command is not None and self._pending_command[0] == "off"
 
         if wanted_state and not current_boiler_on:
+            if has_pending_on:
+                self._status_reason = f"ON - Demand {round(demand, 1)}% from {peak_zone or 'Zone'}"
+                return
             time_since_change = time.monotonic() - self._last_boiler_change
             min_off_sec = self._min_cycle_off * 60
             if time_since_change < min_off_sec and not frost_emergency:
@@ -333,6 +345,9 @@ class RelayBoilerBackend(BoilerBackend):
                 await self._force_boiler_on()
         elif not wanted_state:
             self._trv_wait_start = None
+            if current_boiler_on and has_pending_off:
+                self._status_reason = f"OFF - Cycle ended (Peak Demand: {round(demand, 1)}%)"
+                return
             time_since_change = time.monotonic() - self._last_boiler_change
             min_on_sec = self._min_cycle_on * 60
             if current_boiler_on and time_since_change < min_on_sec and not dhw_override and not cooling_override:
