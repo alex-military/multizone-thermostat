@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 import logging
 import math
+import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -31,6 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 class ZoneController:
     """Orchestrates PID controllers, autotuning, and thermal models for all zones."""
 
+    DHW_INTEGRAL_HOLD_MAX_SECONDS = 900.0  # 15 min: hold integral across short DHW draws, reset on prolonged cycles
+
     def __init__(self, hass: HomeAssistant, coordinator: Any) -> None:
         """Initialize the Zone Controller."""
         self.hass = hass
@@ -56,6 +59,8 @@ class ZoneController:
             self._thermal_models[climate_id] = ThermalObserver(climate_id)
 
         self._was_dhw_active: bool = False
+        self._dhw_started_mono: float | None = None
+        self._post_dhw_target_check: set[str] = set()
         self._smart_stop_bypass: set[str] = set()
         self._last_zone_telemetry: dict[str, dict[str, Any]] = {}
         self._last_inertia_event_ids: dict[str, int] = {}
@@ -415,6 +420,7 @@ class ZoneController:
                     "Zone %s: Heating demand forced to 0%% due to critical sensor fault/low battery",
                     entity_id,
                 )
+                self._post_dhw_target_check.discard(entity_id)
                 self._last_zone_telemetry[entity_id] = {
                     "control_mode": "sensor_fault",
                     "weather_ff": 0.0,
@@ -425,21 +431,45 @@ class ZoneController:
                 return 0.0
 
             is_dhw = bool(getattr(self.coordinator, "is_dhw_active", False))
+            now_dhw = time.monotonic()
             if self._was_dhw_active and not is_dhw:
-                _LOGGER.info(
-                    "Domestic Hot Water (DHW) production ended: resetting PID integrals, dt and timestamps for all zones."
+                dhw_duration = (
+                    (now_dhw - self._dhw_started_mono)
+                    if self._dhw_started_mono is not None
+                    else float("inf")
                 )
+                self._dhw_started_mono = None
+                preserve_integral = dhw_duration <= self.DHW_INTEGRAL_HOLD_MAX_SECONDS
+                if preserve_integral:
+                    _LOGGER.info(
+                        "Domestic Hot Water (DHW) production ended after %.0fs: preserving PID integrals (bumpless hold) while resetting dt and derivative history.",
+                        dhw_duration,
+                    )
+                    self._post_dhw_target_check.update(self._pids.keys())
+                else:
+                    _LOGGER.info(
+                        "Domestic Hot Water (DHW) production ended after prolonged cycle: resetting PID integrals, dt and timestamps for all zones."
+                    )
+                    self._post_dhw_target_check.clear()
                 for p in self._pids.values():
-                    p.clear_samples()
+                    p.clear_samples(preserve_integral=preserve_integral)
+            elif is_dhw and not self._was_dhw_active:
+                self._dhw_started_mono = now_dhw
+                self._post_dhw_target_check.clear()
             self._was_dhw_active = is_dhw
 
             if is_dhw:
+                preserve_integral = (
+                    self._dhw_started_mono is not None
+                    and (now_dhw - self._dhw_started_mono) <= self.DHW_INTEGRAL_HOLD_MAX_SECONDS
+                )
                 _LOGGER.debug(
-                    "Zone %s: PID frozen, boiler is currently producing Domestic Hot Water (DHW Active).",
+                    "Zone %s: PID frozen, boiler is currently producing Domestic Hot Water (DHW Active, preserve_integral=%s).",
                     entity_id,
+                    preserve_integral,
                 )
                 if entity_id in self._pids:
-                    self._pids[entity_id].clear_samples()
+                    self._pids[entity_id].clear_samples(preserve_integral=preserve_integral)
                 self._last_zone_telemetry[entity_id] = {
                     "control_mode": "dhw_paused",
                     "weather_ff": 0.0,
@@ -474,6 +504,10 @@ class ZoneController:
                 control_mode = "smart_pid"
                 # Smart PID Mode with Dynamic Ramp-Scaled Smart Stop (0 offset in steady-state)
                 pid_ctrl = self._pids[entity_id]
+                if entity_id in self._post_dhw_target_check:
+                    self._post_dhw_target_check.discard(entity_id)
+                    if current_temp >= target_temp:
+                        pid_ctrl._pid.integral = 0.0
                 if current_temp >= target_temp or effective_target > current_temp:
                     self._smart_stop_bypass.discard(entity_id)
                 elif pid_ctrl._pid.integral <= 0.0:
@@ -554,6 +588,7 @@ class ZoneController:
                                 pass
         else:
             self._smart_stop_bypass.discard(entity_id)
+            self._post_dhw_target_check.discard(entity_id)
             demand = 0.0
 
         self._last_zone_telemetry[entity_id] = {

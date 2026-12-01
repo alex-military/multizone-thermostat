@@ -1,5 +1,6 @@
 """Wrapper for PID controller to handle Home Assistant specific logic like dead sensor timeout."""
 import logging
+import math
 import time
 try:
     from .pid import PID
@@ -41,11 +42,16 @@ class MultizonePID:
     def set_pid_param(self, kp=None, ki=None, kd=None):
         self._pid.set_pid_param(kp=kp, ki=ki, kd=kd)
         
-    def clear_samples(self, reset_sensor_timer: bool = False):
-        """Clear samples, dt tracking and integral; optionally refresh sensor timestamp."""
+    def clear_samples(self, reset_sensor_timer: bool = False, preserve_integral: bool = False):
+        """Clear samples and dt tracking; optionally preserve integral (bumpless DHW hold) or refresh sensor timer."""
         self._last_input_time = None
         self._pid.clear_samples()
-        self._pid.integral = 0.0
+        if not preserve_integral:
+            self._pid.integral = 0.0
+        else:
+            cur_i = self._pid.integral
+            if not math.isfinite(cur_i) or cur_i < self._pid._out_min or cur_i > self._pid._out_max:
+                self._pid.integral = 0.0
         if reset_sensor_timer:
             self.update_sensor_timestamp()
         
