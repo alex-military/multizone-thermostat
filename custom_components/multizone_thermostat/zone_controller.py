@@ -716,7 +716,7 @@ class ZoneController:
                 current_demand = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
                 if current_temp <= target - tolerance:
                     demand = 100.0
-                elif current_temp >= max(target, effective_target + tolerance):
+                elif current_temp >= target:
                     demand = 0.0
                 else:
                     demand = current_demand
@@ -834,7 +834,7 @@ class ZoneController:
                 current_demand = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
                 if current_temp >= effective_target + tolerance:
                     demand = 100.0
-                elif current_temp <= effective_target - tolerance:
+                elif current_temp <= effective_target:
                     demand = 0.0
                 else:
                     demand = current_demand

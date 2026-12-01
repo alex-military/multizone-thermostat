@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.1.0-beta.25] - 2026-12-01
+### Fix: Hysteresis Learning Stop Target, TRV Drift Offset Sync, OpenTherm Discovery & Underfloor Learning Thresholds
+- **Hysteresis Learning Stop Threshold (`zone_controller.py`)**:
+  - Stopped active heating demand cleanly at `target` (and cooling demand at `effective_target`) during hysteresis/autotuning learning instead of `max(target, effective_target + 0.3)` (`effective_target - 0.3` in cooling), eliminating active heating above setpoint.
+- **TRV Offset Calibration on Thermal Drift (`sync_manager.py`, `climate.py`)**:
+  - Re-evaluates TRV `offset` calibration in both `_async_on_trv_changed` (via `async_sync_trv_offset_on_drift`) when the TRV's internal `current_temperature` drifts and the periodic `async_external_temp_heartbeat`, respecting existing deadband (`0.25 °C`), cooldown (`180s`), settle window, and Matter anti-ratchet protections.
+- **OpenTherm Companion Sensor Discovery with Explicit DHW Sensor (`plant_diagnostics/anomalies.py`)**:
+  - Always runs companion device/config-entry sensor discovery (`water_pressure`, `return_temperature`, `modulation_level`, `flame_active`, `fault_code`) when `opentherm_entity` is set, even if an explicit `dhw_active_sensor` is configured or DHW is active, while keeping explicit `dhw_active_sensor` authoritative over auto-discovered DHW flags.
+- **Underfloor & High-Insulation Slow Cooling Learning (`thermal_model.py`, `plant_diagnostics/efficiency.py`)**:
+  - Added a slow-cooling window (`MIN_SLOW_COOLING_WINDOW_SECONDS = 5400s`, `MIN_SLOW_COOLING_DELTA_C = 0.15 °C`) in `ThermalObserver` and aligned diagnostic thresholds (`cooling_rate >= 0.02 °C/h`, `heating_rate >= 0.05 °C/h`, `delta_t >= 5.0 °C`) in `efficiency.py` so radiant floor and well-insulated zones exit `"Learning..."` reliably.
+- **Automated Tests**:
+  - Added `tests/test_fixes_v6_1_0_beta25.py` covering all four fixes (`543 passed`).
+
 ## [6.1.0-beta.24] - 2026-11-30
 ### Feat: Flexible Zone Roles (`hydronic`, `diagnostic_only`, `independent`) & Bilingual Documentation
 - **Per-Zone `zone_role` Support (`hydronic` | `diagnostic_only` | `independent`)**:

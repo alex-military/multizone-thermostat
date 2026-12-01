@@ -287,7 +287,7 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
                     break
 
     # 2. Check Device Registry and Config Entry for companion sensor entities (OpenTherm Gateway / ESPHome / EMS-ESP)
-    if not result["dhw_active"] and not configured_dhw:
+    if ot_entity:
         try:
             ent_reg = er.async_get(hass)
         except Exception:
@@ -361,17 +361,17 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
                                 result["fault_code"] = str(s_st.state)
 
                         # DHW Active: filter out settings / temperatures, prioritize charging/active
-                        if any(ign in eid for ign in ("_temp", "_setpoint", "_activated", "_presence", "_hysteresis", "_comfort", "_eco", "_selected", "_mode")):
-                            continue
-                        if any(act_pattern in eid for act_pattern in ("dhw_charging", "dhw_active", "hot_water_charging")):
-                            if s_st.state.lower() in ("on", "true", "1", "charging", "heat", "heating"):
-                                result["dhw_active"] = True
-                        elif ("dhw" in eid or "hot_water" in eid):
-                            if (getattr(ent, "domain", None) == "binary_sensor" or dev_cls in ("heat", "running")) and s_st.state.lower() in ("on", "true", "1"):
-                                result["dhw_active"] = True
+                        if not result["dhw_active"] and not configured_dhw:
+                            if not any(ign in eid for ign in ("_temp", "_setpoint", "_activated", "_presence", "_hysteresis", "_comfort", "_eco", "_selected", "_mode")):
+                                if any(act_pattern in eid for act_pattern in ("dhw_charging", "dhw_active", "hot_water_charging")):
+                                    if s_st.state.lower() in ("on", "true", "1", "charging", "heat", "heating"):
+                                        result["dhw_active"] = True
+                                elif ("dhw" in eid or "hot_water" in eid):
+                                    if (getattr(ent, "domain", None) == "binary_sensor" or dev_cls in ("heat", "running")) and s_st.state.lower() in ("on", "true", "1"):
+                                        result["dhw_active"] = True
 
         # Fallback check for well-known EMS-ESP standard entities
-        if not result["dhw_active"]:
+        if not result["dhw_active"] and not configured_dhw:
             for std_id in ("binary_sensor.boiler_dhw_charging", "binary_sensor.dhw_charging"):
                 s_st = hass.states.get(std_id)
                 if s_st and s_st.state.lower() in ("on", "true", "1", "charging", "heat", "heating"):
