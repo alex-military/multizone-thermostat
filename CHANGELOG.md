@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.1.0-beta.29] - 2026-12-02
+### Feat: Optional Manual OpenTherm Telemetry Sensor Overrides (Preserving Auto-Discovery)
+- **Manual OpenTherm Sensor Overrides (`const.py`, `plant_config.py`, `coordinator.py`, `plant_diagnostics/anomalies.py`)**:
+  - Added 6 optional explicit override fields alongside `dhw_active_sensor`:
+    - `opentherm_flow_temp_sensor` (Flow / boiler temperature, with unit conversion to °C)
+    - `opentherm_return_temp_sensor` (Return water temperature, with unit conversion to °C)
+    - `opentherm_pressure_sensor` (Water pressure, normalized to bar)
+    - `opentherm_modulation_sensor` (Burner modulation %)
+    - `opentherm_flame_sensor` (Burner flame active state)
+    - `opentherm_fault_sensor` (Boiler fault/error state or code, respecting non-fault filtering)
+  - Auto-discovery from OpenTherm attributes and Entity Registry companion entities remains the default whenever any field is left blank; configured overrides take highest priority per metric.
+- **UI Config & Options Flow + 6-Language Translations (`config_flow/`, `strings.json`, `translations/*.json`)**:
+  - Added a collapsible **Manual OpenTherm Telemetry Sensors (Optional)** (`opentherm_sensors`) section in both initial OpenTherm setup and Options → OpenTherm Setup across `en`, `it`, `de`, `es`, `fr`, and `ru`.
+- **Automated Tests**:
+  - Added `tests/test_fixes_v6_1_0_beta29.py` (`555 passed`).
+
 ## [6.1.0-beta.28] - 2026-12-02
 ### Fix: PID Integral Unwind on Slight Overshoot (#21) & OpenTherm Non-Fault State Filtering
 - **PID Lower-Bound Anti-Windup Unwind (`pid.py`)**:

@@ -82,6 +82,15 @@ def flatten_zone_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
     return flattened
 
 
+def flatten_opentherm_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Flatten OpenTherm form user_input across collapsible sections."""
+    flattened = dict(user_input)
+    sec = flattened.pop("opentherm_sensors", None)
+    if isinstance(sec, dict):
+        flattened.update(sec)
+    return flattened
+
+
 TRV_SENSOR_SELECT_SUFFIX = "__sensor_select"
 
 

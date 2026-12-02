@@ -151,6 +151,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensor que indica la producción activa de Agua Caliente Sanitaria. Si se omite, se utiliza la detección automática (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Sensores de Telemetría OpenTherm Manuales (Opcional)",
+            "description": "Deja cualquier campo vacío para mantener la detección automática desde los atributos OpenTherm o entidades asociadas. Configura entidades explícitas aquí para anular la detección automática (útil para configuraciones OpenTherm virtuales/personalizadas).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Sensor de Temperatura de Impulsión (opcional)",
+              "opentherm_return_temp_sensor": "Sensor de Temperatura de Retorno (opcional)",
+              "opentherm_pressure_sensor": "Sensor de Presión de Agua (opcional)",
+              "opentherm_modulation_sensor": "Sensor de Modulación del Quemador (opcional)",
+              "opentherm_flame_sensor": "Sensor de Llama Activa (opcional)",
+              "opentherm_fault_sensor": "Sensor de Fallo / Error (opcional)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Anula la detección automática de la temperatura de impulsión (°C).",
+              "opentherm_return_temp_sensor": "Anula la detección automática de la temperatura de retorno (°C).",
+              "opentherm_pressure_sensor": "Anula la detección automática de la presión hidráulica.",
+              "opentherm_modulation_sensor": "Anula la detección automática del nivel de modulación (%).",
+              "opentherm_flame_sensor": "Anula la detección automática del estado de la llama.",
+              "opentherm_fault_sensor": "Anula la detección automática de fallos o códigos de error."
+            }
+          }
         }
       },
       "boiler_mode": {
@@ -466,6 +488,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensor que indica la producción activa de Agua Caliente Sanitaria. Si se omite, se utiliza la detección automática (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Sensores de Telemetría OpenTherm Manuales (Opcional)",
+            "description": "Deja cualquier campo vacío para mantener la detección automática desde los atributos OpenTherm o entidades asociadas. Configura entidades explícitas aquí para anular la detección automática (útil para configuraciones OpenTherm virtuales/personalizadas).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Sensor de Temperatura de Impulsión (opcional)",
+              "opentherm_return_temp_sensor": "Sensor de Temperatura de Retorno (opcional)",
+              "opentherm_pressure_sensor": "Sensor de Presión de Agua (opcional)",
+              "opentherm_modulation_sensor": "Sensor de Modulación del Quemador (opcional)",
+              "opentherm_flame_sensor": "Sensor de Llama Activa (opcional)",
+              "opentherm_fault_sensor": "Sensor de Fallo / Error (opcional)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Anula la detección automática de la temperatura de impulsión (°C).",
+              "opentherm_return_temp_sensor": "Anula la detección automática de la temperatura de retorno (°C).",
+              "opentherm_pressure_sensor": "Anula la detección automática de la presión hidráulica.",
+              "opentherm_modulation_sensor": "Anula la detección automática del nivel de modulación (%).",
+              "opentherm_flame_sensor": "Anula la detección automática del estado de la llama.",
+              "opentherm_fault_sensor": "Anula la detección automática de fallos o códigos de error."
+            }
+          }
         }
       },
       "edit_energy_management": {

@@ -151,6 +151,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensor, der die aktive Warmwasserbereitung meldet. Wenn nicht angegeben, wird die automatische Erkennung verwendet (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Manuelle OpenTherm-Telemetriesensoren (Optional)",
+            "description": "Lassen Sie Felder leer, um die automatische Erkennung über OpenTherm-Attribute oder zugehörige Entitäten beizubehalten. Wählen Sie hier explizite Entitäten zur Überschreibung (nützlich für benutzerdefinierte/virtuelle OpenTherm-Setups).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Vorlauftemperatursensor (optional)",
+              "opentherm_return_temp_sensor": "Rücklauftemperatursensor (optional)",
+              "opentherm_pressure_sensor": "Wasserdrucksensor (optional)",
+              "opentherm_modulation_sensor": "Brennermodulationssensor (optional)",
+              "opentherm_flame_sensor": "Flammenstatus-Sensor (optional)",
+              "opentherm_fault_sensor": "Störungs-/Fehlersensor (optional)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Überschreibt die automatisch erkannte Vorlauftemperatur (°C).",
+              "opentherm_return_temp_sensor": "Überschreibt die automatisch erkannte Rücklauftemperatur (°C).",
+              "opentherm_pressure_sensor": "Überschreibt den automatisch erkannten Wasserdruck.",
+              "opentherm_modulation_sensor": "Überschreibt den automatisch erkannten Modulationsgrad (%).",
+              "opentherm_flame_sensor": "Überschreibt den automatisch erkannten Flammenstatus.",
+              "opentherm_fault_sensor": "Überschreibt den automatisch erkannten Störungs- oder Fehlercode."
+            }
+          }
         }
       },
       "boiler_mode": {
@@ -466,6 +488,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensor, der die aktive Warmwasserbereitung meldet. Wenn nicht angegeben, wird die automatische Erkennung verwendet (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Manuelle OpenTherm-Telemetriesensoren (Optional)",
+            "description": "Lassen Sie Felder leer, um die automatische Erkennung über OpenTherm-Attribute oder zugehörige Entitäten beizubehalten. Wählen Sie hier explizite Entitäten zur Überschreibung (nützlich für benutzerdefinierte/virtuelle OpenTherm-Setups).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Vorlauftemperatursensor (optional)",
+              "opentherm_return_temp_sensor": "Rücklauftemperatursensor (optional)",
+              "opentherm_pressure_sensor": "Wasserdrucksensor (optional)",
+              "opentherm_modulation_sensor": "Brennermodulationssensor (optional)",
+              "opentherm_flame_sensor": "Flammenstatus-Sensor (optional)",
+              "opentherm_fault_sensor": "Störungs-/Fehlersensor (optional)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Überschreibt die automatisch erkannte Vorlauftemperatur (°C).",
+              "opentherm_return_temp_sensor": "Überschreibt die automatisch erkannte Rücklauftemperatur (°C).",
+              "opentherm_pressure_sensor": "Überschreibt den automatisch erkannten Wasserdruck.",
+              "opentherm_modulation_sensor": "Überschreibt den automatisch erkannten Modulationsgrad (%).",
+              "opentherm_flame_sensor": "Überschreibt den automatisch erkannten Flammenstatus.",
+              "opentherm_fault_sensor": "Überschreibt den automatisch erkannten Störungs- oder Fehlercode."
+            }
+          }
         }
       },
       "edit_energy_management": {

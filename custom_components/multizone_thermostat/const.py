@@ -22,6 +22,12 @@ CONF_OPENTHERM_MIN_TEMP = "opentherm_min_temp"
 CONF_OPENTHERM_MAX_TEMP = "opentherm_max_temp"
 CONF_OPENTHERM_CH_SWITCH = "opentherm_ch_switch"
 CONF_DHW_ACTIVE_SENSOR = "dhw_active_sensor"
+CONF_OPENTHERM_FLOW_TEMP_SENSOR = "opentherm_flow_temp_sensor"
+CONF_OPENTHERM_RETURN_TEMP_SENSOR = "opentherm_return_temp_sensor"
+CONF_OPENTHERM_PRESSURE_SENSOR = "opentherm_pressure_sensor"
+CONF_OPENTHERM_MODULATION_SENSOR = "opentherm_modulation_sensor"
+CONF_OPENTHERM_FLAME_SENSOR = "opentherm_flame_sensor"
+CONF_OPENTHERM_FAULT_SENSOR = "opentherm_fault_sensor"
 CONF_HAS_MIXING_VALVE = "has_mixing_valve"
 DEFAULT_HAS_MIXING_VALVE = False
 

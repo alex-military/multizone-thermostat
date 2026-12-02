@@ -151,6 +151,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensor reporting active Domestic Hot Water production. If omitted, auto-discovery is used (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Manual OpenTherm Telemetry Sensors (Optional)",
+            "description": "Leave any field blank to keep automatic discovery from OpenTherm attributes or companion entities. Configure explicit entities here to override auto-discovery (useful for custom/virtual OpenTherm setups).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Flow / Boiler Temperature Sensor (optional)",
+              "opentherm_return_temp_sensor": "Return Water Temperature Sensor (optional)",
+              "opentherm_pressure_sensor": "Water Pressure Sensor (optional)",
+              "opentherm_modulation_sensor": "Burner Modulation Sensor (optional)",
+              "opentherm_flame_sensor": "Flame / Burner Active Sensor (optional)",
+              "opentherm_fault_sensor": "Fault / Error Sensor (optional)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Overrides auto-discovered boiler flow water temperature (°C).",
+              "opentherm_return_temp_sensor": "Overrides auto-discovered return water temperature (°C).",
+              "opentherm_pressure_sensor": "Overrides auto-discovered hydraulic circuit water pressure.",
+              "opentherm_modulation_sensor": "Overrides auto-discovered burner modulation level (%).",
+              "opentherm_flame_sensor": "Overrides auto-discovered burner flame state.",
+              "opentherm_fault_sensor": "Overrides auto-discovered boiler fault/error state or code."
+            }
+          }
         }
       },
       "boiler_mode": {
@@ -466,6 +488,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensor reporting active Domestic Hot Water production. If omitted, auto-discovery is used (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Manual OpenTherm Telemetry Sensors (Optional)",
+            "description": "Leave any field blank to keep automatic discovery from OpenTherm attributes or companion entities. Configure explicit entities here to override auto-discovery (useful for custom/virtual OpenTherm setups).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Flow / Boiler Temperature Sensor (optional)",
+              "opentherm_return_temp_sensor": "Return Water Temperature Sensor (optional)",
+              "opentherm_pressure_sensor": "Water Pressure Sensor (optional)",
+              "opentherm_modulation_sensor": "Burner Modulation Sensor (optional)",
+              "opentherm_flame_sensor": "Flame / Burner Active Sensor (optional)",
+              "opentherm_fault_sensor": "Fault / Error Sensor (optional)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Overrides auto-discovered boiler flow water temperature (°C).",
+              "opentherm_return_temp_sensor": "Overrides auto-discovered return water temperature (°C).",
+              "opentherm_pressure_sensor": "Overrides auto-discovered hydraulic circuit water pressure.",
+              "opentherm_modulation_sensor": "Overrides auto-discovered burner modulation level (%).",
+              "opentherm_flame_sensor": "Overrides auto-discovered burner flame state.",
+              "opentherm_fault_sensor": "Overrides auto-discovered boiler fault/error state or code."
+            }
+          }
         }
       },
       "edit_energy_management": {

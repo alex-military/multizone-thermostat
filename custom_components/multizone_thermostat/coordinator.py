@@ -76,6 +76,12 @@ class MultizoneCoordinator:
         self.opentherm_max_temp = cfg.opentherm_max_temp
         self.opentherm_ch_switch = cfg.opentherm_ch_switch
         self.dhw_active_sensor = cfg.dhw_active_sensor
+        self.opentherm_flow_temp_sensor = cfg.opentherm_flow_temp_sensor
+        self.opentherm_return_temp_sensor = cfg.opentherm_return_temp_sensor
+        self.opentherm_pressure_sensor = cfg.opentherm_pressure_sensor
+        self.opentherm_modulation_sensor = cfg.opentherm_modulation_sensor
+        self.opentherm_flame_sensor = cfg.opentherm_flame_sensor
+        self.opentherm_fault_sensor = cfg.opentherm_fault_sensor
         self.has_mixing_valve = cfg.has_mixing_valve
         self.zones = cfg.zones
         self.presence_sensor = cfg.presence_sensor

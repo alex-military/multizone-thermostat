@@ -15,6 +15,7 @@ from .helpers import (
     _get_temperature_sensor_entities,
     _remove_entity_from_registry,
     flatten_zone_user_input,
+    flatten_opentherm_user_input,
     parse_trv_calibration_input,
 )
 from ..plant_diagnostics.anomalies import find_suggested_dhw_sensor
@@ -102,6 +103,12 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         self._opentherm_max_temp: float = 75.0
         self._opentherm_ch_switch: str | None = None
         self._dhw_active_sensor: str | None = None
+        self._opentherm_flow_temp_sensor: str | None = None
+        self._opentherm_return_temp_sensor: str | None = None
+        self._opentherm_pressure_sensor: str | None = None
+        self._opentherm_modulation_sensor: str | None = None
+        self._opentherm_flame_sensor: str | None = None
+        self._opentherm_fault_sensor: str | None = None
         self._has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE
         # Heat pump
         self._hp_type: str = HP_TYPE_CLIMATE
@@ -153,6 +160,12 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             self._opentherm_max_temp = cfg.get(CONF_OPENTHERM_MAX_TEMP, 75.0)
             self._opentherm_ch_switch = cfg.get(CONF_OPENTHERM_CH_SWITCH)
             self._dhw_active_sensor = cfg.get(CONF_DHW_ACTIVE_SENSOR)
+            self._opentherm_flow_temp_sensor = cfg.get(CONF_OPENTHERM_FLOW_TEMP_SENSOR)
+            self._opentherm_return_temp_sensor = cfg.get(CONF_OPENTHERM_RETURN_TEMP_SENSOR)
+            self._opentherm_pressure_sensor = cfg.get(CONF_OPENTHERM_PRESSURE_SENSOR)
+            self._opentherm_modulation_sensor = cfg.get(CONF_OPENTHERM_MODULATION_SENSOR)
+            self._opentherm_flame_sensor = cfg.get(CONF_OPENTHERM_FLAME_SENSOR)
+            self._opentherm_fault_sensor = cfg.get(CONF_OPENTHERM_FAULT_SENSOR)
             self._has_mixing_valve = cfg.get(CONF_HAS_MIXING_VALVE, DEFAULT_HAS_MIXING_VALVE)
             # HP
             self._hp_type = cfg.get(CONF_HEAT_PUMP_TYPE, HP_TYPE_CLIMATE)
@@ -296,11 +309,18 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         """Step: Select OpenTherm entity."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = flatten_opentherm_user_input(user_input)
             self._opentherm_entity = user_input[CONF_OPENTHERM_ENTITY]
             self._opentherm_min_temp = user_input[CONF_OPENTHERM_MIN_TEMP]
             self._opentherm_max_temp = user_input[CONF_OPENTHERM_MAX_TEMP]
             self._opentherm_ch_switch = user_input.get(CONF_OPENTHERM_CH_SWITCH) or None
             self._dhw_active_sensor = user_input.get(CONF_DHW_ACTIVE_SENSOR) or None
+            self._opentherm_flow_temp_sensor = user_input.get(CONF_OPENTHERM_FLOW_TEMP_SENSOR) or None
+            self._opentherm_return_temp_sensor = user_input.get(CONF_OPENTHERM_RETURN_TEMP_SENSOR) or None
+            self._opentherm_pressure_sensor = user_input.get(CONF_OPENTHERM_PRESSURE_SENSOR) or None
+            self._opentherm_modulation_sensor = user_input.get(CONF_OPENTHERM_MODULATION_SENSOR) or None
+            self._opentherm_flame_sensor = user_input.get(CONF_OPENTHERM_FLAME_SENSOR) or None
+            self._opentherm_fault_sensor = user_input.get(CONF_OPENTHERM_FAULT_SENSOR) or None
             self._has_mixing_valve = user_input.get(CONF_HAS_MIXING_VALVE, self._has_mixing_valve)
             errors.update(validate_opentherm_temps(self._opentherm_min_temp, self._opentherm_max_temp))
             if not errors:
@@ -308,7 +328,18 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
 
         suggested_dhw = self._dhw_active_sensor or find_suggested_dhw_sensor(self.hass, self._opentherm_entity)
         schema = get_options_boiler_opentherm_schema(
-            self._opentherm_entity, self._opentherm_min_temp, self._opentherm_max_temp, self._opentherm_ch_switch, suggested_dhw, self._has_mixing_valve
+            self._opentherm_entity,
+            self._opentherm_min_temp,
+            self._opentherm_max_temp,
+            self._opentherm_ch_switch,
+            suggested_dhw,
+            self._has_mixing_valve,
+            opentherm_flow_temp_sensor=self._opentherm_flow_temp_sensor,
+            opentherm_return_temp_sensor=self._opentherm_return_temp_sensor,
+            opentherm_pressure_sensor=self._opentherm_pressure_sensor,
+            opentherm_modulation_sensor=self._opentherm_modulation_sensor,
+            opentherm_flame_sensor=self._opentherm_flame_sensor,
+            opentherm_fault_sensor=self._opentherm_fault_sensor,
         )
         return self.async_show_form(step_id="boiler_opentherm", data_schema=schema, errors=errors)
 
@@ -898,6 +929,16 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                 data[CONF_OPENTHERM_MAX_TEMP] = self._opentherm_max_temp
                 if self._opentherm_ch_switch:
                     data[CONF_OPENTHERM_CH_SWITCH] = self._opentherm_ch_switch
+                for key, val in (
+                    (CONF_OPENTHERM_FLOW_TEMP_SENSOR, self._opentherm_flow_temp_sensor),
+                    (CONF_OPENTHERM_RETURN_TEMP_SENSOR, self._opentherm_return_temp_sensor),
+                    (CONF_OPENTHERM_PRESSURE_SENSOR, self._opentherm_pressure_sensor),
+                    (CONF_OPENTHERM_MODULATION_SENSOR, self._opentherm_modulation_sensor),
+                    (CONF_OPENTHERM_FLAME_SENSOR, self._opentherm_flame_sensor),
+                    (CONF_OPENTHERM_FAULT_SENSOR, self._opentherm_fault_sensor),
+                ):
+                    if val:
+                        data[key] = val
             if self._dhw_active_sensor:
                 data[CONF_DHW_ACTIVE_SENSOR] = self._dhw_active_sensor
         elif not self._enable_hp:

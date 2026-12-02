@@ -32,6 +32,12 @@ from .const import (
     CONF_OPENTHERM_MAX_TEMP,
     CONF_OPENTHERM_CH_SWITCH,
     CONF_DHW_ACTIVE_SENSOR,
+    CONF_OPENTHERM_FLOW_TEMP_SENSOR,
+    CONF_OPENTHERM_RETURN_TEMP_SENSOR,
+    CONF_OPENTHERM_PRESSURE_SENSOR,
+    CONF_OPENTHERM_MODULATION_SENSOR,
+    CONF_OPENTHERM_FLAME_SENSOR,
+    CONF_OPENTHERM_FAULT_SENSOR,
     CONF_HAS_MIXING_VALVE,
     DEFAULT_HAS_MIXING_VALVE,
     CONF_ZONES,
@@ -92,6 +98,12 @@ class PlantConfig:
     opentherm_max_temp: float = 75.0
     opentherm_ch_switch: str | None = None
     dhw_active_sensor: str | None = None
+    opentherm_flow_temp_sensor: str | None = None
+    opentherm_return_temp_sensor: str | None = None
+    opentherm_pressure_sensor: str | None = None
+    opentherm_modulation_sensor: str | None = None
+    opentherm_flame_sensor: str | None = None
+    opentherm_fault_sensor: str | None = None
     has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE
     zones: list[dict[str, Any]] = field(default_factory=list)
     presence_sensor: str | None = None
@@ -145,6 +157,12 @@ class PlantConfig:
             opentherm_max_temp=_float_or(raw.get(CONF_OPENTHERM_MAX_TEMP), 75.0),
             opentherm_ch_switch=raw.get(CONF_OPENTHERM_CH_SWITCH),
             dhw_active_sensor=raw.get(CONF_DHW_ACTIVE_SENSOR),
+            opentherm_flow_temp_sensor=raw.get(CONF_OPENTHERM_FLOW_TEMP_SENSOR),
+            opentherm_return_temp_sensor=raw.get(CONF_OPENTHERM_RETURN_TEMP_SENSOR),
+            opentherm_pressure_sensor=raw.get(CONF_OPENTHERM_PRESSURE_SENSOR),
+            opentherm_modulation_sensor=raw.get(CONF_OPENTHERM_MODULATION_SENSOR),
+            opentherm_flame_sensor=raw.get(CONF_OPENTHERM_FLAME_SENSOR),
+            opentherm_fault_sensor=raw.get(CONF_OPENTHERM_FAULT_SENSOR),
             has_mixing_valve=bool(raw.get(CONF_HAS_MIXING_VALVE, DEFAULT_HAS_MIXING_VALVE)),
             zones=raw.get(CONF_ZONES, []),
             presence_sensor=raw.get(CONF_PRESENCE_SENSOR),
