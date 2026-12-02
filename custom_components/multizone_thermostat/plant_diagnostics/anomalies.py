@@ -24,6 +24,25 @@ from ..const import CONF_ZONE_CLIMATES, to_celsius
 
 _LOGGER = logging.getLogger(__name__)
 
+_OPENTHERM_NON_FAULT_STATES = frozenset({
+    "",
+    "off",
+    "none",
+    "0",
+    "0.0",
+    "ok",
+    "false",
+    "unavailable",
+    "unknown",
+    "no error",
+    "no_error",
+    "no fault",
+    "no_fault",
+    "normal",
+    "clear",
+    "healthy",
+})
+
 def get_battery_level(hass: HomeAssistant, entity_id: str) -> int | None:
     """Find battery level for an entity (attributes, device registry, or related sensor)."""
     if not entity_id:
@@ -250,10 +269,12 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
 
         # Fault
         for k in ("fault", "fault_code", "oem_fault_code", "error_code", "fault_flags"):
-            if k in attrs and attrs[k] not in (None, 0, "0", "", "none", "ok", False):
-                result["fault_code"] = str(attrs[k])
-                result["fault_active"] = True
-                break
+            if k in attrs and attrs[k] is not None and attrs[k] is not False:
+                val_str = str(attrs[k]).strip()
+                if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
+                    result["fault_code"] = val_str
+                    result["fault_active"] = True
+                    break
 
         # DHW Active (if not already set by explicit sensor)
         if not result["dhw_active"] and not configured_dhw:
@@ -321,9 +342,10 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
 
                         # Fault / Error
                         if ("fault" in eid or "error" in eid):
-                            if s_st.state.lower() not in ("off", "none", "0", "ok", "false", "unavailable", "unknown"):
+                            val_str = str(s_st.state).strip()
+                            if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
                                 result["fault_active"] = True
-                                result["fault_code"] = str(s_st.state)
+                                result["fault_code"] = val_str
 
                         # DHW Active: filter out settings / temperatures, prioritize charging/active
                         if not result["dhw_active"] and not configured_dhw:

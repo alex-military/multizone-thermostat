@@ -347,14 +347,16 @@ class PID:
                 delta_i = 0.0
             else:
                 delta_i = self._Ki * avg_error * dt_int
+            min_i = self._out_min - self._external
+            max_i = self._out_max - self._external
             pre_output = self._proportional + self._integral + self._derivative + self._external
-            if not ((pre_output >= self._out_max and delta_i > 0) or
-                    (pre_output <= self._out_min and delta_i < 0)):
+            if not (
+                (pre_output >= self._out_max and delta_i > 0)
+                or (pre_output <= self._out_min and delta_i < 0 and self._integral <= min_i)
+            ):
                 self._integral += delta_i
 
             # Clamp integral to hard output bounds (accounting for external compensation)
-            min_i = self._out_min - self._external
-            max_i = self._out_max - self._external
             self._integral = max(min(self._integral, max_i), min_i)
 
             # Accelerated overshoot integral bleed: if room temperature exceeds target

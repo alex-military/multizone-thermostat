@@ -1,5 +1,14 @@
 # Changelog
 
+## [6.0.31] - 2026-12-02
+### Fix: PID Integral Unwind on Slight Overshoot (#21) & OpenTherm Non-Fault State Filtering
+- **PID Lower-Bound Anti-Windup Unwind (`pid.py`)**:
+  - Updated lower-bound anti-windup condition from `pre_output <= out_min and delta_i < 0` to require `self._integral <= min_i`, allowing positive steady-state `integral > 0` to unwind cleanly back toward `0.0` during minor overshoots (e.g. `+0.1 °C` above target where `P + I <= 0`) without inducing negative windup.
+- **OpenTherm Empty & Benign Fault State Filtering (`plant_diagnostics/anomalies.py`)**:
+  - Normalized and filtered empty/whitespace strings (`""`, `"   "`) and benign status strings (`"0.0"`, `"no error"`, `"no_fault"`, `"normal"`, `"clear"`, `"healthy"`, etc.) on both direct attributes and discovered companion fault/error entities, preventing false `OpenTherm generator fault alarm (Code: )` alerts.
+- **Automated Tests**:
+  - Added `tests/test_fixes_v6_0_31.py` covering both fixes (`299 passed`).
+
 ## [6.0.30] - 2026-12-01
 ### Fix: Relay Runtime Tracking on Master OFF, In-Flight Cycle Hold Guards & Autotuner Min Cycle Duration
 - **Boiler 24h Runtime Tracking on Master OFF (`boiler/relay_backend.py`)**:
