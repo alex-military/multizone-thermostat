@@ -44,6 +44,12 @@ from .const import (
     CONF_OPENTHERM_MAX_TEMP,
     CONF_OPENTHERM_CH_SWITCH,
     CONF_DHW_ACTIVE_SENSOR,
+    CONF_OPENTHERM_FLOW_TEMP_SENSOR,
+    CONF_OPENTHERM_RETURN_TEMP_SENSOR,
+    CONF_OPENTHERM_PRESSURE_SENSOR,
+    CONF_OPENTHERM_MODULATION_SENSOR,
+    CONF_OPENTHERM_FLAME_SENSOR,
+    CONF_OPENTHERM_FAULT_SENSOR,
     CONF_ZONES,
     CONF_PRESENCE_SENSOR,
     CONF_ANTI_SEIZE_ENABLED,
@@ -134,6 +140,12 @@ class MultizoneCoordinator:
         self.opentherm_max_temp = config.get(CONF_OPENTHERM_MAX_TEMP, 75.0)
         self.opentherm_ch_switch = config.get(CONF_OPENTHERM_CH_SWITCH)
         self.dhw_active_sensor = config.get(CONF_DHW_ACTIVE_SENSOR)
+        self.opentherm_flow_temp_sensor = config.get(CONF_OPENTHERM_FLOW_TEMP_SENSOR)
+        self.opentherm_return_temp_sensor = config.get(CONF_OPENTHERM_RETURN_TEMP_SENSOR)
+        self.opentherm_pressure_sensor = config.get(CONF_OPENTHERM_PRESSURE_SENSOR)
+        self.opentherm_modulation_sensor = config.get(CONF_OPENTHERM_MODULATION_SENSOR)
+        self.opentherm_flame_sensor = config.get(CONF_OPENTHERM_FLAME_SENSOR)
+        self.opentherm_fault_sensor = config.get(CONF_OPENTHERM_FAULT_SENSOR)
         self.zones = config.get(CONF_ZONES, [])
         self.presence_sensor = config.get(CONF_PRESENCE_SENSOR)
         self.weather_sensor_id = config.get(CONF_WEATHER_SENSOR)

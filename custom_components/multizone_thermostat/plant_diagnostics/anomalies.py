@@ -181,11 +181,48 @@ def find_suggested_dhw_sensor(hass: HomeAssistant, ot_entity: str | None = None)
 
     return None
 
+def _get_configured_entity(coordinator: Any, attr: str) -> str | None:
+    """Return stripped entity_id string if explicitly configured, avoiding MagicMock truthiness."""
+    val = getattr(coordinator, attr, None)
+    if isinstance(val, str):
+        val = val.strip()
+        return val or None
+    return None
+
+
+def _parse_flame_state(raw_val: Any) -> bool | None:
+    """Parse boolean/numeric OpenTherm flame state."""
+    val = str(raw_val).strip().lower()
+    if val in ("on", "true", "1", "heating", "burning", "active"):
+        return True
+    if val in ("off", "false", "0", "idle", "standby", "inactive"):
+        return False
+    try:
+        return float(val) > 0
+    except (ValueError, TypeError):
+        return None
+
+
 def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str, Any]:
     """Auto-discover and read OpenTherm telemetry, registers and error flags."""
-    ot_entity = getattr(coordinator, "opentherm_entity", None)
-    configured_dhw = getattr(coordinator, "dhw_active_sensor", None)
-    if not ot_entity and not configured_dhw:
+    ot_entity = _get_configured_entity(coordinator, "opentherm_entity")
+    configured_dhw = _get_configured_entity(coordinator, "dhw_active_sensor")
+    configured_flow_temp = _get_configured_entity(coordinator, "opentherm_flow_temp_sensor")
+    configured_return_temp = _get_configured_entity(coordinator, "opentherm_return_temp_sensor")
+    configured_pressure = _get_configured_entity(coordinator, "opentherm_pressure_sensor")
+    configured_modulation = _get_configured_entity(coordinator, "opentherm_modulation_sensor")
+    configured_flame = _get_configured_entity(coordinator, "opentherm_flame_sensor")
+    configured_fault = _get_configured_entity(coordinator, "opentherm_fault_sensor")
+
+    if not ot_entity and not any((
+        configured_dhw,
+        configured_flow_temp,
+        configured_return_temp,
+        configured_pressure,
+        configured_modulation,
+        configured_flame,
+        configured_fault,
+    )):
         return {"enabled": False}
 
     result: dict[str, Any] = {
@@ -202,7 +239,7 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
         "condensing_optimal": None,
     }
 
-    # 0. Check explicit user-configured DHW active sensor
+    # 0. Check explicit user-configured OpenTherm & DHW sensors (highest priority)
     if configured_dhw:
         dhw_st = hass.states.get(configured_dhw)
         if dhw_st and dhw_st.state not in ("unavailable", "unknown"):
@@ -216,65 +253,123 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
                         result["dhw_active"] = True
                         break
 
+    if configured_flow_temp:
+        s_st = hass.states.get(configured_flow_temp)
+        if s_st and s_st.state not in ("unavailable", "unknown"):
+            try:
+                s_unit = (getattr(s_st, "attributes", None) or {}).get("unit_of_measurement")
+                result["flow_temperature"] = round(to_celsius(float(s_st.state), s_unit, hass), 1)
+            except (ValueError, TypeError):
+                pass
+
+    if configured_return_temp:
+        s_st = hass.states.get(configured_return_temp)
+        if s_st and s_st.state not in ("unavailable", "unknown"):
+            try:
+                s_unit = (getattr(s_st, "attributes", None) or {}).get("unit_of_measurement")
+                result["return_temperature"] = round(to_celsius(float(s_st.state), s_unit, hass), 1)
+            except (ValueError, TypeError):
+                pass
+
+    if configured_pressure:
+        s_st = hass.states.get(configured_pressure)
+        if s_st and s_st.state not in ("unavailable", "unknown"):
+            try:
+                result["water_pressure"] = round(float(s_st.state), 2)
+            except (ValueError, TypeError):
+                pass
+
+    if configured_modulation:
+        s_st = hass.states.get(configured_modulation)
+        if s_st and s_st.state not in ("unavailable", "unknown"):
+            try:
+                result["modulation_level"] = round(float(s_st.state), 1)
+            except (ValueError, TypeError):
+                pass
+
+    if configured_flame:
+        s_st = hass.states.get(configured_flame)
+        if s_st and s_st.state not in ("unavailable", "unknown"):
+            parsed_flame = _parse_flame_state(s_st.state)
+            if parsed_flame is not None:
+                result["flame_active"] = parsed_flame
+
+    if configured_fault:
+        s_st = hass.states.get(configured_fault)
+        if s_st and s_st.state not in ("unavailable", "unknown"):
+            val_str = str(s_st.state).strip()
+            if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
+                result["fault_active"] = True
+                result["fault_code"] = val_str
+            else:
+                result["fault_active"] = False
+                result["fault_code"] = None
+
     # 1. Inspect direct attributes of opentherm_entity
     st = hass.states.get(ot_entity) if ot_entity else None
     if st and st.attributes:
         attrs = st.attributes
         # Current / Flow temp
-        for k in ("current_temperature", "flow_temperature", "boiler_temperature", "ch_flow_temperature"):
-            if k in attrs and attrs[k] is not None:
-                try:
-                    result["flow_temperature"] = float(attrs[k])
-                    break
-                except (ValueError, TypeError):
-                    pass
+        if not configured_flow_temp:
+            for k in ("current_temperature", "flow_temperature", "boiler_temperature", "ch_flow_temperature"):
+                if k in attrs and attrs[k] is not None:
+                    try:
+                        result["flow_temperature"] = float(attrs[k])
+                        break
+                    except (ValueError, TypeError):
+                        pass
 
         # Return temp
-        for k in ("return_temperature", "return_water_temperature", "ch_return_temperature", "boiler_return_temperature"):
-            if k in attrs and attrs[k] is not None:
-                try:
-                    result["return_temperature"] = float(attrs[k])
-                    break
-                except (ValueError, TypeError):
-                    pass
+        if not configured_return_temp:
+            for k in ("return_temperature", "return_water_temperature", "ch_return_temperature", "boiler_return_temperature"):
+                if k in attrs and attrs[k] is not None:
+                    try:
+                        result["return_temperature"] = float(attrs[k])
+                        break
+                    except (ValueError, TypeError):
+                        pass
 
         # Water Pressure
-        for k in ("pressure", "water_pressure", "ch_water_pressure", "boiler_pressure"):
-            if k in attrs and attrs[k] is not None:
-                try:
-                    result["water_pressure"] = round(float(attrs[k]), 2)
-                    break
-                except (ValueError, TypeError):
-                    pass
+        if not configured_pressure:
+            for k in ("pressure", "water_pressure", "ch_water_pressure", "boiler_pressure"):
+                if k in attrs and attrs[k] is not None:
+                    try:
+                        result["water_pressure"] = round(float(attrs[k]), 2)
+                        break
+                    except (ValueError, TypeError):
+                        pass
 
         # Modulation level
-        for k in ("modulation", "modulation_level", "relative_modulation_level", "relative_mod_level"):
-            if k in attrs and attrs[k] is not None:
-                try:
-                    result["modulation_level"] = round(float(attrs[k]), 1)
-                    break
-                except (ValueError, TypeError):
-                    pass
+        if not configured_modulation:
+            for k in ("modulation", "modulation_level", "relative_modulation_level", "relative_mod_level"):
+                if k in attrs and attrs[k] is not None:
+                    try:
+                        result["modulation_level"] = round(float(attrs[k]), 1)
+                        break
+                    except (ValueError, TypeError):
+                        pass
 
         # Flame status
-        for k in ("flame", "flame_active", "flame_on", "flame_status"):
-            if k in attrs and attrs[k] is not None:
-                v = attrs[k]
-                result["flame_active"] = bool(v) if not isinstance(v, str) else v.lower() in ("true", "on", "1")
-                break
-        if result["flame_active"] is None and "hvac_action" in attrs and attrs["hvac_action"] is not None:
-            hvac_act = str(attrs["hvac_action"]).lower()
-            if hvac_act in ("heating", "idle", "off", "cooling", "drying", "fan"):
-                result["flame_active"] = (hvac_act == "heating")
+        if not configured_flame:
+            for k in ("flame", "flame_active", "flame_on", "flame_status"):
+                if k in attrs and attrs[k] is not None:
+                    v = attrs[k]
+                    result["flame_active"] = bool(v) if not isinstance(v, str) else v.lower() in ("true", "on", "1")
+                    break
+            if result["flame_active"] is None and "hvac_action" in attrs and attrs["hvac_action"] is not None:
+                hvac_act = str(attrs["hvac_action"]).lower()
+                if hvac_act in ("heating", "idle", "off", "cooling", "drying", "fan"):
+                    result["flame_active"] = (hvac_act == "heating")
 
         # Fault
-        for k in ("fault", "fault_code", "oem_fault_code", "error_code", "fault_flags"):
-            if k in attrs and attrs[k] is not None and attrs[k] is not False:
-                val_str = str(attrs[k]).strip()
-                if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
-                    result["fault_code"] = val_str
-                    result["fault_active"] = True
-                    break
+        if not configured_fault:
+            for k in ("fault", "fault_code", "oem_fault_code", "error_code", "fault_flags"):
+                if k in attrs and attrs[k] is not None and attrs[k] is not False:
+                    val_str = str(attrs[k]).strip()
+                    if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
+                        result["fault_code"] = val_str
+                        result["fault_active"] = True
+                        break
 
         # DHW Active (if not already set by explicit sensor)
         if not result["dhw_active"] and not configured_dhw:
@@ -316,32 +411,32 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
                         dev_cls = getattr(ent, "original_device_class", None) or getattr(ent, "device_class", None)
                         
                         # Pressure sensor
-                        if (dev_cls == "pressure" or "pressure" in eid) and result["water_pressure"] is None:
+                        if not configured_pressure and (dev_cls == "pressure" or "pressure" in eid) and result["water_pressure"] is None:
                             try:
                                 result["water_pressure"] = round(float(s_st.state), 2)
                             except (ValueError, TypeError):
                                 pass
 
                         # Return temp sensor
-                        if ("return" in eid and ("temp" in eid or dev_cls == "temperature")) and result["return_temperature"] is None:
+                        if not configured_return_temp and ("return" in eid and ("temp" in eid or dev_cls == "temperature")) and result["return_temperature"] is None:
                             try:
                                 result["return_temperature"] = round(float(s_st.state), 1)
                             except (ValueError, TypeError):
                                 pass
 
                         # Modulation
-                        if ("modulation" in eid or "mod_level" in eid) and result["modulation_level"] is None:
+                        if not configured_modulation and ("modulation" in eid or "mod_level" in eid) and result["modulation_level"] is None:
                             try:
                                 result["modulation_level"] = round(float(s_st.state), 1)
                             except (ValueError, TypeError):
                                 pass
 
                         # Flame
-                        if ("flame" in eid) and result["flame_active"] is None:
+                        if not configured_flame and ("flame" in eid) and result["flame_active"] is None:
                             result["flame_active"] = s_st.state.lower() in ("on", "true", "1")
 
                         # Fault / Error
-                        if ("fault" in eid or "error" in eid):
+                        if not configured_fault and ("fault" in eid or "error" in eid):
                             val_str = str(s_st.state).strip()
                             if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
                                 result["fault_active"] = True

@@ -130,6 +130,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensore che segnala la produzione attiva di Acqua Calda Sanitaria. Se omesso, viene usato l'auto-discovery (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Sensori Telemetria OpenTherm Manuali (Opzionale)",
+            "description": "Lascia vuoto qualsiasi campo per mantenere il rilevamento automatico dagli attributi OpenTherm o dalle entità associate. Seleziona qui entità esplicite per sovrascrivere l'auto-discovery (utile per setup OpenTherm virtuali/custom).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Sensore Temperatura Mandata (opzionale)",
+              "opentherm_return_temp_sensor": "Sensore Temperatura Ritorno (opzionale)",
+              "opentherm_pressure_sensor": "Sensore Pressione Acqua (opzionale)",
+              "opentherm_modulation_sensor": "Sensore Modulazione Bruciatore (opzionale)",
+              "opentherm_flame_sensor": "Sensore Fiamma Attiva (opzionale)",
+              "opentherm_fault_sensor": "Sensore Guasto / Errore (opzionale)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Sovrascrive il rilevamento automatico della temperatura di mandata (°C).",
+              "opentherm_return_temp_sensor": "Sovrascrive il rilevamento automatico della temperatura di ritorno (°C).",
+              "opentherm_pressure_sensor": "Sovrascrive il rilevamento automatico della pressione idraulica.",
+              "opentherm_modulation_sensor": "Sovrascrive il rilevamento automatico della modulazione (%).",
+              "opentherm_flame_sensor": "Sovrascrive il rilevamento automatico dello stato fiamma.",
+              "opentherm_fault_sensor": "Sovrascrive il rilevamento automatico di guasti o codici errore."
+            }
+          }
         }
       }
     },
@@ -351,6 +373,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Sensore che segnala la produzione attiva di Acqua Calda Sanitaria. Se omesso, viene usato l'auto-discovery (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Sensori Telemetria OpenTherm Manuali (Opzionale)",
+            "description": "Lascia vuoto qualsiasi campo per mantenere il rilevamento automatico dagli attributi OpenTherm o dalle entità associate. Seleziona qui entità esplicite per sovrascrivere l'auto-discovery (utile per setup OpenTherm virtuali/custom).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Sensore Temperatura Mandata (opzionale)",
+              "opentherm_return_temp_sensor": "Sensore Temperatura Ritorno (opzionale)",
+              "opentherm_pressure_sensor": "Sensore Pressione Acqua (opzionale)",
+              "opentherm_modulation_sensor": "Sensore Modulazione Bruciatore (opzionale)",
+              "opentherm_flame_sensor": "Sensore Fiamma Attiva (opzionale)",
+              "opentherm_fault_sensor": "Sensore Guasto / Errore (opzionale)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Sovrascrive il rilevamento automatico della temperatura di mandata (°C).",
+              "opentherm_return_temp_sensor": "Sovrascrive il rilevamento automatico della temperatura di ritorno (°C).",
+              "opentherm_pressure_sensor": "Sovrascrive il rilevamento automatico della pressione idraulica.",
+              "opentherm_modulation_sensor": "Sovrascrive il rilevamento automatico della modulazione (%).",
+              "opentherm_flame_sensor": "Sovrascrive il rilevamento automatico dello stato fiamma.",
+              "opentherm_fault_sensor": "Sovrascrive il rilevamento automatico di guasti o codici errore."
+            }
+          }
         }
       }
     },

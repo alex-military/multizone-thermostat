@@ -130,6 +130,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Capteur signalant la production active dEau Chaude Sanitaire. Si omis, la détection automatique est utilisée (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Capteurs de Télémétrie OpenTherm Manuels (Optionnel)",
+            "description": "Laissez un champ vide pour conserver la détection automatique depuis les attributs OpenTherm ou les entités associées. Sélectionnez des entités explicites ici pour remplacer l'auto-détection (utile pour les configurations OpenTherm virtuelles/personnalisées).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Capteur Température Départ (optionnel)",
+              "opentherm_return_temp_sensor": "Capteur Température Retour (optionnel)",
+              "opentherm_pressure_sensor": "Capteur Pression d'Eau (optionnel)",
+              "opentherm_modulation_sensor": "Capteur Modulation Brûleur (optionnel)",
+              "opentherm_flame_sensor": "Capteur Flamme Active (optionnel)",
+              "opentherm_fault_sensor": "Capteur Défaut / Erreur (optionnel)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Remplace la détection automatique de la température de départ (°C).",
+              "opentherm_return_temp_sensor": "Remplace la détection automatique de la température de retour (°C).",
+              "opentherm_pressure_sensor": "Remplace la détection automatique de la pression hydraulique.",
+              "opentherm_modulation_sensor": "Remplace la détection automatique du niveau de modulation (%).",
+              "opentherm_flame_sensor": "Remplace la détection automatique de l'état de la flamme.",
+              "opentherm_fault_sensor": "Remplace la détection automatique des défauts ou codes d'erreur."
+            }
+          }
         }
       }
     },
@@ -351,6 +373,28 @@
         },
         "data_description": {
           "dhw_active_sensor": "Capteur signalant la production active dEau Chaude Sanitaire. Si omis, la détection automatique est utilisée (EMS-ESP/OpenTherm)."
+        },
+        "sections": {
+          "opentherm_sensors": {
+            "name": "Capteurs de Télémétrie OpenTherm Manuels (Optionnel)",
+            "description": "Laissez un champ vide pour conserver la détection automatique depuis les attributs OpenTherm ou les entités associées. Sélectionnez des entités explicites ici pour remplacer l'auto-détection (utile pour les configurations OpenTherm virtuelles/personnalisées).",
+            "data": {
+              "opentherm_flow_temp_sensor": "Capteur Température Départ (optionnel)",
+              "opentherm_return_temp_sensor": "Capteur Température Retour (optionnel)",
+              "opentherm_pressure_sensor": "Capteur Pression d'Eau (optionnel)",
+              "opentherm_modulation_sensor": "Capteur Modulation Brûleur (optionnel)",
+              "opentherm_flame_sensor": "Capteur Flamme Active (optionnel)",
+              "opentherm_fault_sensor": "Capteur Défaut / Erreur (optionnel)"
+            },
+            "data_description": {
+              "opentherm_flow_temp_sensor": "Remplace la détection automatique de la température de départ (°C).",
+              "opentherm_return_temp_sensor": "Remplace la détection automatique de la température de retour (°C).",
+              "opentherm_pressure_sensor": "Remplace la détection automatique de la pression hydraulique.",
+              "opentherm_modulation_sensor": "Remplace la détection automatique du niveau de modulation (%).",
+              "opentherm_flame_sensor": "Remplace la détection automatique de l'état de la flamme.",
+              "opentherm_fault_sensor": "Remplace la détection automatique des défauts ou codes d'erreur."
+            }
+          }
         }
       }
     },

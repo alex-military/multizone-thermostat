@@ -24,6 +24,12 @@ from ..const import (
     CONF_OPENTHERM_CH_SWITCH,
     CONF_OPENTHERM_MIN_TEMP,
     CONF_DHW_ACTIVE_SENSOR,
+    CONF_OPENTHERM_FLOW_TEMP_SENSOR,
+    CONF_OPENTHERM_RETURN_TEMP_SENSOR,
+    CONF_OPENTHERM_PRESSURE_SENSOR,
+    CONF_OPENTHERM_MODULATION_SENSOR,
+    CONF_OPENTHERM_FLAME_SENSOR,
+    CONF_OPENTHERM_FAULT_SENSOR,
     CONF_PRESENCE_SENSOR,
     CONF_ZONE_NAME,
     CONF_ZONE_CLIMATES,
@@ -78,7 +84,7 @@ from ..plant_diagnostics.anomalies import find_suggested_dhw_sensor
 
 from .validators import validate_opentherm_temps, validate_zone_input, validate_geofencing
 from .schemas import *
-from .helpers import _get_switch_entities, _get_climate_entities, _get_binary_sensor_entities, _get_temperature_sensor_entities, _remove_entity_from_registry, flatten_zone_user_input, parse_trv_calibration_input
+from .helpers import _get_switch_entities, _get_climate_entities, _get_binary_sensor_entities, _get_temperature_sensor_entities, _remove_entity_from_registry, flatten_zone_user_input, flatten_opentherm_user_input, parse_trv_calibration_input
 
 
 from .options_flow import MultizoneOptionsFlow
@@ -97,6 +103,12 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._opentherm_max_temp: float = 75.0
         self._opentherm_ch_switch: str | None = None
         self._dhw_active_sensor: str | None = None
+        self._opentherm_flow_temp_sensor: str | None = None
+        self._opentherm_return_temp_sensor: str | None = None
+        self._opentherm_pressure_sensor: str | None = None
+        self._opentherm_modulation_sensor: str | None = None
+        self._opentherm_flame_sensor: str | None = None
+        self._opentherm_fault_sensor: str | None = None
         self._zones: list[dict] = []
         self._geofencing_enabled: bool = True
         self._presence_sensor: str | None = None
@@ -160,17 +172,32 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Step 1b: Select OpenTherm entity."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = flatten_opentherm_user_input(user_input)
             self._opentherm_entity = user_input[CONF_OPENTHERM_ENTITY]
             self._opentherm_min_temp = user_input[CONF_OPENTHERM_MIN_TEMP]
             self._opentherm_max_temp = user_input[CONF_OPENTHERM_MAX_TEMP]
             self._opentherm_ch_switch = user_input.get(CONF_OPENTHERM_CH_SWITCH) or None
             self._dhw_active_sensor = user_input.get(CONF_DHW_ACTIVE_SENSOR) or None
+            self._opentherm_flow_temp_sensor = user_input.get(CONF_OPENTHERM_FLOW_TEMP_SENSOR) or None
+            self._opentherm_return_temp_sensor = user_input.get(CONF_OPENTHERM_RETURN_TEMP_SENSOR) or None
+            self._opentherm_pressure_sensor = user_input.get(CONF_OPENTHERM_PRESSURE_SENSOR) or None
+            self._opentherm_modulation_sensor = user_input.get(CONF_OPENTHERM_MODULATION_SENSOR) or None
+            self._opentherm_flame_sensor = user_input.get(CONF_OPENTHERM_FLAME_SENSOR) or None
+            self._opentherm_fault_sensor = user_input.get(CONF_OPENTHERM_FAULT_SENSOR) or None
             errors.update(validate_opentherm_temps(self._opentherm_min_temp, self._opentherm_max_temp))
             if not errors:
                 return await self.async_step_add_zone()
 
         suggested_dhw = self._dhw_active_sensor or find_suggested_dhw_sensor(self.hass, self._opentherm_entity)
-        schema = get_boiler_opentherm_schema(suggested_dhw)
+        schema = get_boiler_opentherm_schema(
+            dhw_active_sensor=suggested_dhw,
+            opentherm_flow_temp_sensor=self._opentherm_flow_temp_sensor,
+            opentherm_return_temp_sensor=self._opentherm_return_temp_sensor,
+            opentherm_pressure_sensor=self._opentherm_pressure_sensor,
+            opentherm_modulation_sensor=self._opentherm_modulation_sensor,
+            opentherm_flame_sensor=self._opentherm_flame_sensor,
+            opentherm_fault_sensor=self._opentherm_fault_sensor,
+        )
         return self.async_show_form(
             step_id="boiler_opentherm",
             data_schema=schema,
@@ -378,6 +405,16 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 }
                 if self._opentherm_ch_switch:
                     data[CONF_OPENTHERM_CH_SWITCH] = self._opentherm_ch_switch
+                for key, val in (
+                    (CONF_OPENTHERM_FLOW_TEMP_SENSOR, self._opentherm_flow_temp_sensor),
+                    (CONF_OPENTHERM_RETURN_TEMP_SENSOR, self._opentherm_return_temp_sensor),
+                    (CONF_OPENTHERM_PRESSURE_SENSOR, self._opentherm_pressure_sensor),
+                    (CONF_OPENTHERM_MODULATION_SENSOR, self._opentherm_modulation_sensor),
+                    (CONF_OPENTHERM_FLAME_SENSOR, self._opentherm_flame_sensor),
+                    (CONF_OPENTHERM_FAULT_SENSOR, self._opentherm_fault_sensor),
+                ):
+                    if val:
+                        data[key] = val
             else:
                 data = {
                     CONF_BOILER_MODE: self._boiler_mode,

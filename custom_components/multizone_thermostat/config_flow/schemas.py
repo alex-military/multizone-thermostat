@@ -20,6 +20,12 @@ from ..const import (
     CONF_OPENTHERM_CH_SWITCH,
     CONF_OPENTHERM_MIN_TEMP,
     CONF_DHW_ACTIVE_SENSOR,
+    CONF_OPENTHERM_FLOW_TEMP_SENSOR,
+    CONF_OPENTHERM_RETURN_TEMP_SENSOR,
+    CONF_OPENTHERM_PRESSURE_SENSOR,
+    CONF_OPENTHERM_MODULATION_SENSOR,
+    CONF_OPENTHERM_FLAME_SENSOR,
+    CONF_OPENTHERM_FAULT_SENSOR,
     CONF_PRESENCE_SENSOR,
     CONF_ZONE_NAME,
     CONF_ZONE_CLIMATES,
@@ -103,7 +109,52 @@ def get_boiler_relay_schema(dhw_active_sensor: str | None = None) -> vol.Schema:
     return vol.Schema(schema_dict)
 
 
-def get_boiler_opentherm_schema(dhw_active_sensor: str | None = None) -> vol.Schema:
+def _build_opentherm_sensors_section(
+    flow_temp_sensor: str | None = None,
+    return_temp_sensor: str | None = None,
+    pressure_sensor: str | None = None,
+    modulation_sensor: str | None = None,
+    flame_sensor: str | None = None,
+    fault_sensor: str | None = None,
+) -> Any:
+    """Build collapsible section for optional manual OpenTherm telemetry sensor overrides."""
+    def _opt_key(conf_key: str, val: str | None) -> vol.Optional:
+        return vol.Optional(conf_key, description={"suggested_value": val}) if val else vol.Optional(conf_key)
+
+    return data_entry_flow.section(
+        vol.Schema({
+            _opt_key(CONF_OPENTHERM_FLOW_TEMP_SENSOR, flow_temp_sensor): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+            ),
+            _opt_key(CONF_OPENTHERM_RETURN_TEMP_SENSOR, return_temp_sensor): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+            ),
+            _opt_key(CONF_OPENTHERM_PRESSURE_SENSOR, pressure_sensor): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+            ),
+            _opt_key(CONF_OPENTHERM_MODULATION_SENSOR, modulation_sensor): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+            ),
+            _opt_key(CONF_OPENTHERM_FLAME_SENSOR, flame_sensor): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean", "switch"])
+            ),
+            _opt_key(CONF_OPENTHERM_FAULT_SENSOR, fault_sensor): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean", "input_text"])
+            ),
+        }),
+        {"collapsed": not any((flow_temp_sensor, return_temp_sensor, pressure_sensor, modulation_sensor, flame_sensor, fault_sensor))},
+    )
+
+
+def get_boiler_opentherm_schema(
+    dhw_active_sensor: str | None = None,
+    opentherm_flow_temp_sensor: str | None = None,
+    opentherm_return_temp_sensor: str | None = None,
+    opentherm_pressure_sensor: str | None = None,
+    opentherm_modulation_sensor: str | None = None,
+    opentherm_flame_sensor: str | None = None,
+    opentherm_fault_sensor: str | None = None,
+) -> vol.Schema:
     schema_dict: dict[Any, Any] = {
         vol.Required(CONF_OPENTHERM_ENTITY): selector.EntitySelector(selector.EntitySelectorConfig(domain=["climate", "water_heater", "number"])),
         vol.Required(CONF_OPENTHERM_MIN_TEMP, default=35.0): selector.NumberSelector(
@@ -121,6 +172,14 @@ def get_boiler_opentherm_schema(dhw_active_sensor: str | None = None) -> vol.Sch
     )
     schema_dict[dhw_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean"])
+    )
+    schema_dict[vol.Optional("opentherm_sensors")] = _build_opentherm_sensors_section(
+        flow_temp_sensor=opentherm_flow_temp_sensor,
+        return_temp_sensor=opentherm_return_temp_sensor,
+        pressure_sensor=opentherm_pressure_sensor,
+        modulation_sensor=opentherm_modulation_sensor,
+        flame_sensor=opentherm_flame_sensor,
+        fault_sensor=opentherm_fault_sensor,
     )
     return vol.Schema(schema_dict)
 
@@ -309,6 +368,12 @@ def get_options_boiler_opentherm_schema(
     opentherm_max_temp: float,
     opentherm_ch_switch: str | None = None,
     dhw_active_sensor: str | None = None,
+    opentherm_flow_temp_sensor: str | None = None,
+    opentherm_return_temp_sensor: str | None = None,
+    opentherm_pressure_sensor: str | None = None,
+    opentherm_modulation_sensor: str | None = None,
+    opentherm_flame_sensor: str | None = None,
+    opentherm_fault_sensor: str | None = None,
 ) -> vol.Schema:
     schema_dict: dict[Any, Any] = {}
     if opentherm_entity:
@@ -338,6 +403,14 @@ def get_options_boiler_opentherm_schema(
     )
     schema_dict[dhw_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean"])
+    )
+    schema_dict[vol.Optional("opentherm_sensors")] = _build_opentherm_sensors_section(
+        flow_temp_sensor=opentherm_flow_temp_sensor,
+        return_temp_sensor=opentherm_return_temp_sensor,
+        pressure_sensor=opentherm_pressure_sensor,
+        modulation_sensor=opentherm_modulation_sensor,
+        flame_sensor=opentherm_flame_sensor,
+        fault_sensor=opentherm_fault_sensor,
     )
     return vol.Schema(schema_dict)
 
