@@ -54,8 +54,8 @@ class ThermalObserver:
         # Sensorless window/draft protection & robust cooling estimation
         self._cooling_samples: deque[float] = deque(maxlen=self.COOLING_SAMPLES_MAXLEN)
         self._k_loss_samples: deque[float] = deque(maxlen=self.COOLING_SAMPLES_MAXLEN)
-        self._cooling_window_history: deque[tuple[float, float]] = deque(maxlen=120)
-        self._cooling_outdoor_samples: deque[float] = deque(maxlen=120)
+        self._cooling_window_history: deque[tuple[float, float]] = deque(maxlen=360)
+        self._cooling_outdoor_samples: deque[float] = deque(maxlen=360)
         self._pending_cooling_sample: tuple[float, float, float, float | None] | None = None
         self._draft_lockout_until: float = 0.0
         self._prev_cool_temp: float | None = None
@@ -122,7 +122,21 @@ class ThermalObserver:
         if not (self.MIN_PLAUSIBLE_COOLING_RATE <= rate <= self.MAX_PLAUSIBLE_COOLING_RATE):
             _LOGGER.debug("[%s] Discarded implausible cooling spike: %.2f °C/hr", self.zone_id, rate)
             return False
-        if len(self._cooling_samples) >= 3:
+
+        k_loss_valid = (
+            k_loss_cand is not None
+            and math.isfinite(k_loss_cand)
+            and self.MIN_PLAUSIBLE_K_LOSS <= k_loss_cand <= self.MAX_PLAUSIBLE_K_LOSS
+        )
+        k_loss_consistent = False
+        if k_loss_valid:
+            if len(self._k_loss_samples) >= 3:
+                med_k = statistics.median(self._k_loss_samples)
+                k_loss_consistent = not (med_k > 0.0 and k_loss_cand > self.OUTLIER_RATIO_THRESHOLD * med_k)
+            else:
+                k_loss_consistent = True
+
+        if len(self._cooling_samples) >= 3 and not k_loss_consistent:
             med = statistics.median(self._cooling_samples)
             if med > 0.0 and rate > self.OUTLIER_RATIO_THRESHOLD * med:
                 _LOGGER.debug(
@@ -137,20 +151,10 @@ class ThermalObserver:
         robust_rate = self._robust_percentile_estimate(self._cooling_samples)
         self._update_ema('cooling_rate', robust_rate, alpha=0.15)
 
-        if (
-            k_loss_cand is not None
-            and math.isfinite(k_loss_cand)
-            and self.MIN_PLAUSIBLE_K_LOSS <= k_loss_cand <= self.MAX_PLAUSIBLE_K_LOSS
-        ):
-            accept_k = True
-            if len(self._k_loss_samples) >= 3:
-                med_k = statistics.median(self._k_loss_samples)
-                if med_k > 0.0 and k_loss_cand > self.OUTLIER_RATIO_THRESHOLD * med_k:
-                    accept_k = False
-            if accept_k:
-                self._k_loss_samples.append(k_loss_cand)
-                robust_k = self._robust_percentile_estimate(self._k_loss_samples)
-                self._update_ema('k_loss', robust_k, alpha=0.15)
+        if k_loss_valid and k_loss_consistent:
+            self._k_loss_samples.append(k_loss_cand)
+            robust_k = self._robust_percentile_estimate(self._k_loss_samples)
+            self._update_ema('k_loss', robust_k, alpha=0.15)
 
         _LOGGER.debug(
             "[%s] Cooling rate updated: %.2f °C/hr (raw=%.2f, p35=%.2f, k_loss=%.4f)",
@@ -346,12 +350,19 @@ class ThermalObserver:
                 self._cooling_window_history.clear()
                 self._cooling_outdoor_samples.clear()
             else:
+                should_append_hist = (
+                    not self._cooling_window_history
+                    or (now - self._cooling_window_history[-1][0]) >= 60.0
+                    or abs(current_temp - self._cooling_window_history[-1][1]) >= 0.05
+                )
                 if self._cooling_window_history and now <= self._cooling_window_history[-1][0]:
                     self._cooling_window_history[-1] = (now, current_temp)
-                else:
+                    if outdoor_temp is not None and math.isfinite(outdoor_temp) and self._cooling_outdoor_samples:
+                        self._cooling_outdoor_samples[-1] = float(outdoor_temp)
+                elif should_append_hist:
                     self._cooling_window_history.append((now, current_temp))
-                if outdoor_temp is not None and math.isfinite(outdoor_temp):
-                    self._cooling_outdoor_samples.append(float(outdoor_temp))
+                    if outdoor_temp is not None and math.isfinite(outdoor_temp):
+                        self._cooling_outdoor_samples.append(float(outdoor_temp))
 
                 standard_cooling_ready = (
                     delta_temp <= -self.MIN_COOLING_DELTA_C
@@ -505,8 +516,8 @@ class ThermalObserver:
             return 0.0
 
         if self.heating_rate > 0.1 and self.cooling_rate > 0.01:
-            # Dispersion ratio: higher ratio = more dispersion = higher multiplier
-            adaptive_curve = self.cooling_rate / self.heating_rate
+            # Dispersion ratio: normalize against reference 0.15 balance ratio (alpha=0.15)
+            adaptive_curve = (self.cooling_rate / self.heating_rate) / 0.15
             # We let the adaptive curve 'bend' the manual one by +/- 50%
             # Clamping the adaptive part between 0.5 and 1.5
             bend_factor = max(0.5, min(1.5, adaptive_curve))

@@ -159,7 +159,7 @@ class PlantDiagnosticsEngine:
         """
         anomalies_found = []
         for zone in self.coordinator.zones:
-            climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
+            climate_id = zone.get("climate_id") or make_zone_entity_id(zone.get(CONF_ZONE_NAME, ""))
             anomaly_type, desc = self.evaluate_zone_anomalies(climate_id)
             if anomaly_type != ANOMALY_NONE:
                 anomalies_found.append({

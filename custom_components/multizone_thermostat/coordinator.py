@@ -266,6 +266,22 @@ class MultizoneCoordinator:
         """Resolve a potentially renamed entity_id back to its canonical zone entity_id."""
         return self._entity_id_aliases.get(climate_id, climate_id)
 
+    def get_real_entity_id(self, climate_id: str) -> str:
+        """Resolve a canonical or aliased zone id to the live Home Assistant entity_id."""
+        canon = self.resolve_zone_id(climate_id)
+        entities = getattr(self, "_climate_entities", None)
+        if isinstance(entities, dict):
+            ent = entities.get(canon)
+            ent_id = getattr(ent, "entity_id", None) if ent is not None else None
+            if isinstance(ent_id, str) and ent_id:
+                return ent_id
+        aliases = getattr(self, "_entity_id_aliases", None)
+        if isinstance(aliases, dict):
+            for real_id, mapped_canon in aliases.items():
+                if mapped_canon == canon and isinstance(real_id, str) and real_id:
+                    return real_id
+        return canon
+
     def register_pid_listener(self, callback_fn) -> None:
         """Register a callback to be notified when PID or autotune state changes."""
         if callback_fn not in self._pid_listeners:
@@ -429,6 +445,8 @@ class MultizoneCoordinator:
     async def async_set_persistent_data(self, key: str, value: Any) -> None:
         """Set a persistent setting."""
         self._settings[key] = value
+        if hasattr(self, "storage") and self.storage:
+            self.storage._pending_settings_save_deadline = None
         await self._settings_store.async_save(self._settings)
 
 
@@ -439,9 +457,17 @@ class MultizoneCoordinator:
 
     async def async_load_storage(self) -> None:
         """Load stored window states and presets."""
-        stored = await self._store.async_load()
+        try:
+            stored = await self._store.async_load()
+        except Exception as err:
+            _LOGGER.warning("Failed to load window store; resetting to defaults: %s", err)
+            stored = None
         if stored is None and hasattr(self, "_legacy_window_store"):
-            stored = await self._legacy_window_store.async_load()
+            try:
+                stored = await self._legacy_window_store.async_load()
+            except Exception as err:
+                _LOGGER.warning("Failed to load legacy window store: %s", err)
+                stored = None
             if stored and isinstance(stored, dict):
                 _LOGGER.info("Migrating legacy window states to entry storage")
                 await self._store.async_save(stored)
@@ -452,13 +478,21 @@ class MultizoneCoordinator:
             self.storage._pre_window_state.update(stored)
             _LOGGER.debug("Loaded pre_window_state from storage: %s", self.zone_manager._pre_window_state)
             
-        preset_stored = await self._preset_store.async_load()
+        try:
+            preset_stored = await self._preset_store.async_load()
+        except Exception as err:
+            _LOGGER.warning("Failed to load preset store; resetting to defaults: %s", err)
+            preset_stored = None
         if preset_stored and isinstance(preset_stored, dict):
             self._presets.clear()
             self._presets.update(preset_stored)
             _LOGGER.debug("Loaded presets from storage: %s", self._presets)
             
-        settings_stored = await self._settings_store.async_load()
+        try:
+            settings_stored = await self._settings_store.async_load()
+        except Exception as err:
+            _LOGGER.warning("Failed to load settings store; resetting to defaults: %s", err)
+            settings_stored = None
         if settings_stored and isinstance(settings_stored, dict):
             self._settings.clear()
             self._settings.update(settings_stored)
@@ -724,11 +758,24 @@ class MultizoneCoordinator:
                 await self._async_set_hvac_mode(climate_id, HVAC_MODE_OFF)
 
     async def async_apply_master_off(self) -> None:
-        """Master turned OFF: turn off all zones and boiler."""
+        """Master turned OFF: turn off all non-frost zones and stop idle boiler."""
         _LOGGER.debug("Master OFF → turning off all zones")
+        frost_mgr = getattr(self, "frost_manager", None)
+        any_frost_active = False
         for zone in self.zones:
             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
+            if (
+                frost_mgr is not None
+                and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None))
+                and frost_mgr.is_zone_in_frost_emergency(climate_id) is True
+            ):
+                any_frost_active = True
+                _LOGGER.warning("Master OFF skipped for zone %s due to active frost emergency", climate_id)
+                continue
             await self._async_set_hvac_mode(climate_id, HVAC_MODE_OFF)
+        if any_frost_active:
+            _LOGGER.warning("Master OFF: keeping boiler available for active frost emergency")
+            return
         # Boiler will auto-turn off via state change listener,
         # but we also force it off here for safety ignoring locks
         await self.plant_orchestrator.boiler_backend.async_emergency_off()
@@ -737,19 +784,20 @@ class MultizoneCoordinator:
 
     async def _async_set_hvac_mode(self, climate_entity: str, mode: str) -> None:
         """Set HVAC mode on a climate entity."""
-        state = self.hass.states.get(climate_entity)
+        real_entity = self.get_real_entity_id(climate_entity)
+        state = self.hass.states.get(real_entity)
         if state is None:
-            _LOGGER.warning("Climate entity %s not found, skipping", climate_entity)
+            _LOGGER.warning("Climate entity %s not found, skipping", real_entity)
             return
             
         current_mode = state.state
         if current_mode == mode:
             return
-        _LOGGER.debug("Setting %s → hvac_mode: %s", climate_entity, mode)
+        _LOGGER.debug("Setting %s → hvac_mode: %s", real_entity, mode)
         await self.hass.services.async_call(
             CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
-            {ATTR_ENTITY_ID: climate_entity, ATTR_HVAC_MODE: mode},
+            {ATTR_ENTITY_ID: real_entity, ATTR_HVAC_MODE: mode},
             blocking=False,
         )
 

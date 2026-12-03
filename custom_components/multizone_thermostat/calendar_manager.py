@@ -5,7 +5,13 @@ from datetime import datetime, timedelta
 import homeassistant.util.dt as dt_util
 
 from .calendar_parser import parse_calendar_event
-from .const import CONF_ZONE_NAME, make_zone_entity_id
+from .const import (
+    CONF_ZONE_NAME,
+    GLOBAL_PRESET_AWAY,
+    get_state_temp_unit,
+    make_zone_entity_id,
+    to_celsius,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,6 +24,7 @@ class CalendarManager:
         
         # State variables
         self.active_event_id: str | None = None
+        self.active_global_preset: str | None = None
         self.current_event_overrides: dict[str, float] = {}
         self.smart_start_overrides: dict[str, float] = {}
         self.mode_overrides: dict[str, str] = {}
@@ -144,20 +151,29 @@ class CalendarManager:
                 
                 if self.pre_calendar_preset is None:
                     self.pre_calendar_preset = self.coordinator.zone_manager.current_global_preset
-                
+
+                is_away_locked = (
+                    self.coordinator.zone_manager.current_global_preset == GLOBAL_PRESET_AWAY
+                    and self.active_global_preset is None
+                )
+
                 # Clear temporary overrides from previous events
                 self.current_event_overrides.clear()
                 self.mode_overrides.clear()
+                saw_global_preset = False
                 
                 # Parse all active events (later events override earlier ones if conflict)
                 for current_event in current_events:
                     parsed = parse_calendar_event(current_event.get("summary", ""))
                     
-                    # Apply Global Settings
+                    # Apply Global Settings (protect geofenced AWAY unless event explicitly sets AWAY)
                     if parsed["global_preset"]:
-                        await self.coordinator.zone_manager.async_set_global_preset(parsed["global_preset"])
+                        saw_global_preset = True
+                        if not is_away_locked or parsed["global_preset"] == GLOBAL_PRESET_AWAY:
+                            self.active_global_preset = parsed["global_preset"]
+                            await self.coordinator.zone_manager.async_set_global_preset(parsed["global_preset"])
                         
-                    if parsed["global_temperature"] is not None:
+                    if parsed["global_temperature"] is not None and not is_away_locked:
                         for zone in self.coordinator.zones:
                             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
                             self.current_event_overrides[climate_id] = parsed["global_temperature"]
@@ -202,9 +218,16 @@ class CalendarManager:
                                         climate_id, 
                                         target_temp
                                     )
-                            else:
+                            elif not is_away_locked:
                                 # Save temporarily
                                 self.current_event_overrides[climate_id] = target_temp
+
+                # If overlapping transition moved to an event without global preset, restore prior preset
+                if not saw_global_preset and self.active_global_preset is not None:
+                    if self.pre_calendar_preset is not None and not is_away_locked:
+                        if self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY or self.active_global_preset == GLOBAL_PRESET_AWAY:
+                            await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
+                    self.active_global_preset = None
                                 
                 # Trigger a refresh of climate entities and sync TRVs
                 self._notify_climates_and_sync_trvs()
@@ -215,9 +238,11 @@ class CalendarManager:
                 self.current_event_overrides.clear()
                 self.mode_overrides.clear()
                 
-                if self.pre_calendar_preset is not None:
-                    await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
-                    self.pre_calendar_preset = None
+                if self.pre_calendar_preset is not None and self.active_global_preset is not None:
+                    if self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY or self.active_global_preset == GLOBAL_PRESET_AWAY:
+                        await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
+                self.active_global_preset = None
+                self.pre_calendar_preset = None
                     
                 self._notify_climates_and_sync_trvs()
 
@@ -268,9 +293,17 @@ class CalendarManager:
                 if target is not None:
                     evaluated_zones.add(climate_id)
                     current_temp = None
-                    state = self.hass.states.get(climate_id)
+                    get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                    resolved = get_real(climate_id) if callable(get_real) else None
+                    real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+                    state = self.hass.states.get(real_id)
                     if state:
-                        current_temp = state.attributes.get("current_temperature")
+                        raw_ct = state.attributes.get("current_temperature")
+                        if raw_ct is not None:
+                            try:
+                                current_temp = to_celsius(float(raw_ct), get_state_temp_unit(state), self.hass)
+                            except (ValueError, TypeError):
+                                current_temp = None
                         
                     if current_temp is not None and current_temp < target:
                         # We need to heat. Calculate time.

@@ -51,14 +51,16 @@ class OpenThermBoilerBackend(BoilerBackend):
         if not self.opentherm_entity:
             return
 
-        st = self.hass.states.get(self.opentherm_entity)
-        if st is None or st.state in ("unavailable", "unknown"):
-            _LOGGER.debug("OpenTherm entity %s is not available yet, skipping update", self.opentherm_entity)
-            return
-
         # Normalize demand from 0-100 to 0.0-1.0 and clamp
         norm_demand = max(0.0, min(1.0, demand / 100.0))
         wanted_on = norm_demand > 0.0
+
+        st = self.hass.states.get(self.opentherm_entity)
+        if st is None or st.state in ("unavailable", "unknown"):
+            _LOGGER.debug("OpenTherm entity %s is not available yet, skipping update", self.opentherm_entity)
+            if not wanted_on:
+                await self._async_set_ch_enabled(False)
+            return
 
         target_temp = self.opentherm_min_temp + (norm_demand * (self.opentherm_max_temp - self.opentherm_min_temp))
 
@@ -111,42 +113,46 @@ class OpenThermBoilerBackend(BoilerBackend):
 
         _LOGGER.debug("OpenTherm: Demand %.1f%% -> Target Water Temp: %.1f°C", norm_demand * 100, target_temp)
 
-        # Diagnostics follow the CONFIRMED entity/flame state, not the commanded demand
+        # Diagnostics track burner flame telemetry; command confirmation tracks entity/switch state
         diag = getattr(self.coordinator, "plant_diagnostics", None)
-        confirmed_on = False
-        ot_diag = diag.get_opentherm_diagnostics() if diag else {}
-        if ot_diag.get("flame_active") is not None:
-            confirmed_on = bool(ot_diag["flame_active"])
-        elif self.ch_switch:
+        if self.ch_switch:
             sw_st = self.hass.states.get(self.ch_switch)
-            confirmed_on = sw_st is not None and sw_st.state == "on"
+            entity_confirmed_on = sw_st is not None and sw_st.state == "on"
         else:
             st_check = self.hass.states.get(self.opentherm_entity)
             if domain == "climate":
-                confirmed_on = st_check is not None and st_check.state == "heat"
+                entity_confirmed_on = st_check is not None and st_check.state == "heat"
             elif domain == "number":
                 if st_check is not None and st_check.state not in ("unavailable", "unknown"):
                     try:
                         val = float(st_check.state)
                         m = float(st_check.attributes.get("min", 0.0)) if st_check.attributes.get("min") is not None else 0.0
-                        confirmed_on = val > m
+                        entity_confirmed_on = val > m
                     except (ValueError, TypeError):
-                        confirmed_on = False
+                        entity_confirmed_on = False
+                else:
+                    entity_confirmed_on = False
             else:
-                confirmed_on = st_check is not None and st_check.state not in ("unavailable", "unknown", "off")
+                entity_confirmed_on = st_check is not None and st_check.state not in ("unavailable", "unknown", "off")
 
-        if (confirmed_on or wanted_on) and hasattr(self.coordinator, "reset_last_active_time"):
+        ot_diag = diag.get_opentherm_diagnostics() if diag else {}
+        if isinstance(ot_diag, dict) and ot_diag.get("flame_active") is not None:
+            burner_on = bool(ot_diag["flame_active"])
+        else:
+            burner_on = entity_confirmed_on
+
+        if (entity_confirmed_on or burner_on or wanted_on) and hasattr(self.coordinator, "reset_last_active_time"):
             self.coordinator.reset_last_active_time()
 
         if diag:
-            if confirmed_on and diag._current_boiler_start is None:
+            if burner_on and diag._current_boiler_start is None:
                 diag.record_boiler_state(True)
-            elif not confirmed_on and diag._current_boiler_start is not None:
+            elif not burner_on and diag._current_boiler_start is not None:
                 diag.record_boiler_state(False)
 
         if self._pending_command is not None:
             cmd, ts = self._pending_command
-            if (cmd == "on" and confirmed_on) or (cmd == "off" and not confirmed_on):
+            if (cmd == "on" and entity_confirmed_on) or (cmd == "off" and not entity_confirmed_on):
                 self._pending_command = None
             elif time.monotonic() - ts > COMMAND_CONFIRM_TIMEOUT:
                 _LOGGER.warning(
@@ -163,7 +169,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                 self._pending_command = None
 
         if norm_demand > 0.0:
-            cold_start = not confirmed_on
+            cold_start = not entity_confirmed_on
             if cold_start and not frost_emergency and peak_zone != "Anti-Seize":
                 trvs_ready, has_any_trvs = evaluate_trvs_ready(self.hass, self.coordinator)
                 if not trvs_ready and has_any_trvs:
@@ -266,6 +272,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                 value = target_temp
                 if num_unit is not None and str(num_unit).strip().lower() in ("°f", "f", "fahrenheit"):
                     value = round(from_celsius(target_temp, unit=num_unit), 1)
+                out_target = value
                 if not heat_enabled and not self.ch_switch:
                     # A bare number entity has no OFF command: write the lowest value the
                     # entity accepts (normally 0 = CH disabled) instead of the min flow temp.
@@ -274,8 +281,8 @@ class OpenThermBoilerBackend(BoilerBackend):
                         value = float(entity_min) if entity_min is not None else 0.0
                     except (ValueError, TypeError):
                         value = 0.0
-                    value = min(value, target_temp)
-                    self._status_reason = f"OFF - Heating request disabled (setpoint {value}°C)"
+                    value = min(value, out_target)
+                    self._status_reason = f"OFF - Heating request disabled (setpoint {value}°)"
                 try:
                     current_val = float(st.state) if st and st.state not in ("unknown", "unavailable") else None
                 except (ValueError, TypeError):
@@ -320,4 +327,5 @@ class OpenThermBoilerBackend(BoilerBackend):
         self._trv_wait_start = None
         self._valve_delay_start = None
         self._status_reason = "OFF - Emergency/Master OFF"
+        await self._async_set_ch_enabled(False)
         await self.async_update(0.0, None, False)

@@ -1,5 +1,6 @@
 """Constants for Multizone Thermostat integration."""
 from __future__ import annotations
+from collections.abc import Mapping
 from typing import Any
 
 try:
@@ -269,3 +270,24 @@ def from_celsius(value: float, hass: Any = None, unit: str | None = None) -> flo
         if u in ("k", "kelvin"):
             return value + 273.15
     return value
+
+
+def get_state_temp_unit(state: Any) -> str | None:
+    """Extract temperature unit attribute from a Home Assistant State object safely."""
+    attrs = getattr(state, "attributes", None)
+    if isinstance(attrs, Mapping):
+        unit = attrs.get("temperature_unit") or attrs.get("unit_of_measurement")
+        return str(unit) if unit is not None else None
+    return None
+
+
+def resolve_zone_id_safe(coordinator: Any, climate_id: str) -> str:
+    """Resolve an aliased or localized entity_id to canonical zone id safely (MagicMock-safe)."""
+    if not isinstance(climate_id, str) or coordinator is None:
+        return climate_id
+    resolve_fn = getattr(coordinator, "resolve_zone_id", None)
+    if callable(resolve_fn):
+        resolved = resolve_fn(climate_id)
+        if isinstance(resolved, str) and resolved:
+            return resolved
+    return climate_id

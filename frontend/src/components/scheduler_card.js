@@ -158,7 +158,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
           target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
           hvac_mode: cState.state,
-          heating_rate: typeof cState.attributes.heating_rate === 'number' ? cState.attributes.heating_rate : 1.0,
+          heating_rate: typeof cState.attributes.heating_rate === 'number' ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass) : celsiusDeltaToDisplay(1.0, this._hass),
           manual_override: !!cState.attributes.schedule_manual_override,
           override_until: cState.attributes.schedule_override_until || null,
           smart_start: !!cState.attributes.smart_start_active,
@@ -182,7 +182,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
             target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
             hvac_mode: cState.state,
-            heating_rate: typeof cState.attributes.heating_rate === 'number' ? cState.attributes.heating_rate : 1.0,
+            heating_rate: typeof cState.attributes.heating_rate === 'number' ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass) : celsiusDeltaToDisplay(1.0, this._hass),
             manual_override: !!cState.attributes.schedule_manual_override,
             override_until: cState.attributes.schedule_override_until || null,
             smart_start: !!cState.attributes.smart_start_active,
@@ -200,11 +200,11 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const sched = this._getScheduleStatus();
     if (sched.preset_matrix && sched.preset_matrix[preset]) {
       if (typeof sched.preset_matrix[preset][zoneId] === 'number') {
-        return sched.preset_matrix[preset][zoneId];
+        return celsiusToDisplay(sched.preset_matrix[preset][zoneId], this._hass);
       }
     }
     const defaults = { comfort: 21.0, eco: 19.0, sleep: 17.0, away: 15.0 };
-    return defaults[preset] || 20.0;
+    return celsiusToDisplay(defaults[preset] || 20.0, this._hass);
   }
 
   render() {
@@ -1181,7 +1181,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               ${enabled ? '🟢 ' + this._t('sched_active') : '⚪ ' + this._t('sched_paused')}
             </button>
             <span class="badge badge-blue">
-              ${profPrefix} ${profName}
+              ${profPrefix} ${escapeHtml(profName)}
             </span>
             ${expiryHtml}
             ${srHtml}
@@ -1286,7 +1286,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               </span>
             `;
           } else if (z.smart_start) {
-            badgeHtml = `<span class="badge badge-orange">🔥 Smart Start ${z.smart_start_detail || ''}</span>`;
+            badgeHtml = `<span class="badge badge-orange">🔥 Smart Start ${escapeHtml(z.smart_start_detail || '')}</span>`;
           } else {
             badgeHtml = `<span class="badge badge-green">🌿 ${z.target_temp.toFixed(1)}${getTempUnit(this._hass)}</span>`;
           }
@@ -1295,7 +1295,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           return `
             <div class="zone-card" data-zone="${z.climate}">
               <div class="zone-card-top">
-                <span class="zone-card-title">${z.name}</span>
+                <span class="zone-card-title">${escapeHtml(z.name)}</span>
                 ${badgeHtml}
               </div>
               <div class="zone-card-mid">
@@ -1430,7 +1430,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               const isActive = this._editorProfileId === pId;
               return `
                 <button class="profile-tab ${isActive ? 'active' : ''}" data-profile="${pId}">
-                  ${icon} ${pLabel}
+                  ${icon} ${escapeHtml(pLabel)}
                 </button>
               `;
             }).join('')}
@@ -1753,11 +1753,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           const ovEnd = Math.min(1440, Math.max(nowMinutes + 15, untilMin));
           const left = (nowMinutes / 1440) * 100;
           const width = Math.max(2.0, ((ovEnd - nowMinutes) / 1440) * 100);
+          const ovDisplayTemp = celsiusToDisplay(Number(ov.target_temp), this._hass);
+          const ovUnit = getTempUnit(this._hass);
           overrideBlockHtml = `
             <div class="time-block manual-override-block" style="left: ${left}%; width: ${width}%;"
                  data-zone="${z.climate}" data-override="1"
-                 title="Override manuale attivo: ${Number(ov.target_temp).toFixed(1)}°C">
-              ✋ ${Number(ov.target_temp).toFixed(1)}${getTempUnit(this._hass)}
+                 title="Override manuale attivo: ${ovDisplayTemp.toFixed(1)}${ovUnit}">
+              ✋ ${ovDisplayTemp.toFixed(1)}${ovUnit}
             </div>
           `;
         }
@@ -1766,7 +1768,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       return `
         <div class="matrix-row" data-zone="${z.climate}">
           <div class="room-label-box">
-            <span class="room-title" title="${z.name}">${z.name}</span>
+            <span class="room-title" title="${escapeHtml(z.name)}">${escapeHtml(z.name)}</span>
             <button class="room-copy-btn btn-copy-room" data-zone="${z.climate}" title="Copia/Incolla programmazione stanza">
               📋
             </button>
@@ -2066,14 +2068,15 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             const eVal = this._resolvePresetTemp(z.climate, 'eco');
             const sVal = this._resolvePresetTemp(z.climate, 'sleep');
             const aVal = this._resolvePresetTemp(z.climate, 'away');
+            const u = getTempUnit(this._hass);
             return `
               <div class="preset-summary-zone-card">
-                <div class="preset-zone-name">${z.name}</div>
+                <div class="preset-zone-name">${escapeHtml(z.name)}</div>
                 <div class="preset-badges-row">
-                  <span class="preset-badge badge-comfort" title="Comfort">🔥 ${cVal.toFixed(1)}°C</span>
-                  <span class="preset-badge badge-eco" title="Eco">🌿 ${eVal.toFixed(1)}°C</span>
-                  <span class="preset-badge badge-sleep" title="Notte">🌙 ${sVal.toFixed(1)}°C</span>
-                  <span class="preset-badge badge-away" title="Away">🚶 ${aVal.toFixed(1)}°C</span>
+                  <span class="preset-badge badge-comfort" title="Comfort">🔥 ${cVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-eco" title="Eco">🌿 ${eVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-sleep" title="Notte">🌙 ${sVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-away" title="Away">🚶 ${aVal.toFixed(1)}${u}</span>
                 </div>
               </div>
             `;
@@ -2304,7 +2307,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
                 return `
                   <div class="zone-exception-row" data-zone="${z.climate}">
-                    <div class="zone-exception-name" title="${z.name}">🏠 ${z.name}</div>
+                    <div class="zone-exception-name" title="${escapeHtml(z.name)}">🏠 ${escapeHtml(z.name)}</div>
                     <div class="zone-exception-control">
                       <select class="zone-override-select" data-zone="${z.climate}">
                         <option value="inherit" ${initialVal === 'inherit' ? 'selected' : ''}>🔗 Segui Preset Generale</option>
@@ -2692,7 +2695,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         const targetTemp = this._resolvePresetTemp(z.climate, chosenPreset);
         const curTemp = z.current_temp;
         const delta = Math.max(0, targetTemp - curTemp);
-        const rate = z.heating_rate > 0.05 ? z.heating_rate : 1.0;
+        const rate = z.heating_rate > 0.05 ? z.heating_rate : celsiusDeltaToDisplay(1.0, this._hass);
         const reqMin = Math.ceil((delta / rate) * 60);
         const ignDate = new Date(arrDate.getTime() - reqMin * 60000);
         const ignStr = String(ignDate.getHours()).padStart(2, '0') + ':' + String(ignDate.getMinutes()).padStart(2, '0');
@@ -2715,7 +2718,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         return `
           <div class="radar-item">
             <div class="radar-item-left">
-              <strong>${item.zone.name}</strong>
+              <strong>${escapeHtml(item.zone.name)}</strong>
               <span style="font-size:0.8rem; opacity:0.8;">
                 Attuale: ${item.curTemp.toFixed(1)}${getTempUnit(this._hass)} ➔ Target: ${item.targetTemp.toFixed(1)}${getTempUnit(this._hass)} (Δ ${item.delta.toFixed(1)}${getTempUnit(this._hass)}, ${item.rate.toFixed(1)}${getTempUnit(this._hass)}/h)
               </span>

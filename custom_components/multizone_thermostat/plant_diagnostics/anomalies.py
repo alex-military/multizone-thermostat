@@ -480,7 +480,10 @@ def evaluate_zone_anomalies(
     try:
         now_wall = time.time()
         now_mono = time.monotonic()
-        st = hass.states.get(climate_id)
+        get_real = getattr(coordinator, "get_real_entity_id", None)
+        resolved = get_real(climate_id) if callable(get_real) else None
+        real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+        st = hass.states.get(real_id)
         if not st:
             return ANOMALY_NONE, "Zone not ready"
 
@@ -573,7 +576,8 @@ def evaluate_zone_anomalies(
                     try:
                         _ = float(s_state.state)
                         valid_float = True
-                        state["fallback_ok"] = True
+                        if elapsed_sec <= 86400:
+                            state["fallback_ok"] = True
                     except (ValueError, TypeError):
                         valid_float = False
 
@@ -613,16 +617,30 @@ def evaluate_zone_anomalies(
             state["anomaly_details"] = ANOMALY_LABELS[ANOMALY_STALE_SENSOR]
             return ANOMALY_STALE_SENSOR, state["anomaly_details"]
 
-        # Update last heating time
+        # Update last heating time and peak heating setpoint
         if boiler_on and demand > 0.0:
             state["last_heating_time"] = now_mono
+            if target_temp is not None:
+                prev_ht = state.get("last_heating_target")
+                state["last_heating_target"] = (
+                    max(float(target_temp), float(prev_ht))
+                    if isinstance(prev_ht, (int, float))
+                    else float(target_temp)
+                )
 
-        # 2. Overshoot Check: Only if heating was active recently (within the last 2 ore)
-        # If the heating wasn't active recently, warm room temperature is natural ambient/solar heat.
+        # 2. Overshoot Check: Only if heating was active recently (within the last 2 hours)
+        # If heating wasn't active recently, warm room temperature is natural ambient/solar heat.
         heated_recently = state.get("last_heating_time") is not None and (now_mono - state.get("last_heating_time", 0)) < 7200
-        if heated_recently and target_temp is not None and current_temp > (float(target_temp) + 1.5):
+        if not heated_recently:
+            state["last_heating_target"] = None
+        eff_overshoot_target = (
+            max(float(target_temp), float(state["last_heating_target"]))
+            if (target_temp is not None and isinstance(state.get("last_heating_target"), (int, float)))
+            else target_temp
+        )
+        if heated_recently and eff_overshoot_target is not None and current_temp > (float(eff_overshoot_target) + 1.5):
             state["active_anomaly"] = ANOMALY_OVERSHOOT
-            state["anomaly_details"] = f"Current temperature ({current_temp}°C) exceeds target ({target_temp}°C) by >1.5°C from residual heat"
+            state["anomaly_details"] = f"Current temperature ({current_temp}°C) exceeds target ({eff_overshoot_target}°C) by >1.5°C from residual heat"
             return ANOMALY_OVERSHOOT, state["anomaly_details"]
 
         # 3. Stuck Closed Valve: Demand == 100% for > 75 min, but temperature did not rise >= 0.2°C
@@ -636,8 +654,8 @@ def evaluate_zone_anomalies(
                     state["active_anomaly"] = ANOMALY_VALVE_STUCK_CLOSED
                     state["anomaly_details"] = f"Heating active at 100% for >75 min but temperature is not rising ({start_t}°C → {current_temp}°C)"
                     return ANOMALY_VALVE_STUCK_CLOSED, state["anomaly_details"]
-        elif demand < 80.0:
-            # Reset stuck-closed tracker if demand dropped below 80%
+        elif demand < 80.0 or not boiler_on:
+            # Reset stuck-closed tracker if demand dropped below 80% or boiler is off
             state["high_demand_start_time"] = None
             state["high_demand_start_temp"] = None
 

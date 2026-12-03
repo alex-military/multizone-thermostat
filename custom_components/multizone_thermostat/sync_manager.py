@@ -684,6 +684,26 @@ class ZoneSyncManager:
 
         return demand_val, master_on, is_bypassed
 
+    def _is_safety_open_override(self) -> bool:
+        """Return True if frost emergency or anti-seize requires opening this zone's valves."""
+        coord = getattr(self, "_coordinator", None)
+        if coord is None:
+            return False
+        frost_mgr = getattr(coord, "frost_manager", None)
+        if frost_mgr is not None and hasattr(frost_mgr, "is_zone_in_frost_emergency"):
+            try:
+                if frost_mgr.is_zone_in_frost_emergency(self._entity_id) is True:
+                    return True
+            except Exception:
+                pass
+        anti_seize_mgr = getattr(coord, "anti_seize_manager", None)
+        if anti_seize_mgr is not None and (
+            getattr(anti_seize_mgr, "is_running", None) is True
+            or getattr(anti_seize_mgr, "_running", None) is True
+        ):
+            return True
+        return False
+
     def _evaluate_demand_valve_state(
         self,
         demand: float,
@@ -693,6 +713,10 @@ class ZoneSyncManager:
     ) -> bool:
         """Evaluate demand-driven open/close state with hysteresis and debounce."""
         now_mono = time.monotonic()
+        if self._is_safety_open_override() and target_hvac_mode not in (HVACMode.COOL, "cool"):
+            self._demand_valve_open = True
+            self._last_demand_switch_mono = now_mono
+            return True
         if target_hvac_mode == HVACMode.OFF or not master_on or is_bypassed:
             self._demand_valve_open = False
             self._last_demand_switch_mono = None
@@ -855,7 +879,8 @@ class ZoneSyncManager:
                                         )
                                 else:
                                     if not effective_demand_driven:
-                                        trv_target = master_target_temp + (trv_curr_f - master_curr_f)
+                                        temp_offset = max(-3.0, min(3.0, trv_curr_f - master_curr_f))
+                                        trv_target = master_target_temp + temp_offset
                                         trv_target = max(5.0, min(35.0, trv_target))
 
                         idle_closed_limit_c: float | None = None
@@ -988,7 +1013,9 @@ class ZoneSyncManager:
         self._local_pwm.set_params(min_on=min_on_s, min_off=min_off_s)
 
         now = time.monotonic()
-        if master_hvac_mode == HVACMode.OFF:
+        if self._is_safety_open_override() and master_hvac_mode not in (HVACMode.COOL, "cool"):
+            new_pwm_state = True
+        elif master_hvac_mode == HVACMode.OFF:
             new_pwm_state = False
         else:
             demand = self._coordinator.get_zone_demand(self._entity_id)
@@ -1039,7 +1066,10 @@ class ZoneSyncManager:
             return
 
         zone_mode = self._coordinator.get_zone_mode(self._entity_id) if hasattr(self._coordinator, "get_zone_mode") else None
-        if master_hvac_mode == HVACMode.OFF or zone_mode == "bypass":
+        if self._is_safety_open_override() and master_hvac_mode not in (HVACMode.COOL, "cool"):
+            demand_val = float(self._coordinator.get_zone_demand(self._entity_id))
+            target_pct = max(100.0, demand_val)
+        elif master_hvac_mode == HVACMode.OFF or zone_mode == "bypass":
             target_pct = 0.0
         else:
             target_pct = float(self._coordinator.get_zone_demand(self._entity_id))
@@ -1116,7 +1146,7 @@ class ZoneSyncManager:
             # 1. Check pending command confirmation FIRST (even if event carries _internal_context!)
             if entity_id in self._pending_trv_targets:
                 pending = self._pending_trv_targets[entity_id]
-                if new_temp is not None and abs(new_temp - pending) < 0.01:
+                if new_temp is not None and abs(new_temp - pending) <= 0.55:
                     self._pending_trv_targets.pop(entity_id, None)
                     self._last_known_trv_targets[entity_id] = new_temp
                     health = self.trv_health.setdefault(entity_id, {})

@@ -102,6 +102,7 @@ class PlantOrchestrator:
                             attributes={
                                 "current_temperature": curr_t,
                                 "temperature": targ_t,
+                                "temperature_unit": "°C",
                             },
                             last_reported=None,
                             last_updated=None,

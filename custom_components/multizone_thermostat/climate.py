@@ -66,6 +66,7 @@ from .const import (
     CONF_ZONE_AUTHORITATIVE_SYNC,
     DEFAULT_AUTHORITATIVE_SYNC,
     DOMAIN,
+    get_state_temp_unit,
     make_zone_entity_id,
     make_via_device_kwargs,
     to_celsius,
@@ -534,7 +535,13 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 st = self.hass.states.get(trv)
                 if st and st.attributes.get("current_temperature") is not None:
                     try:
-                        temps.append(float(st.attributes["current_temperature"]))
+                        temps.append(
+                            to_celsius(
+                                float(st.attributes["current_temperature"]),
+                                get_state_temp_unit(st),
+                                self.hass,
+                            )
+                        )
                     except (ValueError, TypeError):
                         pass
             if temps:

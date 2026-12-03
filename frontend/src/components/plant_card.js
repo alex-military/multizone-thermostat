@@ -374,7 +374,7 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         const hasAnomaly = anomalyState ? anomalyState.state === "on" : !isOptimal;
         if (hasAnomaly && healthState && healthState.attributes && healthState.attributes.anomalies && healthState.attributes.anomalies.length > 0) {
           alertBox.className = "alert-box alert-err";
-          const items = healthState.attributes.anomalies.map(a => `• <b>${a.zone}</b>: ${a.description}`).join('<br>');
+          const items = healthState.attributes.anomalies.map(a => `• <b>${escapeHtml(a.zone)}</b>: ${escapeHtml(a.description)}`).join('<br>');
           alertDesc.innerHTML = items;
         } else if (isWarning) {
           alertBox.className = "alert-box alert-err";

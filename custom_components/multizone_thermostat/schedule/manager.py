@@ -17,6 +17,7 @@ from ..const import (
     DEFAULT_SCHEDULE_PROFILE,
     DEFAULT_SMART_START_HEATING_RATE,
     KEY_ACTIVE_PROFILE,
+    KEY_AUTO_NIGHT_MODE,
     KEY_FALLBACK_PROFILE,
     KEY_GEOFENCING_TOGGLE,
     KEY_MANUAL_OVERRIDES,
@@ -26,8 +27,12 @@ from ..const import (
     KEY_SMART_RETURN,
     MAX_SMART_START_HOURS,
     SCHEDULE_DAYS,
+    GLOBAL_PRESET_AWAY,
+    GLOBAL_PRESET_SLEEP,
     ZONE_MODE_BYPASS,
+    from_celsius,
     make_zone_entity_id,
+    resolve_zone_id_safe,
 )
 from .smart_return import SmartReturnPlanner
 from .storage import ScheduleProfileStorage, default_profiles_dict
@@ -369,7 +374,9 @@ class ScheduleProfileManager:
         if climate_id is None:
             self.manual_overrides.clear()
         else:
+            climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
             self.manual_overrides.pop(climate_id, None)
+        await self.async_save_to_storage()
         await self.async_evaluate_schedule(now)
         self._notify_climates()
 
@@ -469,7 +476,42 @@ class ScheduleProfileManager:
                                 await self._async_wake_zone(cid)
 
                     if not self.scheduler_enabled and hasattr(self.coordinator, "zone_manager"):
-                        await self.coordinator.zone_manager.async_set_global_preset(sr_preset)
+                        zone_mgr = self.coordinator.zone_manager
+                        if sr_zones is None:
+                            await zone_mgr.async_set_global_preset(sr_preset)
+                        else:
+                            from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
+                            from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
+
+                            for cid in sr_zones:
+                                z_mode = None
+                                if hasattr(self.coordinator, "get_zone_mode"):
+                                    z_mode = self.coordinator.get_zone_mode(cid)
+                                elif hasattr(zone_mgr, "get_zone_mode"):
+                                    z_mode = zone_mgr.get_zone_mode(cid)
+                                if z_mode == ZONE_MODE_BYPASS:
+                                    continue
+                                sr_target = self._resolve_preset_temp(sr_preset, cid)
+                                if sr_target is None:
+                                    continue
+                                t_val = float(sr_target)
+                                climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(cid)
+                                apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+                                if inspect.iscoroutinefunction(apply_fn):
+                                    await apply_fn(t_val)
+                                else:
+                                    if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
+                                        climate_ent._target_temperature = t_val
+                                    get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                                    resolved = get_real(cid) if callable(get_real) else None
+                                    real_cid = resolved if isinstance(resolved, str) and resolved else cid
+                                    if hasattr(self.hass, "services") and self.hass.services:
+                                        await self.hass.services.async_call(
+                                            CLIMATE_DOMAIN,
+                                            SERVICE_SET_TEMPERATURE,
+                                            {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
+                                            blocking=False,
+                                        )
                     self.smart_return = None
                     await self.async_save_to_storage()
                     if hasattr(self.coordinator, "record_diagnostic_event"):
@@ -633,6 +675,7 @@ class ScheduleProfileManager:
                             active_ss is not None
                             and active_ss.get("block_start") == block_start_iso
                             and now < next_b["start_dt"]
+                            and active_ss.get("target_temp") == float(next_b["target_temp"])
                         )
 
                         if is_already_preheating:
@@ -648,7 +691,13 @@ class ScheduleProfileManager:
                                     MAX_SMART_START_HOURS,
                                     (next_b["target_temp"] - curr_temp) / heating_rate,
                                 )
-                                preheat_dt = next_b["start_dt"] - timedelta(hours=hours_needed)
+                                if next_b["start_dt"].tzinfo is not None:
+                                    preheat_dt = (
+                                        next_b["start_dt"].astimezone(timezone.utc)
+                                        - timedelta(hours=hours_needed)
+                                    ).astimezone(next_b["start_dt"].tzinfo)
+                                else:
+                                    preheat_dt = next_b["start_dt"] - timedelta(hours=hours_needed)
                                 check_now = now
                                 if preheat_dt.tzinfo is not None and check_now.tzinfo is None:
                                     check_now = check_now.replace(tzinfo=preheat_dt.tzinfo)
@@ -686,12 +735,13 @@ class ScheduleProfileManager:
         preset_synced = False
         zone_manager = getattr(self.coordinator, "zone_manager", None)
         if (
-            (self.scheduler_enabled or sr_plan)
+            self.scheduler_enabled
             and scheduled_zone_presets
             and zone_manager is not None
             and hasattr(zone_manager, "set_global_preset")
         ):
             routine_mgr = getattr(self.coordinator, "routine_manager", None)
+            cal_mgr = getattr(self.coordinator, "calendar_manager", None)
             geo_enabled = True
             if hasattr(self.coordinator, "get_persistent_data"):
                 raw_geo = self.coordinator.get_persistent_data(KEY_GEOFENCING_TOGGLE, True)
@@ -705,7 +755,17 @@ class ScheduleProfileManager:
                 and isinstance(last_presence, str)
                 and routine_mgr._is_state_away(last_presence)
             )
-            if not is_away_active:
+            cur_gp = getattr(zone_manager, "current_global_preset", None)
+            auto_night_raw = (
+                self.coordinator.get_persistent_data(KEY_AUTO_NIGHT_MODE, False)
+                if hasattr(self.coordinator, "get_persistent_data")
+                else False
+            )
+            external_sleep = (cur_gp == GLOBAL_PRESET_SLEEP) and (auto_night_raw is True)
+            cal_active_preset = getattr(cal_mgr, "active_global_preset", None) if cal_mgr is not None else None
+            has_cal_preset = isinstance(cal_active_preset, str) and bool(cal_active_preset)
+            external_preset_active = is_away_active or (cur_gp == GLOBAL_PRESET_AWAY) or external_sleep or has_cal_preset
+            if not external_preset_active:
                 counts: dict[str, int] = {}
                 for p in scheduled_zone_presets:
                     counts[p] = counts.get(p, 0) + 1
@@ -714,8 +774,7 @@ class ScheduleProfileManager:
                     counts.keys(),
                     key=lambda p: (-counts[p], priority.get(p, 99)),
                 )
-                cur_gp = getattr(zone_manager, "current_global_preset", None)
-                if cur_gp != dominant_preset:
+                if cur_gp != dominant_preset and cur_gp != GLOBAL_PRESET_AWAY:
                     zone_manager.set_global_preset(dominant_preset)
                     preset_synced = True
 

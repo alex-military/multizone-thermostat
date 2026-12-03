@@ -19,6 +19,19 @@ from .const import DOMAIN, CONF_ZONES, CONF_ZONE_NAME, make_zone_entity_id, make
 
 _LOGGER = logging.getLogger(__name__)
 
+
+def _tracked_zone_entities(coordinator: Any, climate_id: str) -> list[str]:
+    """Return deduplicated entity IDs to track for a zone (canonical and renamed alias)."""
+    tracked: list[str] = []
+    if isinstance(climate_id, str) and climate_id:
+        tracked.append(climate_id)
+    get_real = getattr(coordinator, "get_real_entity_id", None) if coordinator is not None else None
+    if callable(get_real):
+        resolved = get_real(climate_id)
+        if isinstance(resolved, str) and resolved and resolved not in tracked:
+            tracked.append(resolved)
+    return tracked
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -107,8 +120,8 @@ class DemandSensor(SensorEntity):
         self.async_on_remove(
             async_track_state_change_event(
                 self.hass,
-                [self._climate_entity_id],
-                self._async_on_climate_change
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id),
+                self._async_on_climate_change,
             )
         )
         
@@ -185,8 +198,8 @@ class AutotuneSensor(SensorEntity):
         self.async_on_remove(
             async_track_state_change_event(
                 self.hass,
-                [self._climate_entity_id],
-                self._async_on_climate_change
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id),
+                self._async_on_climate_change,
             )
         )
         if hasattr(self._coordinator, "register_pid_listener"):
@@ -228,7 +241,9 @@ class ThermalSensorBase(SensorEntity):
         await super().async_added_to_hass()
         self.async_on_remove(
             async_track_state_change_event(
-                self.hass, [self._climate_entity_id], self._async_on_climate_change
+                self.hass,
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id),
+                self._async_on_climate_change,
             )
         )
 

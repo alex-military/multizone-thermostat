@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 from homeassistant.core import HomeAssistant
+from ..const import get_state_temp_unit, to_celsius
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,9 +24,13 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
             if thermal.cooling_rate < 0.02:
                 return "Learning..."
 
-            st = hass.states.get(climate_id)
+            get_real = getattr(coordinator, "get_real_entity_id", None)
+            resolved = get_real(climate_id) if callable(get_real) else None
+            real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+            st = hass.states.get(real_id)
             raw_cur = st.attributes.get("current_temperature") if st else None
-            current_temp = float(raw_cur) if raw_cur is not None else 20.0
+            cur_unit = get_state_temp_unit(st) if st else None
+            current_temp = to_celsius(float(raw_cur), cur_unit, hass) if raw_cur is not None else 20.0
 
             # Outdoor temperature lookup
             outdoor_temp = None
@@ -33,8 +38,10 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
                 w_st = hass.states.get(coordinator.weather_sensor_id)
                 if w_st and w_st.state not in ("unavailable", "unknown"):
                     try:
-                        raw_out = w_st.attributes.get("temperature")
-                        outdoor_temp = float(raw_out if raw_out is not None else w_st.state)
+                        w_attrs = getattr(w_st, "attributes", None) or {}
+                        raw_out = w_attrs.get("temperature") if hasattr(w_attrs, "get") else None
+                        w_unit = get_state_temp_unit(w_st)
+                        outdoor_temp = to_celsius(float(raw_out if raw_out is not None else w_st.state), w_unit, hass)
                     except (ValueError, TypeError):
                         pass
 

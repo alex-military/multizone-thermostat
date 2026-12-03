@@ -174,6 +174,12 @@ class MultizoneMasterSwitch(RestoreEntity, SwitchEntity):
             self._coordinator.set_master_state(is_on)
             _LOGGER.debug("Master switch restored to: %s", is_on)
 
+    async def async_will_remove_from_hass(self) -> None:
+        """Clear coordinator reference on entity removal."""
+        if getattr(self._coordinator, "_master_switch", None) is self:
+            self._coordinator._master_switch = None
+        await super().async_will_remove_from_hass()
+
 
 
 class MultizoneAutoNightModeSwitch(SwitchEntity):
@@ -228,6 +234,9 @@ class MultizoneGeofencingSwitch(SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable geofencing."""
         await self._coordinator.async_set_persistent_data(KEY_GEOFENCING_TOGGLE, True)
+        rm = getattr(self._coordinator, "routine_manager", None)
+        if rm is not None and callable(getattr(rm, "sync_presence_from_state", None)):
+            rm.sync_presence_from_state()
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:

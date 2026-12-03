@@ -667,6 +667,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           return;
         }
         if (this._modalMode === 'edit' && this._activePidParam) {
+          const warnEl = this.shadowRoot.getElementById('pid-modal-warn');
           if (this._pidEditAction === 'seed') {
             const kpEl = this.shadowRoot.getElementById('pid-seed-kp');
             const kiEl = this.shadowRoot.getElementById('pid-seed-ki');
@@ -674,7 +675,18 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             const kp = kpEl ? parseFloat(kpEl.value) : NaN;
             const ki = kiEl ? parseFloat(kiEl.value) : NaN;
             const kd = kdEl ? parseFloat(kdEl.value) : NaN;
-            if (!isNaN(kp) && kp >= 0.1 && !isNaN(ki) && ki >= 0 && !isNaN(kd) && kd >= 0) {
+            if (
+              isNaN(kp) || kp < 0.1 || kp > 500 ||
+              isNaN(ki) || ki < 0 || ki > 10 ||
+              isNaN(kd) || kd < 0 || kd > 50000
+            ) {
+              if (warnEl) {
+                warnEl.style.display = 'block';
+                warnEl.textContent = 'Invalid PID range (Kp: 0.1-500, Ki: 0-10, Kd: 0-50000)';
+              }
+              return;
+            }
+            try {
               await this._hass.callService('multizone_thermostat', 'set_pid_parameters', {
                 climate_entity: this._config.entity,
                 kp,
@@ -682,20 +694,39 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
                 kd,
                 seed_autotuner: true,
               });
+              closeModal();
+            } catch (err) {
+              if (warnEl) {
+                warnEl.style.display = 'block';
+                warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+              }
             }
-            closeModal();
             return;
           }
           const inputEl = this.shadowRoot.getElementById('pid-modal-input');
           const parsed = inputEl ? parseFloat(inputEl.value) : NaN;
-          if (!isNaN(parsed)) {
+          const pKey = this._activePidParam.toLowerCase();
+          const bounds = { kp: [0.1, 500], ki: [0, 10], kd: [0, 50000] }[pKey] || [0, 50000];
+          if (isNaN(parsed) || parsed < bounds[0] || parsed > bounds[1]) {
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = `Invalid ${this._activePidParam} range (${bounds[0]} - ${bounds[1]})`;
+            }
+            return;
+          }
+          try {
             await this._hass.callService('multizone_thermostat', 'set_pid_parameters', {
               climate_entity: this._config.entity,
-              [this._activePidParam.toLowerCase()]: parsed,
+              [pKey]: parsed,
               unlock: true,
             });
+            closeModal();
+          } catch (err) {
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+            }
           }
-          closeModal();
         }
       });
     }
@@ -998,31 +1029,44 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       });
 
       const rState = retentionEntity ? this._hass.states[retentionEntity] : null;
-      if (retentionVal && rState) {
-        const r = parseFloat(rState.state);
-        retentionVal.innerText = isNaN(r) ? "--" : r.toFixed(1);
-        if (retentionEval) {
-          if (isNaN(r)) retentionEval.innerText = t('learning');
-          else if (r >= 6.0) retentionEval.innerText = t('opt_insulation');
-          else if (r >= 3.5) retentionEval.innerText = t('med_insulation');
-          else retentionEval.innerText = t('fast_dispersion');
+      if (retentionVal) {
+        if (rState) {
+          const r = parseFloat(rState.state);
+          retentionVal.innerText = isNaN(r) ? "--" : r.toFixed(1);
+          if (retentionEval) {
+            if (isNaN(r)) retentionEval.innerText = t('learning');
+            else if (r >= 6.0) retentionEval.innerText = t('opt_insulation');
+            else if (r >= 3.5) retentionEval.innerText = t('med_insulation');
+            else retentionEval.innerText = t('fast_dispersion');
+          }
+        } else {
+          retentionVal.innerText = "--";
+          if (retentionEval) retentionEval.innerText = t('learning');
         }
       }
 
       const sState = sizingEntity ? this._hass.states[sizingEntity] : null;
-      if (sizingVal && sState) {
-        sizingVal.innerText = sState.state;
-        if (sizingEval) {
-          if (sState.state === "Optimal" || sState.state === "Ottimale") {
-            sizingEval.innerText = t('sizing_opt');
-            sizingEval.style.color = "#34d399";
-          } else if (sState.state === "Undersized" || sState.state === "Sottodimensionato") {
-            sizingEval.innerText = t('sizing_under');
-            sizingEval.style.color = "#f87171";
-          } else if (sState.state === "Oversized" || sState.state === "Sovradimensionato") {
-            sizingEval.innerText = t('sizing_over');
-            sizingEval.style.color = "#fbbf24";
-          } else {
+      if (sizingVal) {
+        if (sState) {
+          sizingVal.innerText = sState.state;
+          if (sizingEval) {
+            if (sState.state === "Optimal" || sState.state === "Ottimale") {
+              sizingEval.innerText = t('sizing_opt');
+              sizingEval.style.color = "#34d399";
+            } else if (sState.state === "Undersized" || sState.state === "Sottodimensionato") {
+              sizingEval.innerText = t('sizing_under');
+              sizingEval.style.color = "#f87171";
+            } else if (sState.state === "Oversized" || sState.state === "Sovradimensionato") {
+              sizingEval.innerText = t('sizing_over');
+              sizingEval.style.color = "#fbbf24";
+            } else {
+              sizingEval.innerText = t('sizing_waiting');
+              sizingEval.style.color = "#94a3b8";
+            }
+          }
+        } else {
+          sizingVal.innerText = "--";
+          if (sizingEval) {
             sizingEval.innerText = t('sizing_waiting');
             sizingEval.style.color = "#94a3b8";
           }
@@ -1031,7 +1075,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
 
       const aState = anomalyEntity ? this._hass.states[anomalyEntity] : null;
       const passiveHeatSwitch = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => 
-        k.startsWith('switch.') && k.includes('passive_heat') && k.includes(slug)
+        k.startsWith('switch.') && k.includes('passive_heat') && isZoneEntityMatch(k, slug)
       );
       const swState = passiveHeatSwitch ? this._hass.states[passiveHeatSwitch] : null;
       const allowPassive = (swState && swState.state === 'on') || (climateState.attributes && climateState.attributes.allow_passive_heat);
@@ -1044,7 +1088,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           valveStatusEl.addEventListener('click', (e) => {
             e.stopPropagation();
             const sw = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => 
-              k.startsWith('switch.') && k.includes('passive_heat') && k.includes(slug)
+              k.startsWith('switch.') && k.includes('passive_heat') && isZoneEntityMatch(k, slug)
             );
             if (sw) {
               this._hass.callService('switch', 'toggle', { entity_id: sw });
@@ -1156,14 +1200,14 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       // PID & Autotuner Display
       const attrs = climateState.attributes || {};
       const autotuneSensorKey = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
-        k.startsWith('sensor.') && k.includes('autotun') && k.includes(slug)
+        k.startsWith('sensor.') && k.includes('autotun') && isZoneEntityMatch(k, slug)
       );
       const autotuneStateObj = autotuneSensorKey ? this._hass.states[autotuneSensorKey] : null;
       const autoAttrs = (autotuneStateObj && autotuneStateObj.attributes) || {};
 
       const readNumFallback = (paramLower) => {
         const numKey = Object.keys(this._hass.states).find(k =>
-          k.startsWith('number.') && k.includes(`pid_${paramLower}`) && k.includes(slug)
+          k.startsWith('number.') && k.includes(`pid_${paramLower}`) && isZoneEntityMatch(k, slug)
         );
         if (numKey && this._hass.states[numKey]) {
           const parsed = parseFloat(this._hass.states[numKey].state);

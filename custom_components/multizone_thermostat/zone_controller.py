@@ -14,7 +14,9 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from .const import (
     CONF_ZONE_NAME,
     CONF_ZONE_TEMP_SENSOR,
+    CONF_ZONE_SENSOR_TIMEOUT,
     CONF_ZONE_WINDOW_SENSOR,
+    DEFAULT_SENSOR_TIMEOUT_MIN,
     make_zone_entity_id,
     HVAC_MODE_HEAT,
     MODE_OPENTHERM,
@@ -51,9 +53,15 @@ class ZoneController:
             if not name:
                 continue
             climate_id = make_zone_entity_id(name)
+            raw_to = zone.get(CONF_ZONE_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT_MIN)
+            try:
+                to_min = float(DEFAULT_SENSOR_TIMEOUT_MIN if raw_to is None else raw_to)
+            except (ValueError, TypeError):
+                to_min = float(DEFAULT_SENSOR_TIMEOUT_MIN)
+            sensor_timeout_s = max(0.0, to_min * 60.0)
             # Default Kp=100, Ki=0, Kd=0 (will be overridden by Autolearning later)
             self._pids[climate_id] = MultizonePID(
-                kp=100.0, ki=0.0, kd=0.0, out_min=0.0, out_max=100.0, sensor_timeout=7200.0, zone_id=climate_id
+                kp=100.0, ki=0.0, kd=0.0, out_min=0.0, out_max=100.0, sensor_timeout=sensor_timeout_s, zone_id=climate_id
             )
             self._autotuners[climate_id] = PassiveAutotuneObserver(climate_id, required_cycles=3)
             self._thermal_models[climate_id] = ThermalObserver(climate_id)
@@ -353,6 +361,10 @@ class ZoneController:
             self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
             return 0.0
 
+        if not math.isfinite(current_temp) or not math.isfinite(target_temp):
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0
+
         if entity_id not in self._thermal_models or entity_id not in self._autotuners or entity_id not in self._pids:
             _LOGGER.warning(
                 "Unknown zone entity '%s' not registered in thermal models, autotuners, or PIDs. Unable to calculate demand.",
@@ -400,15 +412,23 @@ class ZoneController:
         if sensor_fresh:
             self._pids[entity_id].update_sensor_timestamp()
 
-        # Check mode (don't calculate if off/bypass)
+        # Check mode (don't calculate if off/bypass, unless frost emergency or anti-seize override is active)
         hvac_mode = new_state.state
         zone_mode = self.coordinator.zone_manager.get_zone_mode(entity_id)
         window_open = self._is_zone_window_open(entity_id)
-        control_mode = "off" if hvac_mode != HVAC_MODE_HEAT else ("bypass" if zone_mode == ZONE_MODE_BYPASS else "hysteresis")
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        zone_frost = False
+        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
+            fr_val = frost_mgr.is_zone_in_frost_emergency(entity_id)
+            zone_frost = (fr_val is True)
+        anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
+        zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
+
+        control_mode = "off" if hvac_mode != HVAC_MODE_HEAT else ("bypass" if (zone_mode == ZONE_MODE_BYPASS and not zone_frost and not zone_anti_seize) else "hysteresis")
         ff_demand = 0.0
         smart_stop_offset = 0.0
 
-        if hvac_mode == HVAC_MODE_HEAT and zone_mode != ZONE_MODE_BYPASS:
+        if hvac_mode == HVAC_MODE_HEAT and (zone_mode != ZONE_MODE_BYPASS or zone_frost or zone_anti_seize):
             is_faulty = (
                 self.coordinator.plant_diagnostics.has_critical_sensor_fault(entity_id)
                 if hasattr(self.coordinator, "plant_diagnostics")
@@ -489,7 +509,7 @@ class ZoneController:
 
             tuner = self._autotuners[entity_id]
 
-            if tuner.state != tuner.STATE_COMPLETED:
+            if tuner.state != tuner.STATE_COMPLETED and not getattr(tuner, "manual_overrides", None):
                 control_mode = "hysteresis"
                 # Hysteresis Fallback Mode (Learning phase)
                 tolerance = 0.3
@@ -604,6 +624,11 @@ class ZoneController:
         was_completed = tuner.state == tuner.STATE_COMPLETED
         prev_cycles = len(tuner.completed_cycles)
         if window_open:
+            if tuner.state in (tuner.STATE_HEATING, tuner.STATE_COOLING):
+                tuner.state = tuner.STATE_IDLE
+                tuner.history.clear()
+                tuner.cycle_start_time = None
+                tuner.cycle_start_temp = None
             if getattr(tuner, "_ramp_active", False) and callable(getattr(tuner, "_reset_ramp", None)):
                 tuner._reset_ramp()
         else:

@@ -1,3 +1,4 @@
+import inspect
 import logging
 from typing import Any
 
@@ -19,6 +20,7 @@ from .const import (
     CONF_ZONE_ALLOW_PASSIVE_HEAT,
     CONF_ZONE_TARGET_TEMP,
     DEFAULT_PRESET_TEMPS,
+    from_celsius,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -136,13 +138,24 @@ class ZoneManager:
         if preset in self._presets:
             for climate_id, values in self._presets[preset].items():
                 if "target_temp" in values:
-                    # Apply target temp via HA service
-                    await self.hass.services.async_call(
-                        CLIMATE_DOMAIN,
-                        SERVICE_SET_TEMPERATURE,
-                        {ATTR_ENTITY_ID: climate_id, ATTR_TEMPERATURE: values["target_temp"]},
-                        blocking=False,
-                    )
+                    t_val = float(values["target_temp"])
+                    climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(climate_id)
+                    apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+                    if inspect.iscoroutinefunction(apply_fn):
+                        await apply_fn(t_val)
+                    else:
+                        if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
+                            climate_ent._target_temperature = t_val
+                        get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                        resolved = get_real(climate_id) if callable(get_real) else None
+                        real_cid = resolved if isinstance(resolved, str) and resolved else climate_id
+                        # Apply target temp via HA service (localized to HA system unit)
+                        await self.hass.services.async_call(
+                            CLIMATE_DOMAIN,
+                            SERVICE_SET_TEMPERATURE,
+                            {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
+                            blocking=False,
+                        )
                 mode = values.get("mode")
                 if not mode and "bypassed" in values:
                     mode = "bypass" if values["bypassed"] else "primary"
@@ -265,6 +278,11 @@ class ZoneManager:
 
     def update_preset_temperature(self, preset: str, zone_id: str, temp: float) -> None:
         """Update the target temperature of a specific zone in a preset and save."""
+        resolve_fn = getattr(self.coordinator, "resolve_zone_id", None)
+        if callable(resolve_fn):
+            resolved = resolve_fn(zone_id)
+            if isinstance(resolved, str) and resolved:
+                zone_id = resolved
         if preset not in self._presets:
             self._presets[preset] = {}
         if zone_id not in self._presets[preset]:

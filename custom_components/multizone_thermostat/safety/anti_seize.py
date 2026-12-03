@@ -51,6 +51,16 @@ class AntiSeizeManager:
         if self._running:
             return
 
+        if getattr(self.coordinator, "is_dhw_active", False) is True:
+            return
+
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
+            for zone in getattr(self.coordinator, "zones", []) or []:
+                zname = zone.get(CONF_ZONE_NAME) if isinstance(zone, dict) else None
+                if zname and frost_mgr.is_zone_in_frost_emergency(make_zone_entity_id(zname)) is True:
+                    return
+
         idle_seconds = time.monotonic() - self.coordinator.last_active_time
         idle_days = idle_seconds / 86400.0
         anti_seize_idle_days = self.coordinator.get_persistent_data(KEY_ANTI_SEIZE_IDLE_DAYS, 15)
@@ -65,7 +75,7 @@ class AntiSeizeManager:
 
     def trigger_manually(self) -> asyncio.Task:
         """Manually trigger anti-seize routine safely without competing tasks."""
-        if self._task and not self._task.done():
+        if self._running or (self._task and not self._task.done()):
             return self._task
         self._task = self.hass.async_create_task(self.async_execute())
         return self._task
@@ -107,6 +117,8 @@ class AntiSeizeManager:
 
     async def async_execute(self) -> None:
         """Execute the anti-seize routine."""
+        if self._running:
+            return
         self._running = True
 
         try:
@@ -123,7 +135,10 @@ class AntiSeizeManager:
                     _LOGGER.debug("Skipping zone %s (anti-seize disabled)", climate_id)
                     continue
 
-                state = self.hass.states.get(climate_id)
+                get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                resolved = get_real(climate_id) if callable(get_real) else None
+                real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+                state = self.hass.states.get(real_id)
                 if state:
                     self._pre_anti_seize_state[climate_id] = state.state
                     if hasattr(self.coordinator, "get_zone_demand"):
@@ -183,8 +198,22 @@ class AntiSeizeManager:
             _LOGGER.warning("Anti-seize routine was cancelled! Initiating emergency shutdown of boiler and valves.")
 
             async def _emergency_cleanup():
-                await self._turn_boiler_off()
+                frost_mgr = getattr(self.coordinator, "frost_manager", None)
+                any_frost = False
+                if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
+                    for cid in self._pre_anti_seize_state:
+                        if frost_mgr.is_zone_in_frost_emergency(cid) is True:
+                            any_frost = True
+                            break
+                if not any_frost:
+                    await self._turn_boiler_off()
                 for climate_id, old_state in self._pre_anti_seize_state.items():
+                    if (
+                        frost_mgr is not None
+                        and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None))
+                        and frost_mgr.is_zone_in_frost_emergency(climate_id) is True
+                    ):
+                        continue
                     if hasattr(self.coordinator, "set_zone_demand") and climate_id in self._pre_anti_seize_demand:
                         self.coordinator.set_zone_demand(climate_id, self._pre_anti_seize_demand[climate_id])
                     await self.coordinator._async_set_hvac_mode(climate_id, old_state)
@@ -203,6 +232,7 @@ class AntiSeizeManager:
                 _LOGGER.error("Error during anti-seize emergency cleanup: %s", cleanup_err)
         finally:
             self._running = False
+            self._task = None
 
     def stop(self) -> None:
         """Cancel running anti-seize task if any."""

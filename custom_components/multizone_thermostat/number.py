@@ -331,11 +331,18 @@ class MultizoneZonePIDNumber(NumberEntity):
         return "mdi:pencil-lock"
 
     @property
-    def native_value(self) -> float:
+    def native_value(self) -> float | None:
         tuner = self._coordinator.zone_controller.get_autotuner(self._climate_id)
         if not tuner:
-            return 0.0
-        return round(float(getattr(tuner, self._attr_lower, 0.0)), self._precision)
+            return None
+        raw_val = getattr(tuner, self._attr_lower, None)
+        if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool):
+            return None
+        val = round(float(raw_val), self._precision)
+        min_v = getattr(self, "_attr_native_min_value", None)
+        if min_v is not None and val < min_v:
+            return None
+        return val
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

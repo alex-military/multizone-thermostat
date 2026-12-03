@@ -533,7 +533,7 @@ class PassiveAutotuneObserver:
                 max_slope_t = t1 + (dt / 2.0)
                 max_slope_temp = temp1 + (temp2 - temp1) / 2.0
 
-        if max_slope <= 0.0001:
+        if not math.isfinite(max_slope) or max_slope <= 0.0001:
             _LOGGER.warning(
                 "Autotune [%s]: Invalid slope %.4f. Cycle discarded.",
                 self.zone_name,
@@ -545,6 +545,8 @@ class PassiveAutotuneObserver:
         t0 = (start_temp - max_slope_temp) / max_slope + max_slope_t
         t0 = min(t0, max_slope_t)
         L = t0 - start_time
+        if not math.isfinite(L):
+            return None
 
         if L < 60.0:
             _LOGGER.info("Autotune [%s]: Dead time too short (%.1fs), clamping to 60s.", self.zone_name, L)

@@ -1,4 +1,64 @@
 function getTempUnit(hass) { return (hass && hass.config && hass.config.unit_system && hass.config.unit_system.temperature) || '°C'; }
+function isFahrenheit(hass) { return getTempUnit(hass) === '°F'; }
+function celsiusToDisplay(val, hass) {
+  if (typeof val !== 'number' || isNaN(val)) return val;
+  return isFahrenheit(hass) ? (val * 9 / 5 + 32) : val;
+}
+function celsiusDeltaToDisplay(val, hass) {
+  if (typeof val !== 'number' || isNaN(val)) return val;
+  return isFahrenheit(hass) ? (val * 1.8) : val;
+}
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+// Helper function to match entity_id to zone slug accurately without false positives
+function isZoneEntityMatch(id, slug) {
+  if (!id || !slug) return false;
+  const objId = (id.includes('.') ? id.split('.')[1] : id).toLowerCase();
+  const cleanSlug = String(slug).toLowerCase().replace(/^(multizone_thermostat_|zona_|zone_)/, '');
+
+  let stripped = objId.replace(/^(multizone_thermostat_|zona_|zone_)/, '');
+  if (stripped === cleanSlug) return true;
+
+  const suffixes = [
+    '_energy_class', '_classe_energetica',
+    '_thermal_retention', '_tempo_ritenzione_termica', '_tempo_di_ritenzione_termica',
+    '_radiator_sizing', '_dimensionamento_radiatore',
+    '_anomaly', '_anomalia',
+    '_passive_heat', '_apporto_passivo',
+    '_battery', '_batteria',
+    '_heating_rate', '_velocita_riscaldamento',
+    '_cooling_rate', '_velocita_raffrescamento',
+    '_thermal_loss', '_dispersione_termica',
+    '_thermal_inertia', '_inerzia_termica',
+    '_duty_cycle', '_ciclo_di_lavoro',
+    '_demand', '_fabbisogno',
+    '_autotune',
+    '_window_open', '_finestra_aperta',
+    '_split_boost', '_boost_split',
+    '_physical_sync',
+    '_zone_mode', '_modalita_zona', '_modalita', '_mode', '_preset',
+    '_status', '_stato'
+  ];
+
+  for (const sfx of suffixes) {
+    if (stripped.endsWith(sfx)) {
+      if (stripped.slice(0, -sfx.length) === cleanSlug) return true;
+    }
+  }
+
+  if (objId.endsWith('_' + cleanSlug) || objId.endsWith('_zona_' + cleanSlug) || objId.endsWith('_zone_' + cleanSlug)) {
+    return true;
+  }
+
+  return false;
+}
 // Helper function to check whether an auxiliary switch/select should never be treated as zone mode
 function _isAuxiliaryZoneEntity(entityId, stateObj) {
   if (!entityId) return false;

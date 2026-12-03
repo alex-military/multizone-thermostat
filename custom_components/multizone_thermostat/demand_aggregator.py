@@ -260,6 +260,15 @@ class DemandAggregator:
     # -------------------------------------------------------------
     # Calculation & Aggregation
     # -------------------------------------------------------------
+    def _is_zone_faulted(self, cid: str) -> bool:
+        """Return True if a zone has an active critical sensor fault."""
+        coord = getattr(self, "coordinator", None)
+        if coord and hasattr(coord, "plant_diagnostics"):
+            fn = getattr(coord.plant_diagnostics, "has_critical_sensor_fault", None)
+            if callable(fn):
+                return fn(cid) is True
+        return False
+
     def calculate(
         self,
         zones: list[dict[str, Any]] | None = None,
@@ -313,22 +322,7 @@ class DemandAggregator:
         active_primary = sum(1 for d in primary_demands.values() if d > 0.0)
         active_secondary = sum(1 for d in secondary_demands.values() if d > 0.0)
 
-        # 1. Domestic Hot Water Priority Interlock
-        if is_dhw_active:
-            _LOGGER.debug("DHW is active: plant heating demand suppressed to 0.0%%")
-            return AggregatedDemand(
-                demand=0.0,
-                peak_zone=None,
-                strategy=self._strategy,
-                primary_demands=primary_demands,
-                secondary_demands=secondary_demands,
-                active_primary_count=active_primary,
-                active_secondary_count=active_secondary,
-                frost_emergency=False,
-                dhw_active=True,
-            )
-
-        # 2. Frost Emergency Priority Override
+        # 1. Frost Emergency Priority Override (safety always wins over DHW)
         if frost_emergency:
             _LOGGER.debug("Frost emergency active: plant heating demand forced to 100.0%%")
             return AggregatedDemand(
@@ -341,6 +335,21 @@ class DemandAggregator:
                 active_secondary_count=active_secondary,
                 frost_emergency=True,
                 dhw_active=False,
+            )
+
+        # 2. Domestic Hot Water Priority Interlock
+        if is_dhw_active:
+            _LOGGER.debug("DHW is active: plant heating demand suppressed to 0.0%%")
+            return AggregatedDemand(
+                demand=0.0,
+                peak_zone=None,
+                strategy=self._strategy,
+                primary_demands=primary_demands,
+                secondary_demands=secondary_demands,
+                active_primary_count=active_primary,
+                active_secondary_count=active_secondary,
+                frost_emergency=False,
+                dhw_active=True,
             )
 
         # 3. Normal Aggregation (evaluated over Primary zones)
@@ -368,7 +377,18 @@ class DemandAggregator:
             final_demand = peak_demand
 
         elif self._strategy == DEMAND_STRATEGY_WEIGHTED_AVERAGE:
-            # Weighted average over active primary zones (demand > 0)
+            # Weighted average over all configured primary zones to ensure monotonicity
+            # (activating another zone never drops central plant output).
+            faulted_cids = {
+                cid for cid, _ in zone_entries
+                if self._is_zone_faulted(cid)
+            }
+            total_primary_weight = sum(
+                self.get_zone_weight(cid)
+                for cid, _ in zone_entries
+                if self.get_zone_mode(cid) == ZONE_MODE_PRIMARY and cid not in faulted_cids
+            )
+
             active_items = []
             for cid, name in zone_entries:
                 demand = primary_demands.get(name, 0.0)
@@ -378,23 +398,24 @@ class DemandAggregator:
             if not active_items:
                 final_demand = 0.0
                 peak_zone = None
+            elif total_primary_weight <= 0:
+                peak_item = max(active_items, key=lambda item: item[2])
+                peak_zone = peak_item[1]
+                final_demand = peak_item[2]
             else:
                 weighted_sum = sum(
                     demand * self.get_zone_weight(cid)
                     for cid, _, demand in active_items
                 )
-                weight_sum = sum(
-                    self.get_zone_weight(cid)
-                    for cid, _, _ in active_items
-                )
-                if weight_sum > 0:
-                    final_demand = min(100.0, max(0.0, round(weighted_sum / weight_sum, 2)))
-                else:
-                    final_demand = max(d for _, _, d in active_items)
+                raw_avg = weighted_sum / total_primary_weight
 
                 # Peak zone is the one with highest demand among primary
                 peak_item = max(active_items, key=lambda item: item[2])
                 peak_zone = peak_item[1]
+                peak_floor = peak_item[2] * 0.70
+                effective_demand = max(raw_avg, peak_floor)
+
+                final_demand = min(100.0, max(0.0, round(effective_demand, 2)))
 
         elif self._strategy == DEMAND_STRATEGY_SUM_CAPPED:
             total_sum = sum(primary_demands.values())

@@ -1,7 +1,7 @@
 """Smart Return and Thermal Radar preheating engine for Multizone Thermostat."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
 
@@ -146,7 +146,12 @@ class SmartReturnPlanner:
             else:
                 hours_needed = 0.0
 
-            ignition_dt = arrival_dt - timedelta(hours=hours_needed)
+            if arrival_dt.tzinfo is not None:
+                ignition_dt = (
+                    arrival_dt.astimezone(timezone.utc) - timedelta(hours=hours_needed)
+                ).astimezone(arrival_dt.tzinfo)
+            else:
+                ignition_dt = arrival_dt - timedelta(hours=hours_needed)
             plan[climate_id] = {
                 "zone_name": zone_name or climate_id,
                 "climate_id": climate_id,

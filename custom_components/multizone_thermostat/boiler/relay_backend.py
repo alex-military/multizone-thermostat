@@ -324,7 +324,7 @@ class RelayBoilerBackend(BoilerBackend):
                 return
             time_since_change = time.monotonic() - self._last_boiler_change
             min_off_sec = self._min_cycle_off * 60
-            if time_since_change < min_off_sec:
+            if time_since_change < min_off_sec and not frost_emergency:
                 self._status_reason = f"HOLD_OFF - min_cycle_off active ({round(min_off_sec - time_since_change)}s remaining)"
                 _LOGGER.debug("PWM Tick: Boiler wants to turn ON, but min_cycle_off (%.0fs) hasn't elapsed. Waiting...", min_off_sec)
                 return
@@ -345,7 +345,7 @@ class RelayBoilerBackend(BoilerBackend):
 
             self._trv_wait_start = None
 
-            if self._valve_delay > 0:
+            if self._valve_delay > 0 and not frost_emergency and peak_zone != "Anti-Seize":
                 if not self._pending_boiler_task:
                     self._status_reason = f"WAITING_VALVES - Valve delay active ({self._valve_delay}s)"
                     _LOGGER.debug("Waiting %s seconds for valves to open...", self._valve_delay)

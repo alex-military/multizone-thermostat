@@ -1,5 +1,25 @@
 # Changelog
 
+## [6.0.33] - 2026-12-03
+### Fix: Comprehensive Codebase, Safety, Diagnostics, Schedule & Frontend Audit
+- **Control Loop, Thermal Math, PWM & Autotune (`thermal_model.py`, `pwm_engine.py`, `zone_controller.py`, `autotune.py`)**:
+  - Expanded `_cooling_window_history` / `_cooling_outdoor_samples` retention (`maxlen=360` with 60s / 0.05 °C throttling) so 90-minute passive cooling windows no longer evict early samples and stall on `Learning...`; evaluated `k_loss` consistency before raw-rate outlier rejection and fixed `get_weather_multiplier` `/ 0.15` normalization.
+  - Fixed `PWMEngine` `phase_locked=True` `min_on` violation on cold start and cycle rollover.
+  - Wired `CONF_ZONE_SENSOR_TIMEOUT`, rejected non-finite sensor readings, honored `manual_overrides` prior to autotune completion, bypassed `bypass` mode during frost/anti-seize, aborted initial learning cycles on `window_open`, and added `math.isfinite` checks in `PassiveAutotuneObserver`.
+- **Boiler Backends, Demand Aggregator, Safety & Sync (`boiler/opentherm_backend.py`, `boiler/relay_backend.py`, `boiler/plant_orchestrator.py`, `demand_aggregator.py`, `safety/`, `sync_manager.py`, `coordinator.py`, `climate.py`)**:
+  - Added safe `number` OFF-clamping, offline `ch_switch` shutdown when OpenTherm entity is unavailable while `ch_switch` is `on`, split `entity_confirmed_on` from flame `burner_on`, and frost/anti-seize hold bypass in `RelayBoilerBackend`.
+  - Enforced frost priority ahead of DHW, excluded faulted zones (`_is_zone_faulted`), and preserved monotonic `WEIGHTED_AVERAGE` demand (`0.70` peak floor).
+  - Saved/restored `_pre_frost_targets` and `_pre_frost_modes` across frost protection (including when `anti_frost_enabled` turns OFF), preserved frost-active zones on Master OFF, guarded anti-seize against DHW/frost collisions, added `_is_safety_open_override()` in `ZoneSyncManager`, and clamped TRV offsets to `[-3.0, 3.0]` °C with `<= 0.55` ack tolerance.
+- **HA Entities, Aliases & Diagnostics (`const.py`, `coordinator.py`, `select.py`, `number.py`, `switch.py`, `sensor.py`, `__init__.py`, `plant_diagnostics/`)**:
+  - Added `get_real_entity_id`, `resolve_zone_id_safe`, and `get_state_temp_unit` across coordinator, diagnostics, safety, selects, and sensors.
+  - Fixed `ANOMALY_OVERSHOOT` false positives via `last_heating_target`, enforced >24h silent-sensor fault detection (`fallback_ok` guard), backported °F `to_celsius` conversion in `efficiency.py` & TRV fallback, added StorageManager-first restoration & option validation on selects, `None` PID values below min, and switch removal cleanup hooks.
+- **Schedule, Calendar, Routines, Storage, Config Flow & Services (`schedule/`, `calendar_manager.py`, `calendar_parser.py`, `routine_manager.py`, `storage/storage_manager.py`, `config_flow/`, `__init__.py`, `zone_manager.py`)**:
+  - Fixed Smart Return `sr_zones` completion when `scheduler_enabled=False`, persisted `async_clear_manual_override`, ported UTC DST subtraction & malformed slot block safety, added `5.0..35.0` finite calendar temp bounds & `away`/overlap guards, updated presence tracking when geofencing is OFF plus overnight `sleep -> pre_night` return, added corrupt JSON fallback & deadline-aware save debouncing, cleaned orphaned `zone_unique_ids`, added canonical slug collision checks, and added Voluptuous service schemas + `ServiceValidationError` handling.
+- **Frontend Cards & Translations (`frontend/src/`, rebuilt bundles)**:
+  - Backported `escapeHtml`, `celsiusToDisplay`, `celsiusDeltaToDisplay`, and `isZoneEntityMatch`, escaped HTML interpolations, added `dial_card.js` zero-dimension `NaN` guards & dynamic unit formatting, added `scheduler_card.js` °F conversions, added `summary_cards.js` dynamic entity discovery & listener cleanup, enforced `zone_energy_card.js` PID upper bounds, and added missing `sched_duplicate` translation for `de`.
+- **Automated Tests**:
+  - Added `tests/test_audit_fixes_v6_0_33.py` (`313 passed`).
+
 ## [6.0.32] - 2026-12-02
 ### Feat: Optional Manual OpenTherm Telemetry Sensor Overrides (Preserving Auto-Discovery)
 - **Manual OpenTherm Sensor Overrides (`const.py`, `coordinator.py`, `plant_diagnostics/anomalies.py`)**:

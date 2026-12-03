@@ -560,7 +560,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
           <div class="gauge-center">
             <span class="target-label">Target</span>
             <div class="target-temp-val">
-              <span id="target-temp">20.0</span><span class="unit">°C</span>
+              <span id="target-temp">20.0</span><span class="unit" id="target-temp-unit">${getTempUnit(this._hass)}</span>
             </div>
             <div class="current-temp-badge">
               <ha-icon icon="mdi:thermometer" style="--mdc-icon-size: 16px; color: #38bdf8;"></ha-icon>
@@ -661,6 +661,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const svg = this.shadowRoot.querySelector('#dial-svg');
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const scaleX = 300 / rect.width;
     const scaleY = 270 / rect.height;
     const px = (e.clientX - rect.left) * scaleX;
@@ -937,7 +938,10 @@ class MultizoneThermostatDialCard extends HTMLElement {
     }
 
     const currentEl = this.shadowRoot.querySelector('#current-temp');
-    if (currentEl) currentEl.textContent = currentTemp.toFixed(1) + "°C";
+    const unitStr = getTempUnit(this._hass);
+    if (currentEl) currentEl.textContent = currentTemp.toFixed(1) + unitStr;
+    const unitEl = this.shadowRoot.querySelector('.target-temp-val .unit');
+    if (unitEl) unitEl.textContent = unitStr;
 
     this.renderCurrentTempMarker(currentTemp);
 

@@ -10,6 +10,15 @@ from typing import Any
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+import voluptuous as vol
+try:
+    from homeassistant.exceptions import HomeAssistantError
+except ImportError:
+    HomeAssistantError = Exception  # type: ignore[misc,assignment]
+try:
+    from homeassistant.exceptions import ServiceValidationError
+except ImportError:
+    ServiceValidationError = HomeAssistantError  # type: ignore[misc,assignment]
 
 try:
     from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
@@ -26,7 +35,10 @@ from .const import (
     CONF_ZONES,
     CONF_ZONE_ANTI_SEIZE,
     DOMAIN,
+    from_celsius,
     make_zone_entity_id,
+    resolve_zone_id_safe,
+    to_celsius,
 )
 from .coordinator import MultizoneCoordinator
 
@@ -45,15 +57,25 @@ def _migrate_config_data(
     config = {**new_data, **new_options}
     zones = [dict(z) for z in list(config.get(CONF_ZONES, []))]
 
-    # 1. Migrate old virtual thermostats to new zones
+    # 1. Migrate old virtual thermostats to new zones (deduplicated by canonical slug)
     old_vts = new_data.pop("virtual_thermostats", [])
     if not old_vts and "virtual_thermostats" in new_options:
         old_vts = new_options.pop("virtual_thermostats", [])
     if old_vts:
         migrated = True
+        existing_zone_ids = {
+            make_zone_entity_id(z.get(CONF_ZONE_NAME, ""))
+            for z in zones
+            if isinstance(z, Mapping) and z.get(CONF_ZONE_NAME)
+        }
         for vt in old_vts:
+            vt_name = vt.get("name", "Unknown VT")
+            vt_cid = make_zone_entity_id(vt_name)
+            if vt_cid in existing_zone_ids:
+                continue
+            existing_zone_ids.add(vt_cid)
             vt_zone = {
-                "name": vt.get("name", "Unknown VT"),
+                "name": vt_name,
                 "climate_entities": [],
                 "switch_entities": [vt.get("heater_switch")] if vt.get("heater_switch") else [],
                 "temp_sensor": vt.get("temperature_sensor"),
@@ -171,7 +193,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     new_data, new_options, migrated = _migrate_config_data(entry.data, entry.options or {})
     if migrated:
         _LOGGER.info("Migrating Multizone Thermostat config to new Hybrid Zones format.")
-        if CONF_ZONES in new_options:
+        if CONF_ZONES in new_options or new_options != dict(entry.options or {}):
             hass.config_entries.async_update_entry(entry, data=new_data, options=new_options)
         else:
             hass.config_entries.async_update_entry(entry, data=new_data)
@@ -207,6 +229,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Set up state listeners
     coordinator.async_setup_listeners()
 
+    # Evaluate weekly schedule once after platforms restore state so scheduled preset/temps win
+    sched_mgr = getattr(coordinator, "schedule_manager", None)
+    if sched_mgr is not None and getattr(sched_mgr, "scheduler_enabled", False) is True:
+        eval_fn = getattr(sched_mgr, "async_evaluate_schedule", None)
+        if inspect.iscoroutinefunction(eval_fn):
+            try:
+                await eval_fn()
+            except Exception as sched_err:
+                _LOGGER.debug("Initial schedule evaluation skipped: %s", sched_err)
+
     # Seed initial zone demands so Master Demand and demand sensors don't stall at 0% on startup
     orch = getattr(coordinator, "plant_orchestrator", None)
     if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
@@ -237,7 +269,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 version = integration.version if integration else "unknown"
                 
                 js_path = os.path.join(www_path, "multizone-thermostat-card-v24.js")
-                mtime = int(os.path.getmtime(js_path)) if os.path.exists(js_path) else 0
+                def _get_js_mtime(path: str) -> int:
+                    return int(os.path.getmtime(path)) if os.path.exists(path) else 0
+                mtime = await hass.async_add_executor_job(_get_js_mtime, js_path)
                 base_url = "/multizone_thermostat_card/multizone-thermostat-card-v24.js"
                 url = f"{base_url}?v={version}.{mtime}"
                 
@@ -290,6 +324,135 @@ def _get_active_coordinators(hass: HomeAssistant) -> list[MultizoneCoordinator]:
     return coordinators
 
 
+def _extract_entity_ids(data: Mapping[str, Any]) -> list[str]:
+    """Extract and validate a list of entity IDs from service call data."""
+    raw = data.get("climate_entity")
+    if raw is None:
+        raw = data.get("entity_id")
+    if raw is None:
+        raise vol.Invalid("Missing required parameter: climate_entity or entity_id")
+    if isinstance(raw, str):
+        v = raw.strip()
+        if not v:
+            raise vol.Invalid("climate_entity or entity_id cannot be empty")
+        return [v]
+    if isinstance(raw, (list, tuple, set)):
+        result = [str(x).strip() for x in raw if isinstance(x, str) and str(x).strip()]
+        if not result:
+            raise vol.Invalid("climate_entity or entity_id list contained no valid entity IDs")
+        return result
+    raise vol.Invalid(f"Invalid climate_entity or entity_id type: {type(raw)}")
+
+
+def _validate_has_target_entity(data: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Validate that at least one of climate_entity or entity_id is specified."""
+    if not data.get("climate_entity") and not data.get("entity_id"):
+        raise vol.Invalid("Must specify either 'climate_entity' or 'entity_id'")
+    return data
+
+
+def _validate_has_profile_id(data: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Validate that profile_id is supplied either directly or inside a nested profile dict."""
+    if data.get("profile_id"):
+        return data
+    profile = data.get("profile")
+    if isinstance(profile, Mapping) and (profile.get("profile_id") or profile.get("id")):
+        return data
+    raise vol.Invalid("Must specify 'profile_id' directly or inside 'profile'")
+
+
+def _finite_float(val: Any) -> float:
+    """Validate that a value can be coerced to a finite float."""
+    try:
+        f = float(val)
+    except (ValueError, TypeError):
+        raise vol.Invalid(f"Value {val} cannot be converted to float")
+    if not math.isfinite(f):
+        raise vol.Invalid(f"Value {val} must be finite")
+    return f
+
+
+SERVICE_SAVE_SCHEDULE_PROFILE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("profile_id"): str,
+            vol.Optional("name"): str,
+            vol.Optional("baseline_preset"): vol.In(["comfort", "eco", "sleep", "away"]),
+            vol.Optional("days"): dict,
+            vol.Optional("profile"): dict,
+        }
+    ),
+    _validate_has_profile_id,
+)
+
+SERVICE_ACTIVATE_SCHEDULE_PROFILE_SCHEMA = vol.Schema(
+    {
+        vol.Required("profile_id"): str,
+        vol.Optional("expires_at"): vol.Any(None, str),
+        vol.Optional("fallback_profile", default="standard"): str,
+    }
+)
+
+SERVICE_DUPLICATE_SCHEDULE_PROFILE_SCHEMA = vol.Schema(
+    {
+        vol.Required("source_profile_id"): str,
+        vol.Required("target_profile_id"): str,
+        vol.Optional("target_name"): vol.Any(None, str),
+    }
+)
+
+SERVICE_SET_SMART_RETURN_SCHEMA = vol.Schema(
+    {
+        vol.Required("arrival_time"): str,
+        vol.Optional("preset", default="comfort"): vol.In(["comfort", "eco", "sleep", "away"]),
+        vol.Optional("zones"): vol.Any(None, [str]),
+    }
+)
+
+SERVICE_CANCEL_SMART_RETURN_SCHEMA = vol.Schema({})
+
+SERVICE_CLEAR_ZONE_OVERRIDE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entity_id"): vol.Any(None, str),
+    }
+)
+
+SERVICE_SET_PRESET_TEMPERATURE_SCHEMA = vol.Schema(
+    {
+        vol.Required("preset"): vol.In(["comfort", "eco", "sleep", "away", "manual"]),
+        vol.Required("entity_id"): str,
+        vol.Required("temperature"): vol.All(_finite_float, vol.Range(min=5.0, max=95.0)),
+    }
+)
+
+SERVICE_SET_PID_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("climate_entity"): vol.Any(str, [str]),
+            vol.Optional("entity_id"): vol.Any(str, [str]),
+            vol.Optional("kp"): vol.All(_finite_float, vol.Range(min=0.1, max=500.0)),
+            vol.Optional("ki"): vol.All(_finite_float, vol.Range(min=0.0, max=10.0)),
+            vol.Optional("kd"): vol.All(_finite_float, vol.Range(min=0.0, max=50000.0)),
+            vol.Optional("lock_parameter"): vol.In(["Kp", "Ki", "Kd", "kp", "ki", "kd", "all", "ALL"]),
+            vol.Optional("unlock"): bool,
+            vol.Optional("seed_autotuner"): bool,
+        }
+    ),
+    _validate_has_target_entity,
+)
+
+SERVICE_RESET_AUTOTUNE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("climate_entity"): vol.Any(str, [str]),
+            vol.Optional("entity_id"): vol.Any(str, [str]),
+            vol.Optional("keep_manual_overrides"): bool,
+        }
+    ),
+    _validate_has_target_entity,
+)
+
+
 async def _async_register_services(hass: HomeAssistant) -> None:
     """Register all Phase 6 schedule and profile services."""
     if hass.data[DOMAIN].get("_services_registered"):
@@ -298,11 +461,17 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     from homeassistant.core import ServiceCall
 
     async def handle_save_schedule_profile(call: ServiceCall) -> None:
-        profile_id = call.data["profile_id"]
+        profile_dict = call.data.get("profile") or {}
+        if not isinstance(profile_dict, dict):
+            profile_dict = {}
+        profile_id = call.data.get("profile_id") or profile_dict.get("profile_id") or profile_dict.get("id")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ServiceValidationError("Missing required parameter: profile_id")
+        profile_id = profile_id.strip()
         profile_data = {
-            "name": call.data.get("name", profile_id.capitalize()),
-            "baseline_preset": call.data.get("baseline_preset", "eco"),
-            "days": call.data.get("days", {}),
+            "name": call.data.get("name") or profile_dict.get("name") or profile_id.capitalize(),
+            "baseline_preset": call.data.get("baseline_preset") or profile_dict.get("baseline_preset") or "eco",
+            "days": call.data.get("days") if call.data.get("days") is not None else profile_dict.get("days", {}),
         }
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "schedule_manager"):
@@ -326,11 +495,14 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         target_name = call.data.get("target_name")
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "schedule_manager"):
-                await coord.schedule_manager.async_duplicate_profile(
-                    source_id=source_id,
-                    target_id=target_id,
-                    target_name=target_name,
-                )
+                try:
+                    await coord.schedule_manager.async_duplicate_profile(
+                        source_id=source_id,
+                        target_id=target_id,
+                        target_name=target_name,
+                    )
+                except ValueError as err:
+                    raise ServiceValidationError(str(err)) from err
 
     async def handle_set_smart_return(call: ServiceCall) -> None:
         arrival_time = call.data["arrival_time"]
@@ -338,11 +510,14 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         zones = call.data.get("zones")
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "schedule_manager"):
-                await coord.schedule_manager.async_set_smart_return(
-                    arrival_time=arrival_time,
-                    preset=preset,
-                    zones=zones,
-                )
+                try:
+                    await coord.schedule_manager.async_set_smart_return(
+                        arrival_time=arrival_time,
+                        preset=preset,
+                        zones=zones,
+                    )
+                except ValueError as err:
+                    raise ServiceValidationError(str(err)) from err
 
     async def handle_cancel_smart_return(call: ServiceCall) -> None:
         for coord in _get_active_coordinators(hass):
@@ -358,11 +533,39 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     async def handle_set_preset_temperature(call: ServiceCall) -> None:
         preset = call.data["preset"]
         entity_id = call.data["entity_id"]
-        temperature = float(call.data["temperature"])
+        temperature = to_celsius(float(call.data["temperature"]), None, hass)
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "zone_manager"):
                 coord.zone_manager.update_preset_temperature(preset, entity_id, temperature)
+                sched_mgr = getattr(coord, "schedule_manager", None)
+                sched_enabled = bool(sched_mgr and getattr(sched_mgr, "scheduler_enabled", False) is True)
+                cur_gp = getattr(coord.zone_manager, "current_global_preset", None)
+                if not sched_enabled and preset == cur_gp:
+                    canon = resolve_zone_id_safe(coord, entity_id)
+                    climate_ent = getattr(coord, "_climate_entities", {}).get(canon)
+                    apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+                    if inspect.iscoroutinefunction(apply_fn):
+                        await apply_fn(temperature)
+                    else:
+                        if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
+                            climate_ent._target_temperature = temperature
+                        get_real = getattr(coord, "get_real_entity_id", None)
+                        resolved = get_real(canon) if callable(get_real) else None
+                        real_cid = resolved if isinstance(resolved, str) and resolved else canon
+                        if hasattr(hass, "services") and hass.services:
+                            from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
+                            from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
+
+                            await hass.services.async_call(
+                                CLIMATE_DOMAIN,
+                                SERVICE_SET_TEMPERATURE,
+                                {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(temperature, hass), 1)},
+                                blocking=False,
+                            )
             if hasattr(coord, "schedule_manager"):
+                active_ss = getattr(coord.schedule_manager, "_active_smart_starts", None)
+                if isinstance(active_ss, dict):
+                    active_ss.clear()
                 await coord.schedule_manager.async_evaluate_schedule()
 
     def _find_zone_name_for_entity(coord: MultizoneCoordinator, climate_entity: str) -> str | None:
@@ -374,9 +577,8 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         return None
 
     async def handle_set_pid_parameters(call: ServiceCall) -> None:
-        climate_entity = call.data.get("climate_entity") or call.data.get("entity_id")
-        if not climate_entity:
-            return
+        data = dict(call.data) if hasattr(call, "data") and isinstance(call.data, Mapping) else {}
+        entity_ids = _extract_entity_ids(data)
 
         def _parse_pid_val(raw: Any, name: str, min_v: float, max_v: float) -> float | None:
             if raw is None:
@@ -386,101 +588,114 @@ async def _async_register_services(hass: HomeAssistant) -> None:
                 raise ValueError(f"Parameter '{name}' must be finite between {min_v} and {max_v}, got {raw!r}")
             return val
 
-        kp = _parse_pid_val(call.data.get("kp"), "kp", 0.1, 500.0)
-        ki = _parse_pid_val(call.data.get("ki"), "ki", 0.0, 10.0)
-        kd = _parse_pid_val(call.data.get("kd"), "kd", 0.0, 50000.0)
-        lock_param = call.data.get("lock_parameter")
-        unlock_arg = call.data.get("unlock")
-        seed_autotuner = bool(call.data.get("seed_autotuner", False))
+        kp = _parse_pid_val(data.get("kp"), "kp", 0.1, 500.0)
+        ki = _parse_pid_val(data.get("ki"), "ki", 0.0, 10.0)
+        kd = _parse_pid_val(data.get("kd"), "kd", 0.0, 50000.0)
+        lock_param = data.get("lock_parameter")
+        unlock_arg = data.get("unlock")
+        seed_autotuner = bool(data.get("seed_autotuner", False))
 
         for coord in _get_active_coordinators(hass):
             zc = getattr(coord, "zone_controller", None)
             if not zc or not hasattr(zc, "async_set_zone_pid"):
                 continue
-            zname = _find_zone_name_for_entity(coord, climate_entity)
-            if not seed_autotuner and unlock_arg is not None and zname and hasattr(coord, "async_set_pid_manual_unlock"):
-                await coord.async_set_pid_manual_unlock(zname, bool(unlock_arg))
-            updated = await zc.async_set_zone_pid(
-                climate_entity,
-                kp=kp,
-                ki=ki,
-                kd=kd,
-                lock_param=lock_param,
-                seed_autotuner=seed_autotuner,
-            )
-            if updated:
-                if seed_autotuner and zname and hasattr(coord, "async_set_pid_manual_unlock"):
-                    tuner = zc.get_autotuner(climate_entity) if hasattr(zc, "get_autotuner") else None
-                    if not getattr(tuner, "manual_overrides", None):
-                        await coord.async_set_pid_manual_unlock(zname, False)
-                if hasattr(coord, "async_notify_pid_entities"):
-                    coord.async_notify_pid_entities()
-                orch = getattr(coord, "plant_orchestrator", None)
-                if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
-                    await orch._async_update_boiler()
+            for climate_entity in entity_ids:
+                zname = _find_zone_name_for_entity(coord, climate_entity)
+                if not seed_autotuner and unlock_arg is not None and zname and hasattr(coord, "async_set_pid_manual_unlock"):
+                    await coord.async_set_pid_manual_unlock(zname, bool(unlock_arg))
+                updated = await zc.async_set_zone_pid(
+                    climate_entity,
+                    kp=kp,
+                    ki=ki,
+                    kd=kd,
+                    lock_param=lock_param,
+                    seed_autotuner=seed_autotuner,
+                )
+                if updated:
+                    if seed_autotuner and zname and hasattr(coord, "async_set_pid_manual_unlock"):
+                        tuner = zc.get_autotuner(climate_entity) if hasattr(zc, "get_autotuner") else None
+                        if not getattr(tuner, "manual_overrides", None):
+                            await coord.async_set_pid_manual_unlock(zname, False)
+                    if hasattr(coord, "async_notify_pid_entities"):
+                        coord.async_notify_pid_entities()
+                    orch = getattr(coord, "plant_orchestrator", None)
+                    if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
+                        await orch._async_update_boiler()
 
     async def handle_reset_autotune(call: ServiceCall) -> None:
-        climate_entity = call.data.get("climate_entity") or call.data.get("entity_id")
-        if not climate_entity:
-            return
-        keep_manual = bool(call.data.get("keep_manual_overrides", False))
+        data = dict(call.data) if hasattr(call, "data") and isinstance(call.data, Mapping) else {}
+        entity_ids = _extract_entity_ids(data)
+        raw_keep = data.get("keep_manual_overrides")
+        if raw_keep is not None and not isinstance(raw_keep, bool):
+            raise vol.Invalid(f"Parameter 'keep_manual_overrides' must be a boolean, got {raw_keep!r}")
+        keep_manual = bool(raw_keep) if raw_keep is not None else False
         for coord in _get_active_coordinators(hass):
             zc = getattr(coord, "zone_controller", None)
             if not zc or not hasattr(zc, "async_reset_zone_autotuner"):
                 continue
-            ok = await zc.async_reset_zone_autotuner(
-                climate_entity,
-                keep_manual_overrides=keep_manual,
-            )
-            if ok:
-                zname = _find_zone_name_for_entity(coord, climate_entity)
-                if not keep_manual and zname and hasattr(coord, "async_set_pid_manual_unlock"):
-                    await coord.async_set_pid_manual_unlock(zname, False)
-                if hasattr(coord, "async_notify_pid_entities"):
-                    coord.async_notify_pid_entities()
-                orch = getattr(coord, "plant_orchestrator", None)
-                if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
-                    await orch._async_update_boiler()
+            for climate_entity in entity_ids:
+                ok = await zc.async_reset_zone_autotuner(
+                    climate_entity,
+                    keep_manual_overrides=keep_manual,
+                )
+                if ok:
+                    zname = _find_zone_name_for_entity(coord, climate_entity)
+                    if not keep_manual and zname and hasattr(coord, "async_set_pid_manual_unlock"):
+                        await coord.async_set_pid_manual_unlock(zname, False)
+                    if hasattr(coord, "async_notify_pid_entities"):
+                        coord.async_notify_pid_entities()
+                    orch = getattr(coord, "plant_orchestrator", None)
+                    if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
+                        await orch._async_update_boiler()
 
     async def handle_restore_autotune(call: ServiceCall) -> None:
-        climate_entity = call.data.get("climate_entity") or call.data.get("entity_id")
-        if not climate_entity:
-            return
-        keep_manual = bool(call.data.get("keep_manual_overrides", False))
+        data = dict(call.data) if hasattr(call, "data") and isinstance(call.data, Mapping) else {}
+        entity_ids = _extract_entity_ids(data)
+        raw_keep = data.get("keep_manual_overrides")
+        if raw_keep is not None and not isinstance(raw_keep, bool):
+            raise vol.Invalid(f"Parameter 'keep_manual_overrides' must be a boolean, got {raw_keep!r}")
+        keep_manual = bool(raw_keep) if raw_keep is not None else False
         for coord in _get_active_coordinators(hass):
             zc = getattr(coord, "zone_controller", None)
             if not zc or not hasattr(zc, "async_restore_zone_autotuner"):
                 continue
-            ok = await zc.async_restore_zone_autotuner(
-                climate_entity,
-                keep_manual_overrides=keep_manual,
-            )
-            if ok:
-                zname = _find_zone_name_for_entity(coord, climate_entity)
-                if not keep_manual and zname and hasattr(coord, "async_set_pid_manual_unlock"):
-                    await coord.async_set_pid_manual_unlock(zname, False)
-                if hasattr(coord, "async_notify_pid_entities"):
-                    coord.async_notify_pid_entities()
-                orch = getattr(coord, "plant_orchestrator", None)
-                if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
-                    await orch._async_update_boiler()
+            for climate_entity in entity_ids:
+                ok = await zc.async_restore_zone_autotuner(
+                    climate_entity,
+                    keep_manual_overrides=keep_manual,
+                )
+                if ok:
+                    zname = _find_zone_name_for_entity(coord, climate_entity)
+                    if not keep_manual and zname and hasattr(coord, "async_set_pid_manual_unlock"):
+                        await coord.async_set_pid_manual_unlock(zname, False)
+                    if hasattr(coord, "async_notify_pid_entities"):
+                        coord.async_notify_pid_entities()
+                    orch = getattr(coord, "plant_orchestrator", None)
+                    if orch and inspect.iscoroutinefunction(getattr(orch, "_async_update_boiler", None)):
+                        await orch._async_update_boiler()
 
     services = {
-        "save_schedule_profile": handle_save_schedule_profile,
-        "activate_schedule_profile": handle_activate_schedule_profile,
-        "duplicate_schedule_profile": handle_duplicate_schedule_profile,
-        "set_smart_return": handle_set_smart_return,
-        "cancel_smart_return": handle_cancel_smart_return,
-        "clear_zone_override": handle_clear_zone_override,
-        "set_preset_temperature": handle_set_preset_temperature,
-        "set_pid_parameters": handle_set_pid_parameters,
-        "reset_autotune": handle_reset_autotune,
-        "restore_autotune": handle_restore_autotune,
+        "save_schedule_profile": (handle_save_schedule_profile, SERVICE_SAVE_SCHEDULE_PROFILE_SCHEMA),
+        "activate_schedule_profile": (handle_activate_schedule_profile, SERVICE_ACTIVATE_SCHEDULE_PROFILE_SCHEMA),
+        "duplicate_schedule_profile": (handle_duplicate_schedule_profile, SERVICE_DUPLICATE_SCHEDULE_PROFILE_SCHEMA),
+        "set_smart_return": (handle_set_smart_return, SERVICE_SET_SMART_RETURN_SCHEMA),
+        "cancel_smart_return": (handle_cancel_smart_return, SERVICE_CANCEL_SMART_RETURN_SCHEMA),
+        "clear_zone_override": (handle_clear_zone_override, SERVICE_CLEAR_ZONE_OVERRIDE_SCHEMA),
+        "set_preset_temperature": (handle_set_preset_temperature, SERVICE_SET_PRESET_TEMPERATURE_SCHEMA),
+        "set_pid_parameters": (handle_set_pid_parameters, SERVICE_SET_PID_SCHEMA),
+        "reset_autotune": (handle_reset_autotune, SERVICE_RESET_AUTOTUNE_SCHEMA),
+        "restore_autotune": (handle_restore_autotune, SERVICE_RESET_AUTOTUNE_SCHEMA),
     }
 
     if hasattr(hass, "services") and hasattr(hass.services, "async_register"):
-        for svc_name, handler in services.items():
-            hass.services.async_register(DOMAIN, svc_name, handler)
+        for svc_name, (handler, schema) in services.items():
+            if schema is not None:
+                try:
+                    hass.services.async_register(DOMAIN, svc_name, handler, schema=schema)
+                except TypeError:
+                    hass.services.async_register(DOMAIN, svc_name, handler)
+            else:
+                hass.services.async_register(DOMAIN, svc_name, handler)
 
     hass.data[DOMAIN]["_services_registered"] = True
 
