@@ -33,6 +33,8 @@ class OpenThermBoilerBackend(BoilerBackend):
         max_temp: float,
         ch_switch: str | None = None,
         valve_delay: int = 0,
+        min_cycle_on: float = 0.0,
+        min_cycle_off: float = 0.0,
     ) -> None:
         """Initialize OpenTherm backend."""
         self.hass = hass
@@ -42,6 +44,11 @@ class OpenThermBoilerBackend(BoilerBackend):
         self.opentherm_max_temp = max_temp
         self.ch_switch = ch_switch
         self._valve_delay = int(valve_delay)
+        self._min_cycle_on: float = max(0.0, float(min_cycle_on))
+        self._min_cycle_off: float = max(0.0, float(min_cycle_off))
+        self._current_running_state: bool = False
+        self._running_state_synced: bool = False
+        self._last_switch_time: float = 0.0
         self._trv_wait_start: float | None = None
         self._valve_delay_start: float | None = None
         self._status_reason = "INIT"
@@ -50,6 +57,14 @@ class OpenThermBoilerBackend(BoilerBackend):
     def set_valve_delay(self, value: int) -> None:
         """Set the valve delay time (seconds)."""
         self._valve_delay = int(value)
+
+    def set_min_cycle_on(self, value: float) -> None:
+        """Set minimum cycle ON time (minutes)."""
+        self._min_cycle_on = max(0.0, float(value))
+
+    def set_min_cycle_off(self, value: float) -> None:
+        """Set minimum cycle OFF time (minutes)."""
+        self._min_cycle_off = max(0.0, float(value))
 
     @property
     def status_reason(self) -> str:
@@ -203,6 +218,43 @@ class OpenThermBoilerBackend(BoilerBackend):
         else:
             burner_on = entity_confirmed_on
 
+        if not self._running_state_synced:
+            self._running_state_synced = True
+            self._current_running_state = entity_confirmed_on
+
+        # Anti-short-cycling guard on OFF <-> ON transitions (free modulation while ON)
+        now_mono = time.monotonic()
+        elapsed_cycle = (now_mono - self._last_switch_time) if self._last_switch_time > 0.0 else 99999.0
+        hold_active = False
+        is_emergency_off = self._status_reason == "OFF - Emergency/Master OFF"
+        dhw_raw = getattr(self.coordinator, "is_dhw_active", False)
+        dhw_override = (dhw_raw() if callable(dhw_raw) else dhw_raw) is True
+
+        if wanted_on and not self._current_running_state:
+            min_off_sec = self._min_cycle_off * 60.0
+            if min_off_sec > 0.0 and elapsed_cycle < min_off_sec and not frost_emergency and peak_zone != "Anti-Seize":
+                rem = round(min_off_sec - elapsed_cycle)
+                self._status_reason = f"HOLD_OFF - OpenTherm anti-short-cycle ({rem}s remaining)"
+                _LOGGER.debug("OpenTherm %s: %s", self.opentherm_entity, self._status_reason)
+                wanted_on = False
+                norm_demand = 0.0
+                hold_active = True
+        elif not wanted_on and self._current_running_state:
+            min_on_sec = self._min_cycle_on * 60.0
+            if min_on_sec > 0.0 and elapsed_cycle < min_on_sec and not dhw_override and not is_emergency_off:
+                rem = round(min_on_sec - elapsed_cycle)
+                self._status_reason = f"HOLD_ON - OpenTherm min run time ({rem}s remaining)"
+                _LOGGER.debug("OpenTherm %s: %s", self.opentherm_entity, self._status_reason)
+                wanted_on = True
+                hold_temp = float(self.opentherm_min_temp)
+                if (emitter == EMITTER_UNDERFLOOR or self._has_mixed_underfloor()) and not has_mixing:
+                    hold_temp = min(hold_temp, UNDERFLOOR_MAX_FLOW_TEMP)
+                target_temp = round(hold_temp, 1)
+                hold_active = True
+            else:
+                self._current_running_state = False
+                self._last_switch_time = now_mono
+
         if (entity_confirmed_on or burner_on or wanted_on) and hasattr(self.coordinator, "reset_last_active_time"):
             self.coordinator.reset_last_active_time()
 
@@ -231,7 +283,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                 self._pending_command = None
 
         if wanted_on:
-            cold_start = (not entity_confirmed_on and not burner_on)
+            cold_start = (not entity_confirmed_on and not burner_on) and not hold_active
             if cold_start and not frost_emergency and peak_zone != "Anti-Seize":
                 trvs_ready, has_any_trvs = evaluate_trvs_ready(self.hass, self.coordinator)
                 if not trvs_ready and has_any_trvs:
@@ -278,11 +330,15 @@ class OpenThermBoilerBackend(BoilerBackend):
                 self._trv_wait_start = None
                 self._valve_delay_start = None
 
-            self._status_reason = f"MODULATING - Target water: {target_temp}°C (Demand: {round(demand, 1)}% from {peak_zone or 'None'})"
+            if not self._current_running_state:
+                self._current_running_state = True
+                self._last_switch_time = time.monotonic()
+            if not hold_active:
+                self._status_reason = f"MODULATING - Target water: {target_temp}°C (Demand: {round(demand, 1)}% from {peak_zone or 'None'})"
         else:
             self._trv_wait_start = None
             self._valve_delay_start = None
-            if self._status_reason != "OFF - Emergency/Master OFF":
+            if not hold_active and self._status_reason != "OFF - Emergency/Master OFF":
                 self._status_reason = "OFF - No Demand"
 
         try:
@@ -352,7 +408,8 @@ class OpenThermBoilerBackend(BoilerBackend):
                     except (ValueError, TypeError):
                         value = 0.0
                     value = min(value, out_target)
-                    self._status_reason = f"OFF - Heating request disabled (setpoint {value}°)"
+                    if not hold_active and self._status_reason != "OFF - Emergency/Master OFF":
+                        self._status_reason = f"OFF - Heating request disabled (setpoint {value}°)"
                 try:
                     current_val = float(st.state) if st and st.state not in ("unknown", "unavailable") else None
                 except (ValueError, TypeError):
@@ -390,13 +447,16 @@ class OpenThermBoilerBackend(BoilerBackend):
             {"entity_id": self.ch_switch},
             blocking=False,
         )
-        if not enabled:
+        if not enabled and not str(self._status_reason).startswith("HOLD_OFF") and self._status_reason != "OFF - Emergency/Master OFF":
             self._status_reason = "OFF - Heating request disabled (CH switch off)"
 
     async def async_emergency_off(self) -> None:
         """Force OpenTherm boiler off immediately."""
         self._trv_wait_start = None
         self._valve_delay_start = None
+        if self._current_running_state:
+            self._current_running_state = False
+            self._last_switch_time = time.monotonic()
         self._status_reason = "OFF - Emergency/Master OFF"
         ot_st = self.hass.states.get(self.opentherm_entity)
         if ot_st is not None and ot_st.state not in ("unavailable", "unknown"):

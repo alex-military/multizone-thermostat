@@ -38,6 +38,7 @@ class PassiveAutotuneObserver:
     GUARDRAIL_OVERSHOOT_DEGRADATION_C = 0.25
     GUARDRAIL_MAX_ABSOLUTE_OVERSHOOT_C = 0.45
 
+    MAX_AUTOTUNE_KP = 500.0
     MIN_TI_SECONDS = 900.0
     MAX_AUTOTUNE_KI = 0.15
     MAX_TD_SECONDS = 60.0
@@ -45,22 +46,50 @@ class PassiveAutotuneObserver:
     SIMC_TAU_C_FACTOR = 2.0
     SIMC_MIN_TAU_C = 600.0
 
+    # Calm SIMC bounds for high-inertia Underfloor Heating (UFH) slabs
+    UFH_MAX_AUTOTUNE_KP = 60.0
+    UFH_MIN_TI_SECONDS = 2400.0
+    UFH_MAX_AUTOTUNE_KI = 0.02
+    UFH_MAX_AUTOTUNE_KD = 500.0
+    UFH_SIMC_TAU_C_FACTOR = 3.5
+    UFH_SIMC_MIN_TAU_C = 1200.0
+
     @classmethod
-    def _derive_pid_from_fopdt(cls, L: float, effective_slope: float) -> tuple[float, float, float]:
+    def _derive_pid_from_fopdt(
+        cls,
+        L: float,
+        effective_slope: float,
+        emitter_type: str = "radiator",
+    ) -> tuple[float, float, float]:
         """Derive calm SIMC (Skogestad IMC) PID gains from FOPDT parameters (L, effective_slope)."""
-        tau_c = max(cls.SIMC_TAU_C_FACTOR * L, cls.SIMC_MIN_TAU_C)
+        is_ufh = str(emitter_type or "radiator").lower() == "underfloor"
+        tau_c_factor = cls.UFH_SIMC_TAU_C_FACTOR if is_ufh else cls.SIMC_TAU_C_FACTOR
+        min_tau_c = cls.UFH_SIMC_MIN_TAU_C if is_ufh else cls.SIMC_MIN_TAU_C
+        max_kp = cls.UFH_MAX_AUTOTUNE_KP if is_ufh else cls.MAX_AUTOTUNE_KP
+        min_ti = cls.UFH_MIN_TI_SECONDS if is_ufh else cls.MIN_TI_SECONDS
+        max_ki = cls.UFH_MAX_AUTOTUNE_KI if is_ufh else cls.MAX_AUTOTUNE_KI
+        max_kd = cls.UFH_MAX_AUTOTUNE_KD if is_ufh else cls.MAX_AUTOTUNE_KD
+
+        tau_c = max(tau_c_factor * L, min_tau_c)
         kp_calc = 100.0 / (effective_slope * (tau_c + L))
-        kp_calc = min(max(kp_calc, 10.0), 500.0)
-        ti_calc = max(cls.MIN_TI_SECONDS, 4.0 * (tau_c + L))
+        kp_calc = min(max(kp_calc, 10.0), max_kp)
+        ti_calc = max(min_ti, 4.0 * (tau_c + L))
         td_calc = min(cls.MAX_TD_SECONDS, 0.25 * L)
-        ki_calc = round(min(cls.MAX_AUTOTUNE_KI, kp_calc / ti_calc), 5) if ti_calc > 0 else 0.0
-        kd_calc = round(min(cls.MAX_AUTOTUNE_KD, kp_calc * td_calc), 2)
+        ki_calc = round(min(max_ki, kp_calc / ti_calc), 5) if ti_calc > 0 else 0.0
+        kd_calc = round(min(max_kd, kp_calc * td_calc), 2)
         return kp_calc, ki_calc, kd_calc
 
-    def __init__(self, zone_name: str, required_cycles: int = 3, mode: str = "heat"):
+    def __init__(
+        self,
+        zone_name: str,
+        required_cycles: int = 3,
+        mode: str = "heat",
+        emitter_type: str = "radiator",
+    ):
         self.zone_name = zone_name
         self.required_cycles = required_cycles
         self.mode = mode.lower()  # "heat" or "cool"
+        self.emitter_type: str = str(emitter_type or "radiator").lower()
         self.state = self.STATE_IDLE
 
         self.history = deque(maxlen=1000)  # Stores (timestamp, temperature)
@@ -594,7 +623,11 @@ class PassiveAutotuneObserver:
         # Compensate slope for effective duty ratio and ambient cooling loss (heating mode)
         ambient_loss = max(0.0, cooling_rate_c_per_hr / 3600.0) if self.mode != "cool" else 0.0
         effective_slope = (max_slope / max(0.7, min(1.0, u_avg))) + ambient_loss
-        kp_calc, ki_calc, kd_calc = self._derive_pid_from_fopdt(L, effective_slope)
+        kp_calc, ki_calc, kd_calc = self._derive_pid_from_fopdt(
+            L,
+            effective_slope,
+            emitter_type=self.emitter_type,
+        )
 
         return {
             "L": L,
@@ -772,15 +805,21 @@ class PassiveAutotuneObserver:
                 else:
                     new_val = target
                 if attr == "_learned_kp":
+                    kp_cap = self.UFH_MAX_AUTOTUNE_KP if self.emitter_type == "underfloor" else self.MAX_AUTOTUNE_KP
                     if baseline > 0.0:
                         kp_floor = max(0.1, min(10.0, 0.5 * baseline))
                     elif prev > 0.0:
                         kp_floor = max(0.1, min(10.0, 0.5 * prev))
                     else:
                         kp_floor = 10.0
-                    new_val = min(max(new_val, kp_floor), 500.0)
+                    new_val = min(max(new_val, kp_floor), kp_cap)
                 if baseline > 0.0:
                     new_val = min(max(new_val, 0.5 * baseline), 2.0 * baseline)
+                if attr == "_learned_kp":
+                    kp_cap = self.UFH_MAX_AUTOTUNE_KP if self.emitter_type == "underfloor" else self.MAX_AUTOTUNE_KP
+                    new_val = min(new_val, kp_cap)
+                elif attr == "_learned_ki" and self.emitter_type == "underfloor":
+                    new_val = min(new_val, self.UFH_MAX_AUTOTUNE_KI)
                 setattr(self, attr, new_val)
 
             self._sync_effective_pid()
@@ -839,14 +878,22 @@ class PassiveAutotuneObserver:
                     and not isinstance(raw_kp, bool)
                     and math.isfinite(raw_kp)
                 ):
-                    derived_kp = self._derive_pid_from_fopdt(float(raw_l), float(raw_s))[0]
+                    derived_kp = self._derive_pid_from_fopdt(
+                        float(raw_l),
+                        float(raw_s),
+                        emitter_type=self.emitter_type,
+                    )[0]
                     if abs(float(raw_kp) - derived_kp) <= max(0.5, 0.02 * derived_kp):
                         valid_fopdt.append((float(raw_l), float(raw_s)))
 
             if len(valid_fopdt) == len(self.completed_cycles):
                 med_l = statistics.median(l_val for l_val, _ in valid_fopdt)
                 med_slope = statistics.median(s_val for _, s_val in valid_fopdt)
-                final_kp, final_ki, final_kd = self._derive_pid_from_fopdt(med_l, med_slope)
+                final_kp, final_ki, final_kd = self._derive_pid_from_fopdt(
+                    med_l,
+                    med_slope,
+                    emitter_type=self.emitter_type,
+                )
             else:
                 final_kp = float(statistics.median(float(c.get("Kp", c.get("kp", 0.0))) for c in self.completed_cycles))
                 final_ki = float(statistics.median(float(c.get("Ki", c.get("ki", 0.0))) for c in self.completed_cycles))

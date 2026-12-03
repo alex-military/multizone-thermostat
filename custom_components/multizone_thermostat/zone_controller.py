@@ -21,6 +21,8 @@ from .const import (
     CONF_ZONE_TEMP_SENSOR,
     CONF_ZONE_SENSOR_TIMEOUT,
     CONF_ZONE_WINDOW_SENSOR,
+    CONF_ZONE_EMITTER_TYPE,
+    DEFAULT_ZONE_EMITTER_TYPE,
     DEFAULT_SENSOR_TIMEOUT_MIN,
     make_zone_entity_id,
     HVAC_MODE_HEAT,
@@ -74,17 +76,22 @@ class ZoneController:
             raw_timeout = zone.get(CONF_ZONE_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT_MIN)
             timeout_min = float(DEFAULT_SENSOR_TIMEOUT_MIN if raw_timeout is None else raw_timeout)
             sensor_timeout_s = max(0.0, timeout_min * 60.0)
+            emitter_type = str(zone.get(CONF_ZONE_EMITTER_TYPE, DEFAULT_ZONE_EMITTER_TYPE) or DEFAULT_ZONE_EMITTER_TYPE).lower()
             # Heating PID & Autotuner
             self._pids_heat[climate_id] = MultizonePID(
                 kp=100.0, ki=0.0, kd=0.0, out_min=0.0, out_max=100.0, sensor_timeout=sensor_timeout_s, zone_id=climate_id, action="heat"
             )
-            self._autotuners_heat[climate_id] = PassiveAutotuneObserver(climate_id, required_cycles=3, mode="heat")
+            self._autotuners_heat[climate_id] = PassiveAutotuneObserver(
+                climate_id, required_cycles=3, mode="heat", emitter_type=emitter_type
+            )
 
             # Cooling PID & Autotuner
             self._pids_cool[climate_id] = MultizonePID(
                 kp=100.0, ki=0.0, kd=0.0, out_min=0.0, out_max=100.0, sensor_timeout=sensor_timeout_s, zone_id=climate_id, action="cool"
             )
-            self._autotuners_cool[climate_id] = PassiveAutotuneObserver(climate_id, required_cycles=3, mode="cool")
+            self._autotuners_cool[climate_id] = PassiveAutotuneObserver(
+                climate_id, required_cycles=3, mode="cool", emitter_type=emitter_type
+            )
 
         # Backward compatibility aliases
         self._pids = self._pids_heat

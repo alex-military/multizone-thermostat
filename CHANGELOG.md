@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.1.0-beta.31] - 2026-12-03
+### Feat & Fix: OpenTherm Anti-Short-Cycling & Underfloor Heating (UFH) Smart PID Autotuner Profile (#22)
+- **OpenTherm Anti-Short-Cycling (`boiler/opentherm_backend.py`, `plant_factory.py`)**:
+  - Wired `Min Cycle ON` / `Min Cycle OFF` cycle dwell protection (`HOLD_ON` at minimum flow temperature, `HOLD_OFF` dwell) on `OFF <-> ON` transitions while keeping continuous water temperature modulation unrestricted while firing.
+  - Preserved immediate overrides for `frost_emergency`, `Anti-Seize`, `is_dhw_active`, and `async_emergency_off()`.
+- **Underfloor Heating (UFH) Smart PID Autotuner Profile (`autotune.py`, `zone_controller.py`)**:
+  - Added a dedicated calm SIMC profile for zones configured with `emitter_type: underfloor` (`tau_c = 3.5×L` min `1200s`, `Kp ≤ 60.0`, `Ti ≥ 2400s`, `Ki ≤ 0.02`, including weekly EMA cap enforcement), preventing radiator-like gain spikes and integral windup on high-inertia concrete slabs.
+  - Radiators and fan coils continue using their standard SIMC bounds alongside the existing 30-minute UFH valve PWM (`sync_manager.py`) and 25–40 °C `FlowCurve` (`boiler/flow_curve.py`).
+- **Automated Tests**:
+  - Added `tests/test_opentherm_anti_short_cycle.py` and `tests/test_ufh_autotune_profile.py` (`576 passed`).
+
 ## [6.1.0-beta.30] - 2026-12-03
 ### Fix: Comprehensive Codebase, Heat Pump, Safety, Diagnostics, Schedule & Frontend Audit
 - **Control Loop, Thermal Math, PWM, CoolingPolicy & ZoneController (`thermal_model.py`, `pwm_engine.py`, `cooling_policy.py`, `zone_controller.py`, `coordinator.py`)**:
