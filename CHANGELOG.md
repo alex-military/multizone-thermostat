@@ -1,5 +1,26 @@
 # Changelog
 
+## [6.1.0-beta.30] - 2026-12-03
+### Fix: Comprehensive Codebase, Heat Pump, Safety, Diagnostics, Schedule & Frontend Audit
+- **Control Loop, Thermal Math, PWM, CoolingPolicy & ZoneController (`thermal_model.py`, `pwm_engine.py`, `cooling_policy.py`, `zone_controller.py`, `coordinator.py`)**:
+  - Expanded `_cooling_window_history` / `_cooling_outdoor_samples` retention (`maxlen=360` with 60s / 0.05 °C throttling) so 90-minute passive cooling windows no longer evict early samples and stall on `Learning...`; evaluated `k_loss` consistency before raw-rate outlier rejection.
+  - Fixed `PWMEngine` `phase_locked=True` `min_on` violation on cold start and cycle rollover.
+  - Added `CoolingPolicy.can_zone_hydronic_cool()`, prioritized `ThermalObserver` in `get_zone_cooling_rate()`, guarded `_get_solar_offset()` under `GAS_ONLY`/`GAS`, bypassed `bypass` during frost/anti-seize, kept Split AC active during DHW, isolated cross-mode `HEAT`/`COOL` & non-hydronic cooling demand, aborted initial learning on `window_open`/OFF/season change, and fed `effective_conditioning` to `ThermalObserver`.
+- **Backends, PlantDecision, Aggregator, Safety, Energy, Split & Sync (`boiler/`, `demand_aggregator.py`, `safety/`, `energy/`, `split/`, `master_controller.py`, `sync_manager.py`, `climate.py`)**:
+  - Fixed OpenTherm safe `number` OFF-clamping in °F and offline `ch_switch` turn-off when OpenTherm entity is unavailable while `ch_switch` is `on`.
+  - Added `CentralHeatPumpBackend` `_current_running_mode` / `_running_state_synced` tracking (preventing numeric `number` states from faking `heat`), `HEAT <-> COOL` compressor reversal dwell, frost/anti-seize `valve_delay` bypass, and unavailable HP handling.
+  - Enforced strict `GAS_ONLY` and `ELECTRIC_ONLY` rules in `PlantDecision`, refreshed zones on DHW `True -> False` transitions & `async_tick`, fixed `_is_gas_boiler_confirmed_on`, and removed unguarded `solar_boost` in cooling.
+  - Filtered central-plant zones in `DemandAggregator`, saved/restored frost targets & modes, excluded central-plant zones from frost/hydronic anomalies, added `EnergyManager` SoC blip caching + `async_call_later` expiry timers with unload cleanup, validated live state in `SplitZoneManager.async_sync_split`, preserved frost zones on Master OFF, and added `_is_safety_open_override()` + COOL OFF-echo guard in `ZoneSyncManager`.
+- **HA Entities, Aliases & Diagnostics (`coordinator.py`, `sensor.py`, `select.py`, `__init__.py`, `zone_manager.py`, `plant_diagnostics/`)**:
+  - Added `get_real_entity_id()`, fixed `MultizoneMasterDemandSensor` (`weather_sensor_id`, °F conversion, `energy_manager.get_battery_soc()`) and `ThermalSensorBase` listener for `diagnostic_only` `temp_sensor`.
+  - Fixed `ANOMALY_OVERSHOOT` via `last_heating_target`, skipped hydronic anomalies for `independent` zones, skipped `diagnostic_only` zones in global preset / schedule evaluation, and restored StorageManager-first / scheduler-first selects.
+- **Schedule, Routines, Storage, Options Flow & Services (`schedule/`, `routine_manager.py`, `storage/storage_manager.py`, `config_flow/options_flow.py`, `__init__.py`)**:
+  - Fixed Smart Return `sr_zones` completion when `scheduler_enabled=False` without mutating presets, persisted `async_clear_manual_override`, validated Predictive Smart Start cached targets/modes, updated `_last_known_presence` when geofencing is OFF + added overnight `sleep -> pre_night` return, added corrupt JSON load recovery + deadline-aware save debouncing, validated `CONF_HEAT_PUMP_ENTITY` & cleaned role entities in `trv_calibration_edit`, applied live targets on `set_preset_temperature`, and raised `ServiceValidationError` on invalid `arrival_time`/profile duplication.
+- **Frontend Cards & 6-Language i18n (`frontend/src/`, rebuilt bundles & `docs/`)**:
+  - Fixed `chart_engine.js` null config guard and `telemetry_card.js` 2-panel `diagnostic_only` support + Fahrenheit conversion accuracy; added `dial_card.js` zero-rect `NaN` guard & dynamic `getTempUnit`; escaped `button_card.js` errors; fixed `scheduler_card.js` `openPresetModal` CSS classes; enforced `zone_energy_card.js` PID upper bounds & error display; added all 9 missing translation keys across all 6 languages (`en`, `it`, `de`, `es`, `fr`, `ru`).
+- **Automated Tests**:
+  - Added `tests/test_audit_fixes_v6_1_0_beta30.py` (`571 passed`).
+
 ## [6.1.0-beta.29] - 2026-12-02
 ### Feat: Optional Manual OpenTherm Telemetry Sensor Overrides (Preserving Auto-Discovery)
 - **Manual OpenTherm Sensor Overrides (`const.py`, `plant_config.py`, `coordinator.py`, `plant_diagnostics/anomalies.py`)**:

@@ -21,7 +21,13 @@ from .const import (
     ANOMALY_LABELS,
 )
 from ..boiler.valve_readiness import is_trv_reported_closed
-from ..const import CONF_ZONE_CLIMATES, get_state_temp_unit, is_diagnostic_zone, to_celsius
+from ..const import (
+    CONF_ZONE_CLIMATES,
+    get_state_temp_unit,
+    is_diagnostic_zone,
+    to_celsius,
+    zone_calls_central_plant,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -544,7 +550,10 @@ def evaluate_zone_anomalies(
             target_temp = None
             demand = 0.0
         else:
-            st = hass.states.get(climate_id)
+            get_real = getattr(coordinator, "get_real_entity_id", None)
+            resolved = get_real(climate_id) if callable(get_real) else None
+            real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+            st = hass.states.get(real_id)
             if not st:
                 return ANOMALY_NONE, "Zone not ready"
 
@@ -708,94 +717,117 @@ def evaluate_zone_anomalies(
         master_mode = str(getattr(coordinator, "master_hvac_mode", "heat")).lower()
         is_cool = (master_mode == "cool")
 
-        # Update last heating time
+        # Update last heating time and peak heating setpoint
         if not is_cool and boiler_on and demand > 0.0:
             state["last_heating_time"] = now_mono
+            if target_temp is not None:
+                prev_ht = state.get("last_heating_target")
+                state["last_heating_target"] = (
+                    max(float(target_temp), float(prev_ht))
+                    if isinstance(prev_ht, (int, float))
+                    else float(target_temp)
+                )
 
-        # 2. Overshoot Check: Only if heating was active recently (within the last 2 ore)
-        # If the heating wasn't active recently, warm room temperature is natural ambient/solar heat.
+        # 2. Overshoot Check: Only if heating was active recently (within the last 2 hours)
+        # If heating wasn't active recently, warm room temperature is natural ambient/solar heat.
+        # Compare against last active heating target so intentional setpoint drops do not trigger false alarms.
         heated_recently = state.get("last_heating_time") is not None and (now_mono - state.get("last_heating_time", 0)) < 7200
-        if not is_cool and heated_recently and target_temp is not None and current_temp > (float(target_temp) + 1.5):
+        if not heated_recently:
+            state["last_heating_target"] = None
+        eff_overshoot_target = (
+            max(float(target_temp), float(state["last_heating_target"]))
+            if (target_temp is not None and isinstance(state.get("last_heating_target"), (int, float)))
+            else target_temp
+        )
+        if not is_cool and heated_recently and eff_overshoot_target is not None and current_temp > (float(eff_overshoot_target) + 1.5):
             state["active_anomaly"] = ANOMALY_OVERSHOOT
-            state["anomaly_details"] = f"Current temperature ({current_temp}°C) exceeds target ({target_temp}°C) by >1.5°C from residual heat"
+            state["anomaly_details"] = f"Current temperature ({current_temp}°C) exceeds target ({eff_overshoot_target}°C) by >1.5°C from residual heat"
             return ANOMALY_OVERSHOOT, state["anomaly_details"]
 
-        # 3. Stuck Closed Valve: Demand == 100% for > 75 min, but temperature did not rise/fall >= 0.2°C
-        if demand >= 99.0 and boiler_on:
-            if state.get("high_demand_start_time") is None:
-                state["high_demand_start_time"] = now_mono
-                state["high_demand_start_temp"] = current_temp
-            elif (now_mono - (state.get("high_demand_start_time") or 0)) > 4500:  # 75 minutes
-                start_t = state.get("high_demand_start_temp")
-                if start_t is not None:
-                    if is_cool:
-                        # In cool mode, temperature must fall. Do not flag if temperature is falling!
-                        if (start_t - current_temp) < 0.2:
-                            state["active_anomaly"] = ANOMALY_VALVE_STUCK_CLOSED
-                            state["anomaly_details"] = f"Cooling active at 100% for >75 min but temperature is not falling ({start_t}°C → {current_temp}°C)"
-                            return ANOMALY_VALVE_STUCK_CLOSED, state["anomaly_details"]
-                    else:
-                        if (current_temp - start_t) < 0.2:
-                            state["active_anomaly"] = ANOMALY_VALVE_STUCK_CLOSED
-                            state["anomaly_details"] = f"Heating active at 100% for >75 min but temperature is not rising ({start_t}°C → {current_temp}°C)"
-                            return ANOMALY_VALVE_STUCK_CLOSED, state["anomaly_details"]
-        elif demand < 80.0 or not boiler_on:
-            # Reset stuck-closed tracker if demand dropped below 80% or boiler is off
+        # Independent split-only zones do not use central hydronic valves/TRVs or boiler
+        uses_central_plant = zone_calls_central_plant(zone) if isinstance(zone, dict) else True
+        if not uses_central_plant:
             state["high_demand_start_time"] = None
             state["high_demand_start_temp"] = None
-
-        # Check if passive heat is allowed (via dynamic switch or zone config)
-        allow_passive_heat = coordinator.zone_manager.is_passive_heat_allowed(climate_id)
-
-        # 4. Ghost Heating / Stuck Open: Zone is OFF or demand is 0, but room temp rose > 0.8°C while boiler running
-        if not is_cool and demand <= 0.0 and boiler_on:
-            if allow_passive_heat:
-                # Passive heat allowed (fan coil without shut-off valve, open mezzanine, etc.)
-                state["ghost_heat_start_temp"] = None
-            elif state.get("ghost_heat_start_temp") is None:
-                state["ghost_heat_start_temp"] = current_temp
-            elif (current_temp - (state.get("ghost_heat_start_temp") or current_temp)) > 0.8:
-                state["active_anomaly"] = ANOMALY_GHOST_HEATING
-                state["anomaly_details"] = f"Temperature rose from {state['ghost_heat_start_temp']}°C to {current_temp}°C with 0% zone demand"
-                return ANOMALY_GHOST_HEATING, state["anomaly_details"]
-        else:
             state["ghost_heat_start_temp"] = None
-
-        # 4b. Active TRV Closed Diagnostic (non-blocking):
-        # Heating demand > 20% with active heat generator for > 5 min while all zone TRVs report closed/idle
-        trv_list = (
-            (zone.get(CONF_ZONE_CLIMATES) or zone.get("climates") or zone.get("climate_entities") or [])
-            if zone
-            else []
-        )
-        all_trvs_closed = False
-        if not is_cool and boiler_on and demand > 20.0 and trv_list:
-            any_telemetry = False
-            all_closed = True
-            for trv_eid in trv_list:
-                trv_st = hass.states.get(trv_eid)
-                closed_flag = is_trv_reported_closed(trv_st)
-                if closed_flag is None:
-                    all_closed = False
-                    break
-                any_telemetry = True
-                if not closed_flag:
-                    all_closed = False
-                    break
-            all_trvs_closed = any_telemetry and all_closed
-
-        if all_trvs_closed:
-            if state.get("trv_closed_start_time") is None:
-                state["trv_closed_start_time"] = now_mono
-            elif (now_mono - state["trv_closed_start_time"]) > 300:
-                state["active_anomaly"] = ANOMALY_TRV_NOT_OPENING
-                state["anomaly_details"] = (
-                    f"Heating demand at {round(demand, 1)}% with central generator ON for >5 min, "
-                    "but all zone TRVs still report closed/idle"
-                )
-                return ANOMALY_TRV_NOT_OPENING, state["anomaly_details"]
-        else:
             state["trv_closed_start_time"] = None
+        else:
+            # 3. Stuck Closed Valve: Demand == 100% for > 75 min, but temperature did not rise/fall >= 0.2°C
+            if demand >= 99.0 and boiler_on:
+                if state.get("high_demand_start_time") is None:
+                    state["high_demand_start_time"] = now_mono
+                    state["high_demand_start_temp"] = current_temp
+                elif (now_mono - (state.get("high_demand_start_time") or 0)) > 4500:  # 75 minutes
+                    start_t = state.get("high_demand_start_temp")
+                    if start_t is not None:
+                        if is_cool:
+                            # In cool mode, temperature must fall. Do not flag if temperature is falling!
+                            if (start_t - current_temp) < 0.2:
+                                state["active_anomaly"] = ANOMALY_VALVE_STUCK_CLOSED
+                                state["anomaly_details"] = f"Cooling active at 100% for >75 min but temperature is not falling ({start_t}°C → {current_temp}°C)"
+                                return ANOMALY_VALVE_STUCK_CLOSED, state["anomaly_details"]
+                        else:
+                            if (current_temp - start_t) < 0.2:
+                                state["active_anomaly"] = ANOMALY_VALVE_STUCK_CLOSED
+                                state["anomaly_details"] = f"Heating active at 100% for >75 min but temperature is not rising ({start_t}°C → {current_temp}°C)"
+                                return ANOMALY_VALVE_STUCK_CLOSED, state["anomaly_details"]
+            elif demand < 80.0 or not boiler_on:
+                # Reset stuck-closed tracker if demand dropped below 80% or boiler is off
+                state["high_demand_start_time"] = None
+                state["high_demand_start_temp"] = None
+
+            # Check if passive heat is allowed (via dynamic switch or zone config)
+            allow_passive_heat = coordinator.zone_manager.is_passive_heat_allowed(climate_id)
+
+            # 4. Ghost Heating / Stuck Open: Zone is OFF or demand is 0, but room temp rose > 0.8°C while boiler running
+            if not is_cool and demand <= 0.0 and boiler_on:
+                if allow_passive_heat:
+                    # Passive heat allowed (fan coil without shut-off valve, open mezzanine, etc.)
+                    state["ghost_heat_start_temp"] = None
+                elif state.get("ghost_heat_start_temp") is None:
+                    state["ghost_heat_start_temp"] = current_temp
+                elif (current_temp - (state.get("ghost_heat_start_temp") or current_temp)) > 0.8:
+                    state["active_anomaly"] = ANOMALY_GHOST_HEATING
+                    state["anomaly_details"] = f"Temperature rose from {state['ghost_heat_start_temp']}°C to {current_temp}°C with 0% zone demand"
+                    return ANOMALY_GHOST_HEATING, state["anomaly_details"]
+            else:
+                state["ghost_heat_start_temp"] = None
+
+            # 4b. Active TRV Closed Diagnostic (non-blocking):
+            # Heating demand > 20% with active heat generator for > 5 min while all zone TRVs report closed/idle
+            trv_list = (
+                (zone.get(CONF_ZONE_CLIMATES) or zone.get("climates") or zone.get("climate_entities") or [])
+                if zone
+                else []
+            )
+            all_trvs_closed = False
+            if not is_cool and boiler_on and demand > 20.0 and trv_list:
+                any_telemetry = False
+                all_closed = True
+                for trv_eid in trv_list:
+                    trv_st = hass.states.get(trv_eid)
+                    closed_flag = is_trv_reported_closed(trv_st)
+                    if closed_flag is None:
+                        all_closed = False
+                        break
+                    any_telemetry = True
+                    if not closed_flag:
+                        all_closed = False
+                        break
+                all_trvs_closed = any_telemetry and all_closed
+
+            if all_trvs_closed:
+                if state.get("trv_closed_start_time") is None:
+                    state["trv_closed_start_time"] = now_mono
+                elif (now_mono - state["trv_closed_start_time"]) > 300:
+                    state["active_anomaly"] = ANOMALY_TRV_NOT_OPENING
+                    state["anomaly_details"] = (
+                        f"Heating demand at {round(demand, 1)}% with central generator ON for >5 min, "
+                        "but all zone TRVs still report closed/idle"
+                    )
+                    return ANOMALY_TRV_NOT_OPENING, state["anomaly_details"]
+            else:
+                state["trv_closed_start_time"] = None
 
         # 5. Battery Check (Non-critical warning, evaluated after critical checks)
         if zone:

@@ -59,25 +59,25 @@ def decide_heating(i: PlantInputs) -> PlantCommand:
     if i.frost_emergency:
         return PlantCommand(d if gas else 0.0, d if hp else 0.0, "FROST_ANY_AVAILABLE")
 
-    # 2. Se uno dei due generatori non è disponibile/abilitato:
+    p = (i.priority or AUTO).lower()
+
+    # 2. Modalità esclusive (non devono scavalcare il blocco esplicito se un generatore è offline)
+    if p == GAS_ONLY:
+        return PlantCommand(d if gas else 0.0, 0.0, "GAS_ONLY")
+
+    if p == ELECTRIC_ONLY:
+        return PlantCommand(0.0, d if hp else 0.0, "ELECTRIC_ONLY")
+
+    # 3. Se uno dei due generatori non è disponibile/abilitato:
     if not hp:
         return PlantCommand(d if gas else 0.0, 0.0, "GAS_ONLY_NO_HP")
     if not gas:
         return PlantCommand(0.0, d if hp else 0.0, "HP_ONLY_NO_GAS")
 
-    p = (i.priority or AUTO).lower()
-
-    # 3. Modalità esplicite
-    if p == GAS_ONLY:
-        return PlantCommand(d, 0.0, "GAS_ONLY")
-
+    # 4. Modalità esplicite con entrambi i generatori disponibili
     if p == GAS_PRIORITY:
         # Opzione 1 Concordata: gas prioritario puro, nessuna commutazione automatica su solare
         return PlantCommand(d, 0.0, "GAS_PRIORITY")
-
-    if p == ELECTRIC_ONLY:
-        # Se la PDC è attiva, solo PDC
-        return PlantCommand(0.0, d, "ELECTRIC_ONLY")
 
     if p == ELECTRIC_PRIORITY:
         # PDC per prima; se la PDC non fosse stata disponibile sarebbe già caduta nel ramo `not hp` sopra

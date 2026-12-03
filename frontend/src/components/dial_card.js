@@ -651,7 +651,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
                 <span id="target-temp-int">20</span>
                 <span class="addon">
                   <span class="decimal" id="target-temp-dec">,0</span>
-                  <span class="unit">°C</span>
+                  <span class="unit">${initUnit}</span>
                 </span>
               </span>
             </div>
@@ -828,6 +828,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const svg = this.shadowRoot.querySelector('#dial-svg');
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const scaleX = 320 / rect.width;
     const scaleY = 320 / rect.height;
     const px = (e.clientX - rect.left) * scaleX;
@@ -867,6 +868,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const svg = this.shadowRoot.querySelector('#dial-svg');
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const scaleX = 320 / rect.width;
     const scaleY = 320 / rect.height;
     const px = (e.clientX - rect.left) * scaleX;
@@ -1363,8 +1365,11 @@ class MultizoneThermostatDialCard extends HTMLElement {
       this.renderDialArc(targetTemp);
     }
 
+    const unitStr = getTempUnit(this._hass);
     const currentEl = this.shadowRoot.querySelector('#current-temp');
-    if (currentEl) currentEl.textContent = this.formatTemperature(currentTemp) + " " + getTempUnit(this._hass);
+    if (currentEl) currentEl.textContent = this.formatTemperature(currentTemp) + " " + unitStr;
+    const unitEl = this.shadowRoot.querySelector('.target-temp-val .unit');
+    if (unitEl) unitEl.textContent = unitStr;
 
     this.renderCurrentTempMarker(currentTemp);
 

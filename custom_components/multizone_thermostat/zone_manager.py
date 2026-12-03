@@ -26,6 +26,7 @@ from .const import (
     to_celsius,
     from_celsius,
     get_state_temp_unit,
+    is_diagnostic_zone,
     resolve_zone_id_safe,
 )
 from .plant_config import get_zone_name, get_zone_climates
@@ -272,6 +273,8 @@ class ZoneManager:
         # If switching away from manual mode, record current manual temperatures in memory
         if self._current_global_preset in (GLOBAL_PRESET_MANUAL, "manual") and preset not in (GLOBAL_PRESET_MANUAL, "manual"):
             for zone in self.zones:
+                if is_diagnostic_zone(zone):
+                    continue
                 name = zone.get(CONF_ZONE_NAME)
                 if not name:
                     continue
@@ -311,6 +314,8 @@ class ZoneManager:
 
         # Iterate over configured zones
         for zone in self.zones:
+            if is_diagnostic_zone(zone):
+                continue
             name = zone.get(CONF_ZONE_NAME)
             if not name:
                 continue

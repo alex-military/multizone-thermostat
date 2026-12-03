@@ -761,7 +761,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <ha-card style="padding: 16px; color: red;">
         <h3>${this._hass ? getTranslation(this._hass, 'card_error_title') : 'Multizone Thermostat Card Error'}</h3>
-        <p>${msg}</p>
+        <p>${escapeHtml(msg)}</p>
       </ha-card>
     `;
     this._rendered = false;

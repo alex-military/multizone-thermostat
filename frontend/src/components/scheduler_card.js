@@ -2246,26 +2246,24 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const pInfo = presetLabels[preset] || { label: preset, icon: '🌡️', color: '#38bdf8' };
 
     modalContainer.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal-card" style="max-width: 400px;">
-          <div class="modal-header">
-            <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
+      <div class="modal-overlay" id="modal-backdrop">
+        <div class="modal-box" style="max-width: 400px;">
+          <div class="modal-title">
+            <div style="display:flex; align-items:center; gap:8px;">
               <span>${pInfo.icon}</span>
               <span>Preset ${escapeHtml(pInfo.label)} - ${escapeHtml(zone.name)}</span>
             </div>
-            <button class="modal-close" id="btn-close-modal">&times;</button>
+            <button class="modal-close-btn" id="btn-close-modal">&times;</button>
           </div>
-          <div class="modal-body">
-            <div class="form-row">
-              <label class="form-label">${escapeHtml(getTranslation(this._hass, 'sched_plant_mode') || 'Plant Mode:')}</label>
-              <div style="font-weight:600; color: ${isCoolMode ? '#38bdf8' : '#fb923c'}; margin-bottom: 8px;">
-                ${isCoolMode ? escapeHtml(getTranslation(this._hass, 'sched_cool_mode_label') || '❄️ Cooling (Cool)') : escapeHtml(getTranslation(this._hass, 'sched_heat_mode_label') || '🔥 Heating (Heat)')}
-              </div>
+          <div class="form-group">
+            <label class="form-label">${escapeHtml(getTranslation(this._hass, 'sched_plant_mode') || 'Plant Mode:')}</label>
+            <div style="font-weight:600; color: ${isCoolMode ? '#38bdf8' : '#fb923c'}; margin-bottom: 8px;">
+              ${isCoolMode ? escapeHtml(getTranslation(this._hass, 'sched_cool_mode_label') || '❄️ Cooling (Cool)') : escapeHtml(getTranslation(this._hass, 'sched_heat_mode_label') || '🔥 Heating (Heat)')}
             </div>
-            <div class="form-row">
-              <label class="form-label">${escapeHtml(getTranslation(this._hass, 'target_temp') || 'Target Temperature')} (${unit}):</label>
-              <input type="number" id="input-preset-temp" class="form-control" step="${zoneStep}" min="${isF ? '41' : '5'}" max="${isF ? '95' : '35'}" value="${safeTemp.toFixed(1)}" style="font-size:1.2rem; font-weight:700; text-align:center; padding:8px;">
-            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">${escapeHtml(getTranslation(this._hass, 'target_temp') || 'Target Temperature')} (${unit}):</label>
+            <input type="number" id="input-preset-temp" class="text-input" step="${zoneStep}" min="${isF ? '41' : '5'}" max="${isF ? '95' : '35'}" value="${safeTemp.toFixed(1)}" style="font-size:1.2rem; font-weight:700; text-align:center; padding:8px;">
           </div>
           <div class="modal-actions">
             <button class="btn" id="btn-cancel-modal">${escapeHtml(getTranslation(this._hass, 'btn_cancel') || 'Cancel')}</button>

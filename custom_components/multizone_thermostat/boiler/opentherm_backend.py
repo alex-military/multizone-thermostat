@@ -116,14 +116,17 @@ class OpenThermBoilerBackend(BoilerBackend):
         if not self.opentherm_entity:
             return
 
+        norm_demand = max(0.0, min(1.0, demand / 100.0))
+        wanted_on = norm_demand > 0.0 or frost_emergency
+
         st = self.hass.states.get(self.opentherm_entity)
         if st is None or st.state in ("unavailable", "unknown"):
             _LOGGER.debug("OpenTherm entity %s is not available yet, skipping update", self.opentherm_entity)
+            if not wanted_on and self.ch_switch:
+                ch_st = self.hass.states.get(self.ch_switch)
+                if ch_st is not None and getattr(ch_st, "state", None) == "on":
+                    await self._async_set_ch_enabled(False)
             return
-
-        # Normalize demand from 0-100 to 0.0-1.0 and clamp
-        norm_demand = max(0.0, min(1.0, demand / 100.0))
-        wanted_on = norm_demand > 0.0 or frost_emergency
 
         raw_curve = (
             self.coordinator.get_persistent_data("weather_curve", 1.0)
@@ -340,6 +343,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                     self.ch_switch
                     and (ch_st is None or getattr(ch_st, "state", None) in (None, "unavailable", "unknown"))
                 )
+                out_target = value
                 if not heat_enabled and (not self.ch_switch or ch_unavailable):
                     # Drop flow setpoint to minimum whenever CH switch is absent or unavailable
                     entity_min = st.attributes.get("min") if st else None
@@ -347,8 +351,8 @@ class OpenThermBoilerBackend(BoilerBackend):
                         value = float(entity_min) if entity_min is not None else 0.0
                     except (ValueError, TypeError):
                         value = 0.0
-                    value = min(value, target_temp)
-                    self._status_reason = f"OFF - Heating request disabled (setpoint {value}°C)"
+                    value = min(value, out_target)
+                    self._status_reason = f"OFF - Heating request disabled (setpoint {value}°)"
                 try:
                     current_val = float(st.state) if st and st.state not in ("unknown", "unavailable") else None
                 except (ValueError, TypeError):
@@ -394,4 +398,11 @@ class OpenThermBoilerBackend(BoilerBackend):
         self._trv_wait_start = None
         self._valve_delay_start = None
         self._status_reason = "OFF - Emergency/Master OFF"
+        ot_st = self.hass.states.get(self.opentherm_entity)
+        if ot_st is not None and ot_st.state not in ("unavailable", "unknown"):
+            await self._async_set_ch_enabled(False)
+        elif self.ch_switch:
+            ch_st = self.hass.states.get(self.ch_switch)
+            if ch_st is not None and getattr(ch_st, "state", None) == "on":
+                await self._async_set_ch_enabled(False)
         await self.async_update(0.0, None, False)

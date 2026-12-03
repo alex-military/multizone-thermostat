@@ -701,6 +701,26 @@ class ZoneSyncManager:
 
         return demand_val, master_on, is_bypassed
 
+    def _is_safety_open_override(self) -> bool:
+        """Return True if frost emergency or anti-seize requires opening this zone's valves."""
+        coord = getattr(self, "_coordinator", None)
+        if coord is None:
+            return False
+        frost_mgr = getattr(coord, "frost_manager", None)
+        if frost_mgr is not None and hasattr(frost_mgr, "is_zone_in_frost_emergency"):
+            try:
+                if frost_mgr.is_zone_in_frost_emergency(self._entity_id) is True:
+                    return True
+            except Exception:
+                pass
+        anti_seize_mgr = getattr(coord, "anti_seize_manager", None)
+        if anti_seize_mgr is not None and (
+            getattr(anti_seize_mgr, "is_running", None) is True
+            or getattr(anti_seize_mgr, "_running", None) is True
+        ):
+            return True
+        return False
+
     def _evaluate_demand_valve_state(
         self,
         demand: float,
@@ -710,6 +730,10 @@ class ZoneSyncManager:
     ) -> bool:
         """Evaluate demand-driven open/close state with hysteresis and debounce."""
         now_mono = time.monotonic()
+        if self._is_safety_open_override() and target_hvac_mode not in (HVACMode.COOL, "cool"):
+            self._demand_valve_open = True
+            self._last_demand_switch_mono = now_mono
+            return True
         if target_hvac_mode == HVACMode.OFF or not master_on or is_bypassed:
             self._demand_valve_open = False
             self._last_demand_switch_mono = None
@@ -1014,7 +1038,9 @@ class ZoneSyncManager:
         is_cooling = master_hvac_mode in (HVACMode.COOL, "cool")
         hp_cooling_allowed = bool(getattr(self._coordinator, "enable_heat_pump", False) and getattr(self._coordinator, "heat_pump_cooling", True))
 
-        if (
+        if self._is_safety_open_override() and not is_cooling:
+            new_pwm_state = True
+        elif (
             not master_on
             or master_hvac_mode in (HVACMode.OFF, "off")
             or zone_mode == "bypass"
@@ -1074,7 +1100,10 @@ class ZoneSyncManager:
         is_cooling = master_hvac_mode in (HVACMode.COOL, "cool")
         hp_cooling_allowed = bool(getattr(self._coordinator, "enable_heat_pump", False) and getattr(self._coordinator, "heat_pump_cooling", True))
 
-        if (
+        if self._is_safety_open_override() and not is_cooling:
+            demand_val = float(self._coordinator.get_zone_demand(self._entity_id))
+            target_pct = max(100.0, demand_val)
+        elif (
             not master_on
             or master_hvac_mode in (HVACMode.OFF, "off")
             or zone_mode == "bypass"
@@ -1244,7 +1273,7 @@ class ZoneSyncManager:
             # Filter network reconnection from unavailable/unknown
             if old_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 if self._authoritative_sync and physical_sync_enabled:
-                    if new_state.state == HVACMode.OFF and master_hvac_mode != HVACMode.OFF:
+                    if new_state.state == HVACMode.OFF and master_hvac_mode not in (HVACMode.OFF, HVACMode.COOL, "off", "cool"):
                         if new_temp is not None and new_temp > 7.0:
                             self._last_known_trv_targets[entity_id] = new_temp
                         return HVACMode.OFF, None
@@ -1266,7 +1295,11 @@ class ZoneSyncManager:
                 if new_temp is not None and new_temp > 7.0 and not self._authoritative_sync:
                     self._last_known_trv_targets[entity_id] = new_temp
                 if physical_sync_enabled or self._authoritative_sync:
-                    return (HVACMode.OFF if master_hvac_mode != HVACMode.OFF else None), None
+                    return (
+                        HVACMode.OFF
+                        if master_hvac_mode not in (HVACMode.OFF, HVACMode.COOL, "off", "cool")
+                        else None
+                    ), None
                 return None, None
 
             if eff_new_mode == HVACMode.HEAT and eff_old_mode == HVACMode.OFF:

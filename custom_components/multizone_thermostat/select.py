@@ -98,14 +98,17 @@ class MultizoneGlobalPresetSelect(RestoreEntity, SelectEntity):
         return self._coordinator.zone_manager.current_global_preset
 
     async def async_added_to_hass(self) -> None:
-        """Restore previous state."""
+        """Restore previous state unless scheduler or storage already set an authoritative preset."""
         await super().async_added_to_hass()
-        last_state = await self.async_get_last_state()
-        if last_state is not None and last_state.state in self.options:
-            self._coordinator.zone_manager.set_global_preset(last_state.state)
-        else:
-            self._coordinator.zone_manager.set_global_preset(GLOBAL_PRESET_MANUAL)
-            
+        sched_mgr = getattr(self._coordinator, "schedule_manager", None)
+        sched_enabled = bool(sched_mgr and getattr(sched_mgr, "scheduler_enabled", False) is True)
+        if not sched_enabled:
+            last_state = await self.async_get_last_state()
+            if last_state is not None and last_state.state in self.options:
+                self._coordinator.zone_manager.set_global_preset(last_state.state)
+            elif not getattr(self._coordinator.zone_manager, "current_global_preset", None):
+                self._coordinator.zone_manager.set_global_preset(GLOBAL_PRESET_MANUAL)
+
         self._coordinator.register_select("global_preset", self)
 
     async def async_select_option(self, option: str) -> None:
@@ -245,9 +248,14 @@ class MultizoneZoneSelect(RestoreEntity, SelectEntity):
     async def async_added_to_hass(self) -> None:
         """Restore previous state without clobbering coordinator-restored zone mode."""
         await super().async_added_to_hass()
-        last_state = await self.async_get_last_state()
-        if last_state is not None and last_state.state in self.options:
-            self._coordinator.set_zone_mode(self._climate_id, last_state.state, save_to_preset=False)
+        zm = getattr(self._coordinator, "zone_manager", None)
+        zone_modes = getattr(zm, "_zone_modes", None) if zm is not None else None
+        resolve_fn = getattr(self._coordinator, "resolve_zone_id", None)
+        canon = resolve_fn(self._climate_id) if callable(resolve_fn) else self._climate_id
+        if not (isinstance(zone_modes, dict) and canon in zone_modes):
+            last_state = await self.async_get_last_state()
+            if last_state is not None and last_state.state in self.options:
+                self._coordinator.set_zone_mode(self._climate_id, last_state.state, save_to_preset=False)
         self._coordinator.register_select(f"zone_mode_{self._climate_id}", self)
 
     async def async_select_option(self, option: str) -> None:
@@ -261,18 +269,21 @@ class MultizoneZoneSelect(RestoreEntity, SelectEntity):
         self.async_write_ha_state()
         
         # Turn off climate if bypass, or turn on if primary/secondary and master is on
-        climate_state = self.hass.states.get(self._climate_id)
+        get_real = getattr(self._coordinator, "get_real_entity_id", None)
+        resolved = get_real(self._climate_id) if callable(get_real) else None
+        real_cid = resolved if isinstance(resolved, str) and resolved else self._climate_id
+        climate_state = self.hass.states.get(real_cid)
         if option == ZONE_MODE_BYPASS:
             if climate_state and climate_state.state != HVACMode.OFF:
                 try:
                     await self.hass.services.async_call(
                         "climate",
                         "set_hvac_mode",
-                        {"entity_id": self._climate_id, "hvac_mode": HVACMode.OFF},
+                        {"entity_id": real_cid, "hvac_mode": HVACMode.OFF},
                         blocking=False,
                     )
                 except Exception as ex:
-                    _LOGGER.warning("Could not turn off climate %s: %s", self._climate_id, ex)
+                    _LOGGER.warning("Could not turn off climate %s: %s", real_cid, ex)
         else:
             is_cool_master = getattr(self._coordinator, "master_hvac_mode", HVAC_MODE_HEAT) == HVAC_MODE_COOL
             can_cool_zone = hasattr(self._coordinator, "can_zone_cool") and self._coordinator.can_zone_cool(self._climate_id)
@@ -282,11 +293,11 @@ class MultizoneZoneSelect(RestoreEntity, SelectEntity):
                     await self.hass.services.async_call(
                         "climate",
                         "set_hvac_mode",
-                        {"entity_id": self._climate_id, "hvac_mode": target_hvac},
+                        {"entity_id": real_cid, "hvac_mode": target_hvac},
                         blocking=False,
                     )
                 except Exception as ex:
-                    _LOGGER.warning("Could not set climate %s to %s: %s", self._climate_id, target_hvac, ex)
+                    _LOGGER.warning("Could not set climate %s to %s: %s", real_cid, target_hvac, ex)
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister from coordinator on removal."""

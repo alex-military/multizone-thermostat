@@ -108,9 +108,11 @@ class PWMEngine:
 
         if rising_from_idle:
             aligned = self._aligned_cycle_start(now)
-            # Only snap cold-start onto the phase-locked grid if still inside the ON window;
-            # otherwise start immediately at `now` so a fresh heat call is never skipped.
-            self.cycle_start_time = aligned if (now - aligned) < new_time_on else now
+            # Only snap cold-start onto the phase-locked grid if the remaining ON window
+            # can honor min_on (avoiding truncated sub-min_on windows); otherwise start at `now`.
+            rem_on = new_time_on - (now - aligned)
+            min_required = min(self.min_on, new_time_on)
+            self.cycle_start_time = aligned if (0.0 <= (now - aligned) < new_time_on and rem_on >= min_required - 1e-6) else now
             self._in_off_phase = False
             self._last_cycle_on = 0.0
 
@@ -129,8 +131,15 @@ class PWMEngine:
         # If we exceeded the cycle duration, start a new cycle with the fresh timings
         if time_passed >= total_cycle:
             if total_cycle <= self.pwm_interval + 1e-6:
-                self.cycle_start_time = self._aligned_cycle_start(now)
-                time_passed = max(0.0, now - self.cycle_start_time)
+                aligned = self._aligned_cycle_start(now)
+                rem_on = new_time_on - (now - aligned)
+                min_required = min(self.min_on, new_time_on)
+                if 0.0 <= (now - aligned) < new_time_on and rem_on < min_required - 1e-6:
+                    self.cycle_start_time = now
+                    time_passed = 0.0
+                else:
+                    self.cycle_start_time = aligned
+                    time_passed = max(0.0, now - self.cycle_start_time)
             else:
                 self.cycle_start_time = now
                 time_passed = 0.0

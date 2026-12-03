@@ -28,6 +28,8 @@ from .const import (
     ZONE_MODE_BYPASS,
     KEY_WEATHER_CURVE,
     SOURCE_PRIORITY_ELECTRIC_ONLY,
+    SOURCE_PRIORITY_GAS_ONLY,
+    SOURCE_PRIORITY_GAS,
     get_state_temp_unit,
     is_diagnostic_zone,
     to_celsius,
@@ -491,6 +493,13 @@ class ZoneController:
         )
         if not (is_solar_surplus and energy_mgmt):
             return 0.0
+        if energy_mgr is not None and callable(getattr(energy_mgr, "get_heat_source_priority", None)):
+            try:
+                prio = energy_mgr.get_heat_source_priority()
+                if prio in (SOURCE_PRIORITY_GAS_ONLY, SOURCE_PRIORITY_GAS):
+                    return 0.0
+            except AttributeError:
+                pass
         raw_offset = getattr(c, "solar_overheat_offset", None)
         if (not isinstance(raw_offset, (int, float)) or isinstance(raw_offset, bool)) and energy_mgr is not None:
             raw_offset = getattr(energy_mgr, "solar_overheat_offset", None)
@@ -637,7 +646,15 @@ class ZoneController:
         demand = 0.0
 
         diag = getattr(self.coordinator, "plant_diagnostics", None)
-        if zone_mode == ZONE_MODE_BYPASS or hvac_mode not in (HVAC_MODE_HEAT, HVAC_MODE_COOL):
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        zone_frost = False
+        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
+            fr_val = frost_mgr.is_zone_in_frost_emergency(entity_id)
+            zone_frost = (fr_val is True)
+        anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
+        zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
+
+        if (zone_mode == ZONE_MODE_BYPASS and not zone_frost and not zone_anti_seize) or hvac_mode not in (HVAC_MODE_HEAT, HVAC_MODE_COOL):
             self._smart_stop_bypass.discard(entity_id)
             self._post_dhw_target_check.discard(entity_id)
             self._pids_heat[entity_id].clear_samples()
@@ -711,12 +728,36 @@ class ZoneController:
                 )
                 if entity_id in self._pids_heat:
                     self._pids_heat[entity_id].clear_samples(preserve_integral=preserve_integral)
+                # Electric Split AC units remain operational during boiler DHW production
+                split_mgr_dhw = getattr(self.coordinator, "split_manager", None)
+                if split_mgr_dhw is not None and split_mgr_dhw.has_split(entity_id) is True:
+                    energy_mgr_dhw = getattr(self.coordinator, "energy_manager", None)
+                    surplus_dhw = False
+                    if energy_mgr_dhw is not None:
+                        surplus_fn_dhw = getattr(energy_mgr_dhw, "is_solar_surplus", None)
+                        surplus_dhw = bool(surplus_fn_dhw()) if callable(surplus_fn_dhw) else (surplus_fn_dhw is True)
+                    try:
+                        coro_dhw = split_mgr_dhw.async_update_zone_split(
+                            climate_id=entity_id,
+                            current_temp=current_temp,
+                            target_temp=target_temp,
+                            zone_hvac_mode=hvac_mode,
+                            solar_surplus=surplus_dhw,
+                        )
+                        if inspect.iscoroutine(coro_dhw):
+                            await coro_dhw
+                    except AttributeError:
+                        pass
                 tm = self._thermal_models[entity_id]
-                if not window_open:
-                    self._autotuners_heat[entity_id].update(
-                        current_temp, False, demand=0.0, cooling_rate=tm.cooling_rate
-                    )
-                tm.update(current_temp, False, hvac_mode=hvac_mode, demand=0.0, window_open=window_open)
+                ht = self._autotuners_heat[entity_id]
+                if not window_open and ht.state == ht.STATE_COMPLETED and getattr(ht, "_ramp_active", False):
+                    ht._reset_ramp()
+                split_heating_dhw = bool(
+                    split_mgr_dhw is not None
+                    and split_mgr_dhw.has_split(entity_id) is True
+                    and split_mgr_dhw.is_split_active(entity_id) is True
+                )
+                tm.update(current_temp, split_heating_dhw, hvac_mode=hvac_mode, demand=0.0, window_open=window_open)
                 self._last_zone_telemetry[entity_id] = {
                     "control_mode": "dhw_paused",
                     "active_track": "heat",
@@ -926,14 +967,31 @@ class ZoneController:
                 except AttributeError:
                     pass
 
-        # Cooling validation: if no central Heat Pump with cooling enabled and no split, hydronic cooling demand is 0
+        # Cross-mode & cooling validation: prevent cooling zones from driving central gas/heat
+        # and prevent radiator zones (equipped with Split AC) from driving central HP cooling
+        master_mode_raw = getattr(self.coordinator, "master_hvac_mode", None)
+        master_mode_str = master_mode_raw.lower() if isinstance(master_mode_raw, str) else None
+
+        if hvac_mode == HVAC_MODE_HEAT and master_mode_str == HVAC_MODE_COOL and not zone_frost:
+            demand = 0.0
+
+        raw_zone_demand = demand
         if hvac_mode == HVAC_MODE_COOL:
             hp_cooling = bool(
                 getattr(self.coordinator, "enable_heat_pump", False)
                 and getattr(self.coordinator, "heat_pump_cooling", True)
             )
-            has_split = split_mgr and split_mgr.has_split(entity_id)
-            if not hp_cooling and not has_split:
+            policy = getattr(self.coordinator, "cooling_policy", None)
+            hyd_cool_allowed = True
+            if policy is not None and callable(getattr(policy, "can_zone_hydronic_cool", None)):
+                res_hc = policy.can_zone_hydronic_cool(entity_id)
+                if isinstance(res_hc, bool):
+                    hyd_cool_allowed = res_hc
+            if (
+                not hp_cooling
+                or not hyd_cool_allowed
+                or (master_mode_str is not None and master_mode_str != HVAC_MODE_COOL)
+            ):
                 demand = 0.0
 
         self._last_zone_telemetry[entity_id] = {
@@ -947,13 +1005,35 @@ class ZoneController:
 
         # Learning update for the active seasonal track (initial + continuous weekly EMA)
         thermal_model = self._thermal_models[entity_id]
-        if hvac_mode in (HVAC_MODE_HEAT, HVAC_MODE_COOL):
+        split_active_now = False
+        if split_mgr is not None and split_mgr.has_split(entity_id) is True:
+            sp_act = split_mgr.is_split_active(entity_id)
+            if isinstance(sp_act, bool):
+                split_active_now = sp_act
+            else:
+                split_active_now = raw_zone_demand > 0.0
+        effective_conditioning = (demand > 0) or split_active_now
+        if hvac_mode in (HVAC_MODE_HEAT, HVAC_MODE_COOL) and (zone_mode != ZONE_MODE_BYPASS or zone_frost):
             track_mode = "cool" if hvac_mode == HVAC_MODE_COOL else "heat"
             tuner = self._autotuners_cool[entity_id] if track_mode == "cool" else self._autotuners_heat[entity_id]
+            other_tuner = self._autotuners_heat[entity_id] if track_mode == "cool" else self._autotuners_cool[entity_id]
+            if other_tuner.state in (other_tuner.STATE_HEATING, other_tuner.STATE_COOLING):
+                other_tuner.state = other_tuner.STATE_IDLE
+                other_tuner.history.clear()
+                other_tuner.cycle_start_time = None
+                other_tuner.cycle_start_temp = None
+            if getattr(other_tuner, "_ramp_active", False) and callable(getattr(other_tuner, "_reset_ramp", None)):
+                other_tuner._reset_ramp()
+
             was_completed = tuner.state == tuner.STATE_COMPLETED
             prev_cycles = len(tuner.completed_cycles)
             cooling_rate_val = thermal_model.cooling_rate if thermal_model else 0.0
             if window_open:
+                if tuner.state in (tuner.STATE_HEATING, tuner.STATE_COOLING):
+                    tuner.state = tuner.STATE_IDLE
+                    tuner.history.clear()
+                    tuner.cycle_start_time = None
+                    tuner.cycle_start_temp = None
                 if getattr(tuner, "_ramp_active", False) and callable(getattr(tuner, "_reset_ramp", None)):
                     tuner._reset_ramp()
             else:
@@ -991,7 +1071,15 @@ class ZoneController:
 
         else:
             for t in (self._autotuners_heat[entity_id], self._autotuners_cool[entity_id]):
-                if t.state != t.STATE_COMPLETED and t.state != t.STATE_IDLE and not window_open:
+                if window_open:
+                    if t.state in (t.STATE_HEATING, t.STATE_COOLING):
+                        t.state = t.STATE_IDLE
+                        t.history.clear()
+                        t.cycle_start_time = None
+                        t.cycle_start_temp = None
+                    if getattr(t, "_ramp_active", False) and callable(getattr(t, "_reset_ramp", None)):
+                        t._reset_ramp()
+                elif t.state != t.STATE_IDLE:
                     t.update(
                         current_temp,
                         False,
@@ -1000,12 +1088,12 @@ class ZoneController:
                     )
 
         # Feed Thermal Observer (supports heating, active cooling, open-window guard, and Newton k_loss)
-        outdoor_for_thermal = self._get_outdoor_temp() if demand <= 0.0 else None
+        outdoor_for_thermal = self._get_outdoor_temp() if not effective_conditioning else None
         thermal_model.update(
             current_temp,
-            demand > 0,
+            effective_conditioning,
             hvac_mode=hvac_mode,
-            demand=demand,
+            demand=demand if demand > 0 else (100.0 if split_active_now else 0.0),
             window_open=window_open,
             outdoor_temp=outdoor_for_thermal,
         )

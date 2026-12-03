@@ -24,7 +24,10 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
             if thermal.cooling_rate < 0.02:
                 return "Learning..."
 
-            st = hass.states.get(climate_id)
+            get_real = getattr(coordinator, "get_real_entity_id", None)
+            resolved = get_real(climate_id) if callable(get_real) else None
+            real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+            st = hass.states.get(real_id)
             raw_cur = st.attributes.get("current_temperature") if st else None
             cur_unit = st.attributes.get("temperature_unit") or st.attributes.get("unit_of_measurement") if (st and getattr(st, "attributes", None)) else None
             current_temp = to_celsius(float(raw_cur), cur_unit, hass) if raw_cur is not None else 20.0

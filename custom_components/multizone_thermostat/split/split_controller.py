@@ -561,12 +561,23 @@ class SplitZoneManager:
             return
 
         split_entity = split_conf["split_entity_id"]
+        st = self.hass.states.get(split_entity) if (self.hass and self.hass.states) else None
+        st_state = getattr(st, "state", None) if st is not None else None
+        if st is not None and st_state in ("unavailable", "unknown"):
+            _LOGGER.debug("[%s] Split entity %s is %s, skipping command & cache", climate_id, split_entity, st_state)
+            return
+
         last_cmd = self._last_split_commands.get(climate_id, {})
         now = time.monotonic()
         last_ts = self._last_command_timestamps.get(climate_id, 0.0)
 
-        # De-duplicate: check if identical command was sent recently
-        mode_changed = last_cmd.get("mode") != desired_mode
+        # Verify against real HA entity state when available (prevents stale OFF cache leaving split ON)
+        real_mode_mismatch = False
+        if isinstance(st_state, str) and st_state not in ("", "unavailable", "unknown"):
+            real_mode_mismatch = st_state != desired_mode
+
+        # De-duplicate: check if identical command was sent recently AND matches real HA state
+        mode_changed = (last_cmd.get("mode") != desired_mode) or real_mode_mismatch
         temp_changed = False
         if desired_target is not None:
             last_target = last_cmd.get("target")

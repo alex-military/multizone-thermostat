@@ -77,6 +77,15 @@ window.customCards.push({
 
 const TRANSLATIONS = {
   it: {
+    active_zones: "Zone attive",
+    standby_idle: "In attesa / Standby",
+    cool_mode: "Raffrescamento",
+    fault_detected: "Allarme",
+    target_temp: "Temperatura Target",
+    sched_delete: "Elimina",
+    preset: "Preset",
+    sched_smart_return: "Smart Return",
+    valve_label: "Valvola",
     heat_source_gas: "Gas",
     heat_priority: "Priorità Calore",
     heat_source_electric: "Elettrico",
@@ -315,6 +324,15 @@ sched_nav_title: "Programmazione",
     tel_pid_balance: "Bilancio Live Termini Output"
   },
   en: {
+    active_zones: "Active Zones",
+    standby_idle: "Standby / Idle",
+    cool_mode: "Cooling",
+    fault_detected: "Alert",
+    target_temp: "Target Temperature",
+    sched_delete: "Delete",
+    preset: "Preset",
+    sched_smart_return: "Smart Return",
+    valve_label: "Valve",
     heat_source_gas: "Gas",
     heat_priority: "Heat Priority",
     heat_source_electric: "Electric",
@@ -553,6 +571,15 @@ sched_nav_title: "Schedule",
     tel_pid_balance: "Live Output Terms Balance"
   },
   ru: {
+    active_zones: "Активные зоны",
+    standby_idle: "Ожидание",
+    cool_mode: "Охлаждение",
+    fault_detected: "Тревога",
+    target_temp: "Целевая температура",
+    sched_delete: "Удалить",
+    preset: "Пресет",
+    sched_smart_return: "Умное возвращение",
+    valve_label: "Клапан",
     heat_source_gas: "Газ",
     heat_priority: "Приоритет тепла",
     heat_source_electric: "Электро",
@@ -791,6 +818,15 @@ sched_nav_title: "Расписание",
     tel_pid_balance: "Баланс составляющих выхода"
   },
   fr: {
+    active_zones: "Zones actives",
+    standby_idle: "Veille / Inactif",
+    cool_mode: "Climatisation",
+    fault_detected: "Alerte",
+    target_temp: "Température cible",
+    sched_delete: "Supprimer",
+    preset: "Préréglage",
+    sched_smart_return: "Retour intelligent",
+    valve_label: "Vanne",
     heat_source_gas: "Gaz",
     heat_priority: "Priorité Chaleur",
     heat_source_electric: "Électrique",
@@ -1028,6 +1064,15 @@ sched_nav_title: "Programmation",
     tel_pid_balance: "Balance Live des Termes PID"
   },
   de: {
+    active_zones: "Aktive Zonen",
+    standby_idle: "Standby / Inaktiv",
+    cool_mode: "Kühlen",
+    fault_detected: "Alarm",
+    target_temp: "Zieltemperatur",
+    sched_delete: "Löschen",
+    preset: "Voreinstellung",
+    sched_smart_return: "Smart Return",
+    valve_label: "Ventil",
     heat_source_gas: "Gas",
     heat_priority: "Wärmepriorität",
     heat_source_electric: "Elektrisch",
@@ -1265,6 +1310,15 @@ sched_nav_title: "Zeitplan",
     tel_pid_balance: "Live-Verteilung der PID-Anteile"
   },
   es: {
+    active_zones: "Zonas activas",
+    standby_idle: "En espera",
+    cool_mode: "Refrigeración",
+    fault_detected: "Alerta",
+    target_temp: "Temperatura objetivo",
+    sched_delete: "Eliminar",
+    preset: "Preajuste",
+    sched_smart_return: "Retorno inteligente",
+    valve_label: "Válvula",
     heat_source_gas: "Gas",
     heat_priority: "Prioridad de Calor",
     heat_source_electric: "Eléctrico",
@@ -2514,7 +2568,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <ha-card style="padding: 16px; color: red;">
         <h3>${this._hass ? getTranslation(this._hass, 'card_error_title') : 'Multizone Thermostat Card Error'}</h3>
-        <p>${msg}</p>
+        <p>${escapeHtml(msg)}</p>
       </ha-card>
     `;
     this._rendered = false;
@@ -3178,7 +3232,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
                 <span id="target-temp-int">20</span>
                 <span class="addon">
                   <span class="decimal" id="target-temp-dec">,0</span>
-                  <span class="unit">°C</span>
+                  <span class="unit">${initUnit}</span>
                 </span>
               </span>
             </div>
@@ -3355,6 +3409,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const svg = this.shadowRoot.querySelector('#dial-svg');
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const scaleX = 320 / rect.width;
     const scaleY = 320 / rect.height;
     const px = (e.clientX - rect.left) * scaleX;
@@ -3394,6 +3449,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const svg = this.shadowRoot.querySelector('#dial-svg');
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const scaleX = 320 / rect.width;
     const scaleY = 320 / rect.height;
     const px = (e.clientX - rect.left) * scaleX;
@@ -3890,8 +3946,11 @@ class MultizoneThermostatDialCard extends HTMLElement {
       this.renderDialArc(targetTemp);
     }
 
+    const unitStr = getTempUnit(this._hass);
     const currentEl = this.shadowRoot.querySelector('#current-temp');
-    if (currentEl) currentEl.textContent = this.formatTemperature(currentTemp) + " " + getTempUnit(this._hass);
+    if (currentEl) currentEl.textContent = this.formatTemperature(currentTemp) + " " + unitStr;
+    const unitEl = this.shadowRoot.querySelector('.target-temp-val .unit');
+    if (unitEl) unitEl.textContent = unitStr;
 
     this.renderCurrentTempMarker(currentTemp);
 
@@ -8011,13 +8070,22 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           return;
         }
         if (this._modalMode === 'restore_backup') {
-          await this._hass.callService('multizone_thermostat', 'restore_autotune', {
-            climate_entity: this._config.entity,
-          });
-          closeModal();
+          try {
+            await this._hass.callService('multizone_thermostat', 'restore_autotune', {
+              climate_entity: this._config.entity,
+            });
+            closeModal();
+          } catch (err) {
+            const warnEl = this.shadowRoot.getElementById('pid-modal-warn');
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+            }
+          }
           return;
         }
         if (this._modalMode === 'edit' && this._activePidParam) {
+          const warnEl = this.shadowRoot.getElementById('pid-modal-warn');
           if (this._pidEditAction === 'seed') {
             const kpEl = this.shadowRoot.getElementById('pid-seed-kp');
             const kiEl = this.shadowRoot.getElementById('pid-seed-ki');
@@ -8025,7 +8093,18 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             const kp = kpEl ? parseFloat(kpEl.value) : NaN;
             const ki = kiEl ? parseFloat(kiEl.value) : NaN;
             const kd = kdEl ? parseFloat(kdEl.value) : NaN;
-            if (!isNaN(kp) && kp >= 0.1 && !isNaN(ki) && ki >= 0 && !isNaN(kd) && kd >= 0) {
+            if (
+              isNaN(kp) || kp < 0.1 || kp > 500 ||
+              isNaN(ki) || ki < 0 || ki > 10 ||
+              isNaN(kd) || kd < 0 || kd > 50000
+            ) {
+              if (warnEl) {
+                warnEl.style.display = 'block';
+                warnEl.textContent = 'Invalid PID range (Kp: 0.1-500, Ki: 0-10, Kd: 0-50000)';
+              }
+              return;
+            }
+            try {
               await this._hass.callService('multizone_thermostat', 'set_pid_parameters', {
                 climate_entity: this._config.entity,
                 kp,
@@ -8033,20 +8112,39 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
                 kd,
                 seed_autotuner: true,
               });
+              closeModal();
+            } catch (err) {
+              if (warnEl) {
+                warnEl.style.display = 'block';
+                warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+              }
             }
-            closeModal();
             return;
           }
           const inputEl = this.shadowRoot.getElementById('pid-modal-input');
           const parsed = inputEl ? parseFloat(inputEl.value) : NaN;
-          if (!isNaN(parsed)) {
+          const pKey = this._activePidParam.toLowerCase();
+          const bounds = { kp: [0.1, 500], ki: [0, 10], kd: [0, 50000] }[pKey] || [0, 50000];
+          if (isNaN(parsed) || parsed < bounds[0] || parsed > bounds[1]) {
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = `Invalid ${this._activePidParam} range (${bounds[0]} - ${bounds[1]})`;
+            }
+            return;
+          }
+          try {
             await this._hass.callService('multizone_thermostat', 'set_pid_parameters', {
               climate_entity: this._config.entity,
-              [this._activePidParam.toLowerCase()]: parsed,
+              [pKey]: parsed,
               unlock: true,
             });
+            closeModal();
+          } catch (err) {
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+            }
           }
-          closeModal();
         }
       });
     }
@@ -8698,6 +8796,7 @@ if (!customElements.get("multizone-thermostat-zone-energy-card")) {
 /* ==================== NATIVE SVG CHART ENGINE (ZERO DEPENDENCIES) ==================== */
 
 function mzBuildSvgChart(cfg, containerId) {
+  if (!cfg) return '';
   const W = 680;
   const H = 224;
   const ML = 46;
@@ -9426,10 +9525,14 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       { icon: 'ℹ️', label: 'Status', val: mdAttrs.boiler_status || (phState ? phState.state : '--'), color: '#cbd5e1' },
     ];
     if (boilerType === 'opentherm' && (mdAttrs.flow_temp !== undefined || otLive.flow_temperature !== undefined)) {
-      const fVal = mdAttrs.flow_temp !== undefined ? mdAttrs.flow_temp : otLive.flow_temperature;
-      const rVal = mdAttrs.return_temp !== undefined ? mdAttrs.return_temp : otLive.return_temperature;
+      const fValRaw = mdAttrs.flow_temp !== undefined ? mdAttrs.flow_temp : otLive.flow_temperature;
+      const rValRaw = mdAttrs.return_temp !== undefined ? mdAttrs.return_temp : otLive.return_temperature;
+      const fNum = fValRaw !== undefined && fValRaw !== null ? parseFloat(fValRaw) : NaN;
+      const rNum = rValRaw !== undefined && rValRaw !== null ? parseFloat(rValRaw) : NaN;
+      const fVal = !isNaN(fNum) ? celsiusToDisplay(fNum, this._hass).toFixed(1) : '--';
+      const rVal = !isNaN(rNum) ? celsiusToDisplay(rNum, this._hass).toFixed(1) : '--';
       const mVal = mdAttrs.modulation_level !== undefined ? mdAttrs.modulation_level : otLive.modulation_level;
-      kpis.push({ icon: '🌡️', label: `${this._t('ot_flow_temp')} / ${this._t('ot_return_temp')}`, val: `${fVal !== undefined ? fVal : '--'}${unit} / ${rVal !== undefined ? rVal : '--'}${unit}`, color: '#fbbf24' });
+      kpis.push({ icon: '🌡️', label: `${this._t('ot_flow_temp')} / ${this._t('ot_return_temp')}`, val: `${fVal}${unit} / ${rVal}${unit}`, color: '#fbbf24' });
       kpis.push({ icon: '🔥', label: this._t('ot_modulation'), val: `${mVal !== undefined ? mVal : '--'}%`, color: '#f97316' });
     }
 
@@ -9457,10 +9560,18 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       const tempSensorId = zone.tempSensor || ecAttrs.temp_sensor || null;
       const tsState = tempSensorId ? states[tempSensorId] : null;
       const tsHist = tempSensorId ? (histData[tempSensorId] || []) : [];
+      const tsStateUnit = (tsState && tsState.attributes && (tsState.attributes.unit_of_measurement || tsState.attributes.temperature_unit)) || '';
+      const sensorToDisplay = (v, rawUnit) => {
+        if (v === null || isNaN(v)) return null;
+        const u = String(rawUnit || tsStateUnit || '').toUpperCase();
+        if (u.includes('F')) return isFahrenheit(this._hass) ? v : ((v - 32) * 5 / 9);
+        return celsiusToDisplay(v, this._hass);
+      };
 
       const tempS = this._sampleSeries(tsHist, tsState, startMs, endMs, N, (ev) => {
         const v = parseFloat(ev.state);
-        return !isNaN(v) ? celsiusToDisplay(v, this._hass) : null;
+        const evUnit = ev.attrs && (ev.attrs.unit_of_measurement || ev.attrs.temperature_unit);
+        return sensorToDisplay(v, evUnit);
       });
       const [tMin, tMax] = this._computeBounds([tempS], 0.8, 16, 26);
 
@@ -9492,10 +9603,11 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       };
 
       const curTempNum = this._numFromState(tsState);
+      const dispDiagTemp = sensorToDisplay(curTempNum, tsStateUnit);
       const eCls = ecState ? ecState.state : '--';
       const retH = zone.retention && states[zone.retention] ? states[zone.retention].state : '--';
       const kpis = [
-        { icon: '🌡️', label: this._t('temp_detected'), val: curTempNum !== null ? `${celsiusToDisplay(curTempNum, this._hass).toFixed(1)} ${unit}` : '--', color: '#a78bfa' },
+        { icon: '🌡️', label: this._t('temp_detected'), val: dispDiagTemp !== null ? `${dispDiagTemp.toFixed(1)} ${unit}` : '--', color: '#a78bfa' },
         { icon: '📉', label: 'Cooling / k_loss', val: `${this._numFromState(zone.coolingRate ? states[zone.coolingRate] : null) ?? '--'} ${unit}/h (${kLoss}/h)`, color: '#38bdf8' },
         { icon: '🏆', label: `${this._t('tel_energy_ret')}`, val: `${eCls} • ${retH} ${this._t('hours')}`, color: '#34d399' },
       ];
@@ -9517,8 +9629,8 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     const clHist = histData[zone.climate] || [];
     const demHist = zone.demand ? (histData[zone.demand] || []) : [];
 
-    const tempS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => ev.attrs.current_temperature !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.current_temperature), this._hass) : null);
-    const targetS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => ev.attrs.temperature !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.temperature), this._hass) : null);
+    const tempS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => ev.attrs.current_temperature !== undefined ? parseFloat(ev.attrs.current_temperature) : null);
+    const targetS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => ev.attrs.temperature !== undefined ? parseFloat(ev.attrs.temperature) : null);
     const demS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => parseFloat(ev.state));
     const winBands = this._extractBands(demHist, demState, startMs, endMs, N, (ev) => ev.attrs && ev.attrs.window_open === true, 'rgba(148,163,184,0.22)', this._t('tel_window_open'));
 
@@ -9540,8 +9652,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     }
 
     const curTarget = this._numFromState(clState, 'temperature');
+    const hDelta = celsiusDeltaToDisplay(0.3, this._hass);
     const hBand = (isHyst && curTarget !== null)
-      ? { minVal: celsiusToDisplay(curTarget - 0.3, this._hass), maxVal: celsiusToDisplay(curTarget + 0.3, this._hass), color: 'rgba(52, 211, 153, 0.14)' }
+      ? { minVal: curTarget - hDelta, maxVal: curTarget + hDelta, color: 'rgba(52, 211, 153, 0.14)' }
       : null;
 
     const panel1 = {
@@ -9581,6 +9694,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     // Panel 3: PID Breakdown OR Hysteresis Error
     let panel3;
     if (isHyst) {
+      const hRange = celsiusDeltaToDisplay(1.0, this._hass);
       const errS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => {
         const pv = parseFloat(ev.attrs.current_temperature);
         const sp = parseFloat(ev.attrs.temperature);
@@ -9588,12 +9702,12 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       });
       panel3 = {
         title: `${this._t('tel_hyst_chart')} (${this._timeframe})`,
-        badge: 'HYSTERESIS (±0.3°)',
+        badge: `HYSTERESIS (±${hDelta.toFixed(1)}°)`,
         badgeColor: '#fbbf24',
         banner: this._t('tel_hyst_banner'),
-        axis, yLeftLabel: `ΔT ${unit}`, yLeftMin: -1.0, yLeftMax: 1.0,
+        axis, yLeftLabel: `ΔT ${unit}`, yLeftMin: -hRange, yLeftMax: hRange,
         yRightLabel: '%', yRightMin: 0, yRightMax: 105,
-        hBand: { minVal: -0.3, maxVal: 0.3, color: 'rgba(251, 191, 36, 0.10)' },
+        hBand: { minVal: -hDelta, maxVal: hDelta, color: 'rgba(251, 191, 36, 0.10)' },
         refLines: [{ y: 0, axis: 'left', color: '#64748b', dash: '3,3', label: '0' }],
         series: [
           { name: 'Error (ΔT)', data: errS, axis: 'left', color: '#f87171', width: 2.1, unit },
@@ -9633,12 +9747,13 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     const kiV = demAttrs.ki !== undefined ? demAttrs.ki : (autoAttrs.Ki !== undefined ? autoAttrs.Ki : clAttrs.pid_ki);
     const kdV = demAttrs.kd !== undefined ? demAttrs.kd : (autoAttrs.Kd !== undefined ? autoAttrs.Kd : clAttrs.pid_kd);
     const errV = demAttrs.error;
+    const errDisp = typeof errV === 'number' ? celsiusDeltaToDisplay(errV, this._hass) : null;
     const guardrail = autoAttrs.weekly_guardrail_status || 'idle';
     const eCls = zone.energyClass && states[zone.energyClass] ? states[zone.energyClass].state : '--';
     const retH = zone.retention && states[zone.retention] ? states[zone.retention].state : '--';
 
     const kpis = [
-      { icon: '🌡️', label: 'Error (ΔT)', val: typeof errV === 'number' ? `${errV >= 0 ? '+' : ''}${errV.toFixed(2)} ${unit}` : '--', color: '#38bdf8' },
+      { icon: '🌡️', label: 'Error (ΔT)', val: errDisp !== null ? `${errDisp >= 0 ? '+' : ''}${errDisp.toFixed(2)} ${unit}` : '--', color: '#38bdf8' },
       { icon: '⚙️', label: 'PID (Kp / Ki / Kd)', val: (kpV !== undefined) ? `${Number(kpV).toFixed(1)} / ${Number(kiV || 0).toFixed(4)} / ${Number(kdV || 0).toFixed(1)}` : '--', color: '#e2e8f5' },
       { icon: '🛡️', label: 'Weekly Guardrail', val: guardrail, color: guardrail === 'reverted' ? '#f87171' : '#34d399' },
       { icon: '📉', label: 'Cooling / k_loss', val: `${this._numFromState(zone.coolingRate ? states[zone.coolingRate] : null) ?? '--'} ${unit}/h (${demAttrs.k_loss || 0}/h)`, color: '#38bdf8' },
@@ -9788,8 +9903,10 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     this._chartConfigs = {
       c1: data.panels[0],
       c2: data.panels[1],
-      c3: data.panels[2],
     };
+    if (data.panels[2]) {
+      this._chartConfigs.c3 = data.panels[2];
+    }
 
     const isClassic = (typeof getActiveMzCardStyle === 'function' ? getActiveMzCardStyle() : 'luxury') === 'classic';
     const cardBg = isClassic
@@ -9984,7 +10101,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         <div class="grid-2x2">
           <div>${mzBuildSvgChart(data.panels[0], 'c1')}</div>
           <div>${mzBuildSvgChart(data.panels[1], 'c2')}</div>
-          <div>${mzBuildSvgChart(data.panels[2], 'c3')}</div>
+          ${data.panels[2] ? `<div>${mzBuildSvgChart(data.panels[2], 'c3')}</div>` : ''}
           <div class="kpi-panel">
             <div>
               <div class="kpi-panel-title">${escapeHtml(kpiTitle)}</div>
@@ -12284,26 +12401,24 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const pInfo = presetLabels[preset] || { label: preset, icon: '🌡️', color: '#38bdf8' };
 
     modalContainer.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal-card" style="max-width: 400px;">
-          <div class="modal-header">
-            <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
+      <div class="modal-overlay" id="modal-backdrop">
+        <div class="modal-box" style="max-width: 400px;">
+          <div class="modal-title">
+            <div style="display:flex; align-items:center; gap:8px;">
               <span>${pInfo.icon}</span>
               <span>Preset ${escapeHtml(pInfo.label)} - ${escapeHtml(zone.name)}</span>
             </div>
-            <button class="modal-close" id="btn-close-modal">&times;</button>
+            <button class="modal-close-btn" id="btn-close-modal">&times;</button>
           </div>
-          <div class="modal-body">
-            <div class="form-row">
-              <label class="form-label">${escapeHtml(getTranslation(this._hass, 'sched_plant_mode') || 'Plant Mode:')}</label>
-              <div style="font-weight:600; color: ${isCoolMode ? '#38bdf8' : '#fb923c'}; margin-bottom: 8px;">
-                ${isCoolMode ? escapeHtml(getTranslation(this._hass, 'sched_cool_mode_label') || '❄️ Cooling (Cool)') : escapeHtml(getTranslation(this._hass, 'sched_heat_mode_label') || '🔥 Heating (Heat)')}
-              </div>
+          <div class="form-group">
+            <label class="form-label">${escapeHtml(getTranslation(this._hass, 'sched_plant_mode') || 'Plant Mode:')}</label>
+            <div style="font-weight:600; color: ${isCoolMode ? '#38bdf8' : '#fb923c'}; margin-bottom: 8px;">
+              ${isCoolMode ? escapeHtml(getTranslation(this._hass, 'sched_cool_mode_label') || '❄️ Cooling (Cool)') : escapeHtml(getTranslation(this._hass, 'sched_heat_mode_label') || '🔥 Heating (Heat)')}
             </div>
-            <div class="form-row">
-              <label class="form-label">${escapeHtml(getTranslation(this._hass, 'target_temp') || 'Target Temperature')} (${unit}):</label>
-              <input type="number" id="input-preset-temp" class="form-control" step="${zoneStep}" min="${isF ? '41' : '5'}" max="${isF ? '95' : '35'}" value="${safeTemp.toFixed(1)}" style="font-size:1.2rem; font-weight:700; text-align:center; padding:8px;">
-            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">${escapeHtml(getTranslation(this._hass, 'target_temp') || 'Target Temperature')} (${unit}):</label>
+            <input type="number" id="input-preset-temp" class="text-input" step="${zoneStep}" min="${isF ? '41' : '5'}" max="${isF ? '95' : '35'}" value="${safeTemp.toFixed(1)}" style="font-size:1.2rem; font-weight:700; text-align:center; padding:8px;">
           </div>
           <div class="modal-actions">
             <button class="btn" id="btn-cancel-modal">${escapeHtml(getTranslation(this._hass, 'btn_cancel') || 'Cancel')}</button>

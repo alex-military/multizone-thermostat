@@ -16,6 +16,7 @@ from .const import (
     is_diagnostic_zone,
     make_zone_entity_id,
     resolve_zone_id_safe,
+    zone_calls_central_plant,
 )
 from .plant_config import get_zone_name
 
@@ -35,16 +36,9 @@ class CoolingPolicy:
         hp_cooling = bool(getattr(self.coordinator, "heat_pump_cooling", True))
         return hp_enabled and hp_cooling
 
-    def can_zone_cool(self, climate_id: str) -> bool:
-        """Return True if zone has cooling capabilities (Split AC or Central Heat Pump Cooling)."""
+    def can_zone_hydronic_cool(self, climate_id: str) -> bool:
+        """Return True if zone supports central hydronic cooling (ignoring Split AC)."""
         climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
-        if hasattr(self.coordinator, "split_manager") and self.coordinator.split_manager.has_split(climate_id):
-            split_info = self.coordinator.split_manager.get_split_info(climate_id)
-            if split_info:
-                role = split_info.get("split_role", DEFAULT_SPLIT_ROLE)
-                if role in (SPLIT_ROLE_HEAT_COOL, SPLIT_ROLE_COOLING_ONLY):
-                    return True
-
         if not self.can_central_cool():
             return False
 
@@ -54,8 +48,7 @@ class CoolingPolicy:
                 zone_conf = z
                 break
 
-        if not zone_conf or is_diagnostic_zone(zone_conf):
-            # If zone configuration is not found or diagnostic-only, it cannot be cooled
+        if not zone_conf or is_diagnostic_zone(zone_conf) or not zone_calls_central_plant(zone_conf):
             return False
 
         if zone_conf.get("allow_cooling") is True:
@@ -69,11 +62,7 @@ class CoolingPolicy:
         if emitter in ("underfloor", "fancoil"):
             return True
 
-        is_fancoil = bool(
-            zone_conf.get("fancoil")
-            or zone_conf.get("is_fancoil")
-        )
-        if is_fancoil:
+        if bool(zone_conf.get("fancoil") or zone_conf.get("is_fancoil")):
             return True
 
         climates = zone_conf.get(CONF_ZONE_CLIMATES, []) or zone_conf.get("climate_entities", []) or zone_conf.get("climates", [])
@@ -89,6 +78,18 @@ class CoolingPolicy:
 
         return True
 
+    def can_zone_cool(self, climate_id: str) -> bool:
+        """Return True if zone has cooling capabilities (Split AC or Central Heat Pump Cooling)."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        if hasattr(self.coordinator, "split_manager") and self.coordinator.split_manager.has_split(climate_id):
+            split_info = self.coordinator.split_manager.get_split_info(climate_id)
+            if split_info:
+                role = split_info.get("split_role", DEFAULT_SPLIT_ROLE)
+                if role in (SPLIT_ROLE_HEAT_COOL, SPLIT_ROLE_COOLING_ONLY):
+                    return True
+
+        return self.can_zone_hydronic_cool(climate_id)
+
     @staticmethod
     def _resolve(obs: Any) -> float:
         """Prefer active cooling rate when learned; fall back to passive cooling rate."""
@@ -98,27 +99,23 @@ class CoolingPolicy:
         return float(getattr(obs, "cooling_rate", 0.0) or 0.0)
 
     def get_zone_cooling_rate(self, climate_id: str) -> float:
-        """Return cooling rate for a zone preferring active cooling rate over passive rate."""
+        """Return cooling rate for a zone preferring ThermalObserver (active then passive) over schedule fallback."""
         climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        found_obs = None
         for container_name, attr_name in (("zone_controller", "thermal_models"), (None, "_thermal_models")):
             root = getattr(self.coordinator, container_name, None) if container_name else self.coordinator
             models = getattr(root, attr_name, None) if root else None
             obs = models.get(climate_id) if isinstance(models, dict) else None
             if obs:
-                active = float(getattr(obs, "active_cooling_rate", 0.0) or 0.0)
-                if active > 0.0:
-                    return active
+                found_obs = obs
+                val = self._resolve(obs)
+                if val > 0.0:
+                    return val
+        if found_obs is not None:
+            return 0.0
         sched = getattr(self.coordinator, "schedule_manager", None)
         if sched and hasattr(sched, "_get_zone_cooling_rate"):
             rate = float(sched._get_zone_cooling_rate(climate_id) or 0.0)
             if rate > 0.0:
                 return rate
-        for container_name, attr_name in (("zone_controller", "thermal_models"), (None, "_thermal_models")):
-            root = getattr(self.coordinator, container_name, None) if container_name else self.coordinator
-            models = getattr(root, attr_name, None) if root else None
-            obs = models.get(climate_id) if isinstance(models, dict) else None
-            if obs:
-                val = self._resolve(obs)
-                if val > 0.0:
-                    return val
         return 0.0

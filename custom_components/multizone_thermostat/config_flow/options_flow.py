@@ -363,6 +363,9 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             errors.update(validate_heat_pump_temps(self._hp_min_temp, self._hp_max_temp))
             errors.update(validate_heat_pump_cool_temps(self._hp_cool_min_temp, self._hp_cool_max_temp))
 
+            if self._enable_hp and not self._hp_entity:
+                errors[CONF_HEAT_PUMP_ENTITY] = "no_plants_selected"
+
             if not self._enable_gas and not self._enable_hp:
                 has_split = any(bool(z.get(CONF_ZONE_SPLIT_CLIMATE)) for z in self._zones)
                 if not has_split:
@@ -836,15 +839,20 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             calibrations, sensor_selects = parse_trv_calibration_input(
                 user_input, climates=climates
             )
+            z_name = self._current_zone_data.get(CONF_ZONE_NAME, self._current_zone_name)
             if (
                 self._editing_zone_index is not None
                 and 0 <= self._editing_zone_index < len(self._zones)
             ):
                 self._zones[self._editing_zone_index][CONF_ZONE_CALIBRATIONS] = calibrations
                 self._zones[self._editing_zone_index][CONF_ZONE_TRV_SENSOR_SELECTS] = sensor_selects
+                zone_role = get_zone_role(self._zones[self._editing_zone_index])
             else:
                 self._current_zone_data[CONF_ZONE_CALIBRATIONS] = calibrations
                 self._current_zone_data[CONF_ZONE_TRV_SENSOR_SELECTS] = sensor_selects
+                zone_role = get_zone_role(self._current_zone_data)
+            if z_name:
+                self._cleanup_zone_role_entities(z_name, zone_role)
             self._current_zone_name = None
             self._current_zone_data = None
             self._editing_zone_index = None

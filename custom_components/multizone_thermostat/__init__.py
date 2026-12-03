@@ -12,6 +12,14 @@ import voluptuous as vol
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+try:
+    from homeassistant.exceptions import HomeAssistantError
+except ImportError:
+    HomeAssistantError = Exception  # type: ignore[misc,assignment]
+try:
+    from homeassistant.exceptions import ServiceValidationError
+except ImportError:
+    ServiceValidationError = HomeAssistantError  # type: ignore[misc,assignment]
 
 try:
     from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
@@ -35,7 +43,9 @@ from .const import (
     DEFAULT_ZONE_EMITTER_TYPE,
     HVAC_MODE_COOL,
     HVAC_MODE_HEAT,
+    from_celsius,
     make_zone_entity_id,
+    resolve_zone_id_safe,
     to_celsius,
 )
 from .coordinator import MultizoneCoordinator
@@ -224,7 +234,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     new_data, new_options, migrated = _migrate_config_data(entry.data, entry.options or {})
     if migrated:
         _LOGGER.info("Migrating Multizone Thermostat config to new Hybrid Zones format.")
-        if CONF_ZONES in new_options:
+        if CONF_ZONES in new_options or new_options != dict(entry.options or {}):
             hass.config_entries.async_update_entry(entry, data=new_data, options=new_options)
         else:
             hass.config_entries.async_update_entry(entry, data=new_data)
@@ -274,6 +284,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Set up state listeners
     coordinator.async_setup_listeners()
+
+    # Evaluate weekly schedule once after platforms restore state so scheduled preset/temps win
+    sched_mgr = getattr(coordinator, "schedule_manager", None)
+    if sched_mgr is not None and getattr(sched_mgr, "scheduler_enabled", False) is True:
+        eval_fn = getattr(sched_mgr, "async_evaluate_schedule", None)
+        if inspect.iscoroutinefunction(eval_fn):
+            try:
+                await eval_fn()
+            except Exception as sched_err:
+                _LOGGER.debug("Initial schedule evaluation skipped: %s", sched_err)
 
     # Proactively evaluate zone PID demands and aggregate immediately after setup
     # so Master Demand does not remain at 0% until the first manual change or periodic tick.
@@ -555,11 +575,14 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         target_name = call.data.get("target_name")
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "schedule_manager"):
-                await coord.schedule_manager.async_duplicate_profile(
-                    source_id=source_id,
-                    target_id=target_id,
-                    target_name=target_name,
-                )
+                try:
+                    await coord.schedule_manager.async_duplicate_profile(
+                        source_id=source_id,
+                        target_id=target_id,
+                        target_name=target_name,
+                    )
+                except ValueError as err:
+                    raise ServiceValidationError(str(err)) from err
 
     async def handle_set_smart_return(call: ServiceCall) -> None:
         arrival_time = call.data["arrival_time"]
@@ -567,11 +590,14 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         zones = call.data.get("zones")
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "schedule_manager"):
-                await coord.schedule_manager.async_set_smart_return(
-                    arrival_time=arrival_time,
-                    preset=preset,
-                    zones=zones,
-                )
+                try:
+                    await coord.schedule_manager.async_set_smart_return(
+                        arrival_time=arrival_time,
+                        preset=preset,
+                        zones=zones,
+                    )
+                except ValueError as err:
+                    raise ServiceValidationError(str(err)) from err
 
     async def handle_cancel_smart_return(call: ServiceCall) -> None:
         for coord in _get_active_coordinators(hass):
@@ -592,7 +618,37 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         for coord in _get_active_coordinators(hass):
             if hasattr(coord, "zone_manager"):
                 coord.zone_manager.update_preset_temperature(preset, entity_id, temperature, hvac_mode=hvac_mode)
+                sched_mgr = getattr(coord, "schedule_manager", None)
+                sched_enabled = bool(sched_mgr and getattr(sched_mgr, "scheduler_enabled", False) is True)
+                cur_gp = getattr(coord.zone_manager, "current_global_preset", None)
+                master_mode = str(getattr(coord, "master_hvac_mode", "heat")).lower()
+                mode_matches = hvac_mode is None or str(hvac_mode).lower() == master_mode
+                if not sched_enabled and preset == cur_gp and mode_matches:
+                    canon = resolve_zone_id_safe(coord, entity_id)
+                    climate_ent = getattr(coord, "_climate_entities", {}).get(canon)
+                    apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+                    if inspect.iscoroutinefunction(apply_fn):
+                        await apply_fn(temperature)
+                    else:
+                        if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
+                            climate_ent._target_temperature = temperature
+                        get_real = getattr(coord, "get_real_entity_id", None)
+                        resolved = get_real(canon) if callable(get_real) else None
+                        real_cid = resolved if isinstance(resolved, str) and resolved else canon
+                        if hasattr(hass, "services") and hass.services:
+                            from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
+                            from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
+
+                            await hass.services.async_call(
+                                CLIMATE_DOMAIN,
+                                SERVICE_SET_TEMPERATURE,
+                                {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(temperature, hass), 1)},
+                                blocking=False,
+                            )
             if hasattr(coord, "schedule_manager"):
+                active_ss = getattr(coord.schedule_manager, "_active_smart_starts", None)
+                if isinstance(active_ss, dict):
+                    active_ss.clear()
                 await coord.schedule_manager.async_evaluate_schedule()
 
     async def handle_set_master_operation_mode(call: ServiceCall) -> None:

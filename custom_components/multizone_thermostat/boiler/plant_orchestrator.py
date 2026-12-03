@@ -143,6 +143,7 @@ class PlantOrchestrator:
         self._last_plant_command = None
         self._master_off_logged = False
         self.last_aggregate = None
+        self._prev_dhw_active: bool = False
 
     async def _async_refresh_zones_proactively(self, force: bool = False) -> None:
         """Proactively re-evaluate zone PID demands before plant aggregation."""
@@ -293,12 +294,17 @@ class PlantOrchestrator:
         diag = getattr(self.coordinator, "plant_diagnostics", None)
         for cid, ent in list(climate_entities.items()):
             zone_conf = zm.get_zone(cid) if zm and callable(getattr(zm, "get_zone", None)) else None
-            if zone_conf is not None and not zone_calls_central_plant(zone_conf):
+            if isinstance(zone_conf, dict) and not zone_calls_central_plant(zone_conf):
                 continue
             if callable(mode_fn) and mode_fn(cid) == ZONE_MODE_BYPASS:
                 continue
             if diag is not None and diag.has_critical_sensor_fault(cid) is True:
                 continue
+            policy_fn = getattr(self.coordinator, "can_zone_hydronic_cool", None)
+            if callable(policy_fn):
+                res_hc = policy_fn(cid)
+                if isinstance(res_hc, bool) and not res_hc:
+                    continue
 
             if _get_hvac_mode_str(ent) != HVAC_MODE_COOL:
                 continue
@@ -348,8 +354,24 @@ class PlantOrchestrator:
         ot_ent = getattr(self.boiler_backend, "opentherm_entity", None)
         if isinstance(ot_ent, str) and ot_ent:
             st = self.hass.states.get(ot_ent)
-            if st is not None and getattr(st, "state", None) == "heat":
-                return True
+            if st is not None:
+                domain = ot_ent.split(".", 1)[0]
+                ot_state = getattr(st, "state", None)
+                if domain == "climate":
+                    if ot_state == "heat":
+                        return True
+                elif domain == "number":
+                    if ot_state not in (None, "unavailable", "unknown"):
+                        try:
+                            val = float(ot_state)
+                            attrs = getattr(st, "attributes", None) or {}
+                            m = float(attrs.get("min", 0.0)) if hasattr(attrs, "get") and attrs.get("min") is not None else 0.0
+                            if val > m:
+                                return True
+                        except (ValueError, TypeError):
+                            pass
+                elif ot_state not in (None, "unavailable", "unknown", "off"):
+                    return True
         return False
 
     async def _check_frost_emergency_active(self) -> bool:
@@ -381,7 +403,7 @@ class PlantOrchestrator:
                 if callable(stop_fn):
                     stop_fn()
 
-            await self._async_update_boiler()
+            await self._async_update_boiler(force_refresh_zones=True)
         except Exception as err:
             _LOGGER.error("Error in PlantOrchestrator.async_tick: %s", err)
 
@@ -464,10 +486,9 @@ class PlantOrchestrator:
                 and getattr(coord, "heat_pump_cooling", True) is True
             ):
                 solar_surplus = _eval_energy_flag(energy_mgr, "is_solar_surplus")
-                solar_boost = _eval_energy_flag(energy_mgr, "is_external_override_active")
 
                 cool_demand, cool_peak = self._calculate_cooling_demand()
-                if (solar_surplus or solar_boost) and cool_demand > 0.0:
+                if solar_surplus and cool_demand > 0.0:
                     cool_demand = max(cool_demand, 100.0)
                 if cool_demand > 0.0 and self._is_gas_boiler_confirmed_on():
                     _LOGGER.warning(
@@ -536,6 +557,11 @@ class PlantOrchestrator:
                 dhw_active = bool(coord_dhw) if isinstance(coord_dhw, bool) else False
             if not dhw_active and isinstance(coord_dhw, bool):
                 dhw_active = coord_dhw
+
+        if self._prev_dhw_active and not dhw_active and not force_refresh_zones:
+            # Force immediate post-DHW PID/zone re-evaluation when transitioning DHW True -> False
+            await self._async_refresh_zones_proactively(force=True)
+        self._prev_dhw_active = dhw_active
         agg = self.demand_aggregator.calculate(
             is_dhw_active=dhw_active,
             frost_emergency=frost_emergency,

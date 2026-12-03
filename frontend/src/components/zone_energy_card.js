@@ -696,13 +696,22 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           return;
         }
         if (this._modalMode === 'restore_backup') {
-          await this._hass.callService('multizone_thermostat', 'restore_autotune', {
-            climate_entity: this._config.entity,
-          });
-          closeModal();
+          try {
+            await this._hass.callService('multizone_thermostat', 'restore_autotune', {
+              climate_entity: this._config.entity,
+            });
+            closeModal();
+          } catch (err) {
+            const warnEl = this.shadowRoot.getElementById('pid-modal-warn');
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+            }
+          }
           return;
         }
         if (this._modalMode === 'edit' && this._activePidParam) {
+          const warnEl = this.shadowRoot.getElementById('pid-modal-warn');
           if (this._pidEditAction === 'seed') {
             const kpEl = this.shadowRoot.getElementById('pid-seed-kp');
             const kiEl = this.shadowRoot.getElementById('pid-seed-ki');
@@ -710,7 +719,18 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             const kp = kpEl ? parseFloat(kpEl.value) : NaN;
             const ki = kiEl ? parseFloat(kiEl.value) : NaN;
             const kd = kdEl ? parseFloat(kdEl.value) : NaN;
-            if (!isNaN(kp) && kp >= 0.1 && !isNaN(ki) && ki >= 0 && !isNaN(kd) && kd >= 0) {
+            if (
+              isNaN(kp) || kp < 0.1 || kp > 500 ||
+              isNaN(ki) || ki < 0 || ki > 10 ||
+              isNaN(kd) || kd < 0 || kd > 50000
+            ) {
+              if (warnEl) {
+                warnEl.style.display = 'block';
+                warnEl.textContent = 'Invalid PID range (Kp: 0.1-500, Ki: 0-10, Kd: 0-50000)';
+              }
+              return;
+            }
+            try {
               await this._hass.callService('multizone_thermostat', 'set_pid_parameters', {
                 climate_entity: this._config.entity,
                 kp,
@@ -718,20 +738,39 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
                 kd,
                 seed_autotuner: true,
               });
+              closeModal();
+            } catch (err) {
+              if (warnEl) {
+                warnEl.style.display = 'block';
+                warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+              }
             }
-            closeModal();
             return;
           }
           const inputEl = this.shadowRoot.getElementById('pid-modal-input');
           const parsed = inputEl ? parseFloat(inputEl.value) : NaN;
-          if (!isNaN(parsed)) {
+          const pKey = this._activePidParam.toLowerCase();
+          const bounds = { kp: [0.1, 500], ki: [0, 10], kd: [0, 50000] }[pKey] || [0, 50000];
+          if (isNaN(parsed) || parsed < bounds[0] || parsed > bounds[1]) {
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = `Invalid ${this._activePidParam} range (${bounds[0]} - ${bounds[1]})`;
+            }
+            return;
+          }
+          try {
             await this._hass.callService('multizone_thermostat', 'set_pid_parameters', {
               climate_entity: this._config.entity,
-              [this._activePidParam.toLowerCase()]: parsed,
+              [pKey]: parsed,
               unlock: true,
             });
+            closeModal();
+          } catch (err) {
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+            }
           }
-          closeModal();
         }
       });
     }

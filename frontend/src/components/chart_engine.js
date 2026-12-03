@@ -1,6 +1,7 @@
 /* ==================== NATIVE SVG CHART ENGINE (ZERO DEPENDENCIES) ==================== */
 
 function mzBuildSvgChart(cfg, containerId) {
+  if (!cfg) return '';
   const W = 680;
   const H = 224;
   const ML = 46;

@@ -472,17 +472,22 @@ class DemandAggregator:
             return bool(coord.plant_diagnostics.has_critical_sensor_fault(cid))
         return False
 
+    def _calls_central_plant(self, cid: str) -> bool:
+        """Return True if zone role connects to central plant (defaults to hydronic)."""
+        role = self._zone_roles.get(cid, ZONE_ROLE_HYDRONIC) if hasattr(self, "_zone_roles") else ZONE_ROLE_HYDRONIC
+        return zone_calls_central_plant({CONF_ZONE_ROLE: role})
+
     def has_active_primary_demand(self) -> bool:
-        """Return True if any non-faulted primary zone has demand > 0%."""
+        """Return True if any non-faulted hydronic primary zone has demand > 0%."""
         for cid, demand in self._zone_demands.items():
-            if self.is_primary(cid) and demand > 0.0 and not self._is_zone_faulted(cid):
+            if self._calls_central_plant(cid) and self.is_primary(cid) and demand > 0.0 and not self._is_zone_faulted(cid):
                 return True
         return False
 
     def has_active_secondary_demand(self) -> bool:
-        """Return True if any non-faulted secondary zone has demand > 0%."""
+        """Return True if any non-faulted hydronic secondary zone has demand > 0%."""
         for cid, demand in self._zone_demands.items():
-            if self.is_secondary(cid) and demand > 0.0 and not self._is_zone_faulted(cid):
+            if self._calls_central_plant(cid) and self.is_secondary(cid) and demand > 0.0 and not self._is_zone_faulted(cid):
                 return True
         return False
 

@@ -21,6 +21,7 @@ from ..const import (
     get_state_temp_unit,
     to_celsius,
     from_celsius,
+    zone_calls_central_plant,
 )
 from ..plant_config import get_zone_climates
 from .watchdog import SensorWatchdog
@@ -102,13 +103,27 @@ class FrostManager:
         """Check and enforce frost protection across zones."""
         return await self.async_handle_frost_emergencies()
 
+    def _get_real_entity_id(self, climate_id: str) -> str:
+        """Resolve canonical climate_id to live HA entity_id."""
+        get_real = getattr(self.coordinator, "get_real_entity_id", None)
+        resolved = get_real(climate_id) if callable(get_real) else None
+        return resolved if isinstance(resolved, str) and resolved else climate_id
+
     def is_zone_in_frost_emergency(self, climate_id: str) -> bool:
         """Return True if anti-frost is enabled and zone temperature is below the safety threshold."""
         if not self.coordinator.get_persistent_data(KEY_ANTI_FROST_ENABLED, DEFAULT_ANTI_FROST_ENABLED):
             return False
 
+        # Diagnostic-only and independent zones have no central hydronic pipes to protect
+        zm = getattr(self.coordinator, "zone_manager", None)
+        zone_cfg = zm.get_zone(climate_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if isinstance(zone_cfg, dict) and not zone_calls_central_plant(zone_cfg):
+            self._active_frost_emergencies.discard(climate_id)
+            return False
+
         # Try virtual thermostat temperature first
-        st = self.hass.states.get(climate_id)
+        real_id = self._get_real_entity_id(climate_id)
+        st = self.hass.states.get(real_id)
         current_temp = None
         diag = getattr(self.coordinator, "plant_diagnostics", None)
         res_fault = (
@@ -201,9 +216,33 @@ class FrostManager:
         frost_emergency = False
         self._sync_pre_frost_targets_from_storage()
         if not self.coordinator.get_persistent_data(KEY_ANTI_FROST_ENABLED, DEFAULT_ANTI_FROST_ENABLED):
+            # Restore any zones currently held in frost emergency when anti-frost is turned OFF
+            if self._active_frost_emergencies or self._pre_frost_targets or self._pre_frost_modes:
+                affected = set(self._active_frost_emergencies) | set(self._pre_frost_targets) | set(self._pre_frost_modes)
+                self._active_frost_emergencies.clear()
+                any_popped = False
+                for cid in affected:
+                    restored_target = self._pre_frost_targets.pop(cid, None)
+                    restored_mode = self._pre_frost_modes.pop(cid, None)
+                    if restored_target is not None or restored_mode is not None:
+                        any_popped = True
+                    if restored_target is not None:
+                        out_restored = round(from_celsius(restored_target, self.hass), 1)
+                        await self.hass.services.async_call(
+                            CLIMATE_DOMAIN,
+                            SERVICE_SET_TEMPERATURE,
+                            {ATTR_ENTITY_ID: cid, ATTR_TEMPERATURE: out_restored},
+                            blocking=False,
+                        )
+                    if restored_mode is not None:
+                        await self.coordinator._async_set_hvac_mode(cid, restored_mode)
+                if any_popped:
+                    await self._async_persist_pre_frost_targets()
             return False
 
         for zone in self.coordinator.zones:
+            if not zone_calls_central_plant(zone):
+                continue
             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
             if self.is_zone_in_frost_emergency(climate_id):
                 frost_emergency = True
@@ -214,7 +253,8 @@ class FrostManager:
                 # Force zone demand to 100% so boiler PWM activates
                 self.coordinator.set_zone_demand(climate_id, 100.0)
                 # Force zone to HEAT mode if OFF or COOL, preserving original mode
-                st = self.hass.states.get(climate_id)
+                real_id = self._get_real_entity_id(climate_id)
+                st = self.hass.states.get(real_id)
                 if st and st.state in (HVAC_MODE_OFF, HVAC_MODE_COOL, "off", "cool"):
                     if climate_id not in self._pre_frost_modes:
                         self._pre_frost_modes[climate_id] = str(st.state)
@@ -230,7 +270,7 @@ class FrostManager:
                     )
                     + 3.0
                 )
-                st = self.hass.states.get(climate_id)
+                st = self.hass.states.get(real_id)
                 if st:
                     # Save user target prior to frost override (always stored in internal °C, including <= frost_target)
                     curr_user_target = st.attributes.get(ATTR_TEMPERATURE)
@@ -252,7 +292,7 @@ class FrostManager:
                         await self.hass.services.async_call(
                             CLIMATE_DOMAIN,
                             SERVICE_SET_TEMPERATURE,
-                            {ATTR_ENTITY_ID: climate_id, ATTR_TEMPERATURE: out_frost_target},
+                            {ATTR_ENTITY_ID: real_id, ATTR_TEMPERATURE: out_frost_target},
                             blocking=False,
                         )
             else:
@@ -262,6 +302,7 @@ class FrostManager:
                 if restored_target is not None or restored_mode is not None:
                     await self._async_persist_pre_frost_targets()
                 if restored_target is not None:
+                    real_id = self._get_real_entity_id(climate_id)
                     out_restored = round(from_celsius(restored_target, self.hass), 1)
                     _LOGGER.info(
                         "Anti-Frost emergency ended for %s: restoring user target to %.1f°C",
@@ -271,7 +312,7 @@ class FrostManager:
                     await self.hass.services.async_call(
                         CLIMATE_DOMAIN,
                         SERVICE_SET_TEMPERATURE,
-                        {ATTR_ENTITY_ID: climate_id, ATTR_TEMPERATURE: out_restored},
+                        {ATTR_ENTITY_ID: real_id, ATTR_TEMPERATURE: out_restored},
                         blocking=False,
                     )
                 if restored_mode is not None:

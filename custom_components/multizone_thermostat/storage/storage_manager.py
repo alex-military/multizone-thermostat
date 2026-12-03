@@ -6,6 +6,10 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 import homeassistant.util.dt as dt_util
+try:
+    from homeassistant.exceptions import HomeAssistantError
+except ImportError:  # Minimal stub environment
+    HomeAssistantError = Exception  # type: ignore[misc,assignment]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +50,7 @@ class StorageManager:
         self._presets_cool: dict[str, dict] = {}
         self._presets: dict[str, dict] = self._presets_heat
         self._settings: dict[str, Any] = {}
+        self._pending_settings_save_deadline: float | None = None
 
     @property
     def pre_window_state(self) -> dict[str, str]:
@@ -71,7 +76,31 @@ class StorageManager:
         return self._settings
 
     def _get_settings_data(self) -> dict[str, Any]:
+        self._pending_settings_save_deadline = None
         return self._settings
+
+    def _schedule_settings_save(self, delay: float) -> None:
+        """Schedule _settings_store delayed save without pushing back a shorter pending save."""
+        if not hasattr(self, "_settings_store") or self._settings_store is None:
+            return
+        now = time.monotonic()
+        target_deadline = now + max(0.0, float(delay))
+        pending = getattr(self, "_pending_settings_save_deadline", None)
+        if pending is not None and pending > now and target_deadline > pending:
+            return
+        self._pending_settings_save_deadline = target_deadline
+        self._settings_store.async_delay_save(self._get_settings_data, delay)
+
+    async def _async_safe_load(self, store: Any, label: str) -> Any:
+        """Load JSON store safely, returning None on corruption or I/O errors."""
+        if store is None:
+            return None
+        try:
+            res = store.async_load()
+            return await res if inspect.isawaitable(res) else res
+        except (HomeAssistantError, OSError, ValueError, TypeError) as err:
+            _LOGGER.warning("Failed to load %s store; falling back to defaults: %s", label, err)
+            return None
 
     def _get_window_data(self) -> dict[str, str]:
         return self._pre_window_state
@@ -84,10 +113,10 @@ class StorageManager:
 
     async def async_initialize(self) -> None:
         """Load all stored states from disk."""
-        stored_windows = await self._window_store.async_load()
+        stored_windows = await self._async_safe_load(self._window_store, "window_states")
         if stored_windows is None:
             # Try to migrate from legacy global window store
-            stored_windows = await self._legacy_window_store.async_load()
+            stored_windows = await self._async_safe_load(self._legacy_window_store, "legacy_window_states")
             if stored_windows and isinstance(stored_windows, dict):
                 _LOGGER.info("Migrating legacy window states to entry-specific storage")
                 converted = {
@@ -108,7 +137,7 @@ class StorageManager:
             self._pre_window_state.update(converted)
             _LOGGER.debug("Loaded pre_window_state from storage: %s", self._pre_window_state)
             
-        stored_presets = await self._preset_store.async_load()
+        stored_presets = await self._async_safe_load(self._preset_store, "presets")
         if stored_presets and isinstance(stored_presets, dict):
             if "presets_heat" in stored_presets or "presets_cool" in stored_presets:
                 self._presets_heat.clear()
@@ -121,7 +150,7 @@ class StorageManager:
                 self._presets_cool.clear()
             _LOGGER.debug("Loaded presets from storage: heat=%s, cool=%s", self._presets_heat, self._presets_cool)
             
-        stored_settings = await self._settings_store.async_load()
+        stored_settings = await self._async_safe_load(self._settings_store, "settings")
         if stored_settings and isinstance(stored_settings, dict):
             self._settings.clear()
             self._settings.update(stored_settings)
@@ -135,7 +164,7 @@ class StorageManager:
         """Set a persistent setting and save."""
         self._settings[key] = value
         # Bug 3 Fixed: Use delay_save for settings to prevent IO spam (5 seconds)
-        self._settings_store.async_delay_save(self._get_settings_data, 5.0)
+        self._schedule_settings_save(5.0)
 
     async def async_save_windows(self, pre_window_state: dict[str, str | dict]) -> None:
         """Save window states to storage."""
@@ -204,12 +233,11 @@ class StorageManager:
         self._settings["thermal_models"] = data
         
         # Bug 1 Fixed: Use native HA Store delay_save which guarantees flush on HA stop
-        self._settings_store.async_delay_save(self._get_settings_data, 120.0)
+        self._schedule_settings_save(120.0)
 
     def debounced_save_settings(self, delay: float = 60.0) -> None:
         """Debounced save of settings/runtime timestamps (avoids SD card wear)."""
-        if hasattr(self, "_settings_store") and self._settings_store is not None:
-            self._settings_store.async_delay_save(self._get_settings_data, delay)
+        self._schedule_settings_save(delay)
 
     def async_unload(self) -> None:
         """Cancel any pending tasks on unload."""
@@ -223,11 +251,9 @@ class StorageManager:
         preset_store = getattr(coordinator, "_preset_store", self._preset_store)
         settings_store = getattr(coordinator, "_settings_store", self._settings_store)
 
-        res_win = window_store.async_load()
-        stored = await res_win if inspect.isawaitable(res_win) else res_win
+        stored = await self._async_safe_load(window_store, "window_states")
         if stored is None and legacy_window_store:
-            res_leg = legacy_window_store.async_load()
-            stored = await res_leg if inspect.isawaitable(res_leg) else res_leg
+            stored = await self._async_safe_load(legacy_window_store, "legacy_window_states")
             if stored and isinstance(stored, dict):
                 _LOGGER.info("Migrating legacy window states to entry storage")
                 res_save = window_store.async_save(stored)
@@ -255,8 +281,7 @@ class StorageManager:
                 getattr(zm, "pre_window_state", getattr(zm, "_pre_window_state", None)),
             )
 
-        res_set = settings_store.async_load()
-        settings_stored = await res_set if inspect.isawaitable(res_set) else res_set
+        settings_stored = await self._async_safe_load(settings_store, "settings")
         if settings_stored and isinstance(settings_stored, dict):
             self._settings.clear()
             self._settings.update(settings_stored)
@@ -266,8 +291,7 @@ class StorageManager:
         if saved_hvac_mode in (HVAC_MODE_HEAT, HVAC_MODE_COOL):
             coordinator.master_hvac_mode = saved_hvac_mode
 
-        res_pre = preset_store.async_load()
-        preset_stored = await res_pre if inspect.isawaitable(res_pre) else res_pre
+        preset_stored = await self._async_safe_load(preset_store, "presets")
         if preset_stored and isinstance(preset_stored, dict):
             if "presets_heat" in preset_stored or "presets_cool" in preset_stored:
                 self._presets_heat.clear()

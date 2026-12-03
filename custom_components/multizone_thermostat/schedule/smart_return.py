@@ -259,10 +259,13 @@ class SmartReturnPlanner:
             block_start_dt = self._as_local(next_b["start_dt"])
             block_start_iso = block_start_dt.isoformat()
 
+            expected_mode = "cool" if is_cool else "heat"
             is_already_preheating = (
                 active_ss is not None
                 and active_ss.get("block_start") == block_start_iso
                 and now < block_start_dt
+                and active_ss.get("target_temp") == float(next_b["target_temp"])
+                and (active_ss.get("hvac_mode") in (None, expected_mode))
             )
 
             if is_already_preheating:
@@ -325,6 +328,7 @@ class SmartReturnPlanner:
                         "block_start": block_start_iso,
                         "preheat_start": preheat_dt.isoformat(),
                         "heating_rate": round(rate, 2),
+                        "hvac_mode": "cool" if is_cool else "heat",
                         "source": "schedule",
                     }
 

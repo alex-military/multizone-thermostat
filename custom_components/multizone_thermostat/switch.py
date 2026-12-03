@@ -237,6 +237,9 @@ class MultizoneGeofencingSwitch(SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable geofencing."""
         await self._coordinator.async_set_persistent_data(KEY_GEOFENCING_TOGGLE, True)
+        rm = getattr(self._coordinator, "routine_manager", None)
+        if rm is not None and callable(getattr(rm, "sync_presence_from_state", None)):
+            rm.sync_presence_from_state()
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:

@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_call_later
 
 from ..const import (
     CONF_ENERGY_MANAGEMENT_ENABLED,
@@ -117,6 +117,10 @@ class EnergyManager:
         self._discharge_start_timestamp: float | None = None
         self._surplus_active_since: float | None = None
         self._surplus_hold_active: bool = False
+        self._last_valid_soc: tuple[float, float] | None = None  # (soc_pct, mono_ts)
+        self._discharge_unavailable_since: float | None = None
+        self._unsub_surplus_timer: Any = None
+        self._unsub_discharge_timer: Any = None
 
     def is_energy_management_enabled(self) -> bool:
         """Return True if energy management is active."""
@@ -159,13 +163,18 @@ class EnergyManager:
         return val
 
     def get_battery_soc(self) -> float | None:
-        """Return current home battery State of Charge in percentage."""
+        """Return current home battery State of Charge in percentage (with bounded cache across brief sensor blips)."""
         if not self.battery_sensor or not hasattr(self.hass, "states"):
             return None
         st = self.hass.states.get(self.battery_sensor)
-        if not st:
-            return None
-        return self._safe_float(st.state)
+        val = self._safe_float(st.state) if st else None
+        if val is not None:
+            self._last_valid_soc = (val, time.monotonic())
+            return val
+        cached = getattr(self, "_last_valid_soc", None)
+        if cached is not None and (time.monotonic() - cached[1]) <= 1800.0:
+            return cached[0]
+        return None
 
     def get_battery_power(self) -> float | None:
         """Return battery power in Watts (standard: positive = charging, negative = discharging)."""
@@ -192,24 +201,63 @@ class EnergyManager:
             return None
         return self._safe_float(st.state)
 
+    def _cancel_timer(self, attr_name: str) -> None:
+        """Cancel and clear a scheduled async_call_later timer."""
+        unsub = getattr(self, attr_name, None)
+        if unsub is not None:
+            try:
+                unsub()
+            except (ValueError, TypeError, AttributeError, RuntimeError):
+                pass
+            setattr(self, attr_name, None)
+
+    @callback
+    def _on_expiry_timer_fired(self, _now: Any) -> None:
+        """Re-evaluate solar surplus and trigger coordinator refresh when a hold/guard timer expires."""
+        self._unsub_surplus_timer = None
+        self._unsub_discharge_timer = None
+        self._async_on_energy_state_change(None)
+
+    def _schedule_timer(self, attr_name: str, delay_seconds: float) -> None:
+        """Schedule expiry callback via HA async_call_later when hass is a real runtime loop."""
+        if delay_seconds <= 0.0 or getattr(self, attr_name, None) is not None:
+            return
+        loop = getattr(self.hass, "loop", None)
+        if not self.hass or loop is None:
+            return
+        try:
+            unsub = async_call_later(self.hass, max(1.0, float(delay_seconds)), self._on_expiry_timer_fired)
+            if callable(unsub):
+                setattr(self, attr_name, unsub)
+        except (ValueError, TypeError, AttributeError, RuntimeError):
+            pass
+
     def is_battery_discharging_too_long(self, readonly: bool = False) -> bool:
         """Return True if battery has been actively discharging (> 150W) for longer than max discharge time."""
         bat_p = self.get_battery_power()
+        now_mono = time.monotonic()
         if bat_p is None:
-            if not readonly:
-                self._discharge_start_timestamp = None
+            if not readonly and self._discharge_start_timestamp is not None:
+                if self._discharge_unavailable_since is None:
+                    self._discharge_unavailable_since = now_mono
+                elif (now_mono - self._discharge_unavailable_since) > 120.0:
+                    self._discharge_start_timestamp = None
+                    self._discharge_unavailable_since = None
+                    self._cancel_timer("_unsub_discharge_timer")
             return False
 
+        self._discharge_unavailable_since = None
         # If discharging (negative power < -150W)
         if bat_p < -150.0:
-            now_mono = time.monotonic()
             if self._discharge_start_timestamp is None:
                 if not readonly:
                     self._discharge_start_timestamp = now_mono
+                    self._schedule_timer("_unsub_discharge_timer", self.battery_max_discharge_time * 60.0 + 0.5)
                 return False
             elapsed_min = (now_mono - self._discharge_start_timestamp) / 60.0
             if elapsed_min >= self.battery_max_discharge_time:
                 if not readonly:
+                    self._cancel_timer("_unsub_discharge_timer")
                     _LOGGER.warning(
                         "Battery discharge guard tripped: discharging %.0fW continuously for %.1f min (limit %.1f min). Suppressing electric surplus to protect night reserve.",
                         bat_p,
@@ -219,6 +267,7 @@ class EnergyManager:
                 return True
         elif not readonly:
             self._discharge_start_timestamp = None
+            self._cancel_timer("_unsub_discharge_timer")
 
         return False
 
@@ -334,12 +383,16 @@ class EnergyManager:
             if not readonly:
                 if self._surplus_active_since is None:
                     self._surplus_active_since = now_mono
+                self._cancel_timer("_unsub_surplus_timer")
                 self._surplus_hold_active = True
             return True
 
         if self._surplus_hold_active and self._surplus_active_since is not None:
             elapsed_min = (now_mono - self._surplus_active_since) / 60.0
             if elapsed_min < self.solar_min_run_time:
+                if not readonly:
+                    rem_s = (self.solar_min_run_time - elapsed_min) * 60.0 + 0.5
+                    self._schedule_timer("_unsub_surplus_timer", rem_s)
                 _LOGGER.debug(
                     "Solar surplus held active by solar_min_run_time (%.1f / %.1f min)",
                     elapsed_min,
@@ -349,11 +402,13 @@ class EnergyManager:
             if not readonly:
                 self._surplus_hold_active = False
                 self._surplus_active_since = None
+                self._cancel_timer("_unsub_surplus_timer")
             return False
 
         if not readonly:
             self._surplus_hold_active = False
             self._surplus_active_since = None
+            self._cancel_timer("_unsub_surplus_timer")
         return False
 
     def is_split_heating_allowed(self) -> bool:
@@ -458,7 +513,9 @@ class EnergyManager:
             _LOGGER.debug("EnergyManager tracking entities: %s", tracked)
 
     def async_unload(self) -> None:
-        """Remove all state listeners."""
+        """Remove all state listeners and scheduled expiry timers."""
+        self._cancel_timer("_unsub_surplus_timer")
+        self._cancel_timer("_unsub_discharge_timer")
         for unsub in self._unsub_listeners:
             try:
                 unsub()

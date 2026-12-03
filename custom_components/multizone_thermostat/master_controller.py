@@ -53,6 +53,10 @@ class MasterController:
         if "global_preset" in self.coordinator._select_entities:
             self.coordinator._select_entities["global_preset"].async_write_ha_state()
 
+        sched_mgr_pre = getattr(self.coordinator, "schedule_manager", None)
+        if sched_mgr_pre is not None and isinstance(getattr(sched_mgr_pre, "_active_smart_starts", None), dict):
+            sched_mgr_pre._active_smart_starts.clear()
+
         for zone in self.coordinator.zones:
             if is_diagnostic_zone(zone):
                 continue
@@ -159,8 +163,10 @@ class MasterController:
                     await self.async_set_hvac_mode(cid, HVAC_MODE_OFF)
 
     async def async_apply_master_off(self) -> None:
-        """Master turned OFF: turn off all zones and boiler."""
+        """Master turned OFF: turn off all non-frost zones and stop idle generators."""
         _LOGGER.debug("Master OFF → turning off all zones")
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        any_frost_active = False
         for zone in self.coordinator.zones:
             if is_diagnostic_zone(zone):
                 continue
@@ -168,7 +174,19 @@ class MasterController:
             if not zname:
                 continue
             climate_id = zone.get("climate_id") or make_zone_entity_id(zname)
+            if (
+                frost_mgr is not None
+                and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None))
+                and frost_mgr.is_zone_in_frost_emergency(climate_id) is True
+            ):
+                any_frost_active = True
+                _LOGGER.warning("Master OFF skipped for zone %s due to active frost emergency", climate_id)
+                continue
             await self.async_set_hvac_mode(climate_id, HVAC_MODE_OFF)
+
+        if any_frost_active:
+            _LOGGER.warning("Master OFF: keeping central generators available for active frost emergency")
+            return
 
         # Boiler will auto-turn off via state change listener,
         # but we also force it off here for safety ignoring locks
@@ -203,25 +221,37 @@ class MasterController:
 
     async def async_set_hvac_mode(self, climate_entity: str, mode: str) -> None:
         """Set HVAC mode on a climate entity."""
-        climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(climate_entity)
+        canon = self.coordinator.resolve_zone_id(climate_entity) if hasattr(self.coordinator, "resolve_zone_id") else climate_entity
+        climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(canon)
         if climate_ent is not None:
+            supported_modes = getattr(climate_ent, "hvac_modes", None)
+            if isinstance(supported_modes, (list, tuple, set)):
+                supported_strs = {getattr(m, "value", m) for m in supported_modes}
+                if mode not in supported_strs:
+                    _LOGGER.debug("Skipping unsupported mode %s for %s (supported: %s)", mode, canon, supported_strs)
+                    return
             if hasattr(HVACMode, mode.upper()):
                 climate_ent._hvac_mode = HVACMode(mode)
             else:
                 climate_ent._hvac_mode = mode
 
-        state = self.hass.states.get(climate_entity) if hasattr(self.hass, "states") and self.hass.states else None
+        real_eid = (
+            self.coordinator.get_real_entity_id(canon)
+            if hasattr(self.coordinator, "get_real_entity_id")
+            else (getattr(climate_ent, "entity_id", None) if climate_ent is not None else None) or canon
+        )
+        state = self.hass.states.get(real_eid) if hasattr(self.hass, "states") and self.hass.states else None
         if state is None:
-            _LOGGER.warning("Climate entity %s not found, skipping", climate_entity)
+            _LOGGER.warning("Climate entity %s not found, skipping", real_eid)
             return
 
         current_mode = state.state
         if current_mode == mode:
             return
-        _LOGGER.debug("Setting %s → hvac_mode: %s", climate_entity, mode)
+        _LOGGER.debug("Setting %s → hvac_mode: %s", real_eid, mode)
         await self.hass.services.async_call(
             CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
-            {ATTR_ENTITY_ID: climate_entity, ATTR_HVAC_MODE: mode},
+            {ATTR_ENTITY_ID: real_eid, ATTR_HVAC_MODE: mode},
             blocking=True,
         )

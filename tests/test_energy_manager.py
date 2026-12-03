@@ -465,6 +465,10 @@ async def test_central_heat_pump_backend_and_bivalent_orchestrator(mock_hass, mo
 
     await orch._async_update_boiler()
     boiler_backend.async_update.assert_called_with(0.0, None, False)
+    # First tick during HEAT->COOL reversal enforces compressor dwell before enabling COOL
+    assert "mode reversal" in hp_backend.status_reason
+    hp_backend._last_switch_time -= hp_backend.min_cycle_off + 1.0
+    await orch._async_update_boiler()
     assert any(
         c[0][0] == "climate" and c[0][1] == "set_hvac_mode" and c[0][2]["hvac_mode"] == "cool"
         for c in mock_hass.services.async_call.call_args_list

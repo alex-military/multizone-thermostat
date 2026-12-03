@@ -200,7 +200,10 @@ class AntiSeizeManager:
                         _LOGGER.debug("Skipping zone %s (cooling_only split)", climate_id)
                         continue
 
-                state = self.hass.states.get(climate_id)
+                get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                resolved = get_real(climate_id) if callable(get_real) else None
+                real_id = resolved if isinstance(resolved, str) and resolved else climate_id
+                state = self.hass.states.get(real_id)
                 if state:
                     self._pre_anti_seize_state[climate_id] = state.state
                     if hasattr(self.coordinator, "get_zone_demand"):
@@ -260,10 +263,17 @@ class AntiSeizeManager:
             _LOGGER.warning("Anti-seize routine was cancelled! Initiating emergency shutdown of boiler and valves.")
 
             async def _emergency_cleanup():
-                if self._has_active_frost_emergency():
-                    return
-                await self._turn_boiler_off()
+                frost_mgr = getattr(self.coordinator, "frost_manager", None)
+                any_frost = self._has_active_frost_emergency()
+                if not any_frost:
+                    await self._turn_boiler_off()
                 for climate_id, old_state in self._pre_anti_seize_state.items():
+                    if (
+                        frost_mgr is not None
+                        and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None))
+                        and frost_mgr.is_zone_in_frost_emergency(climate_id) is True
+                    ):
+                        continue
                     if hasattr(self.coordinator, "set_zone_demand") and climate_id in self._pre_anti_seize_demand:
                         self.coordinator.set_zone_demand(climate_id, self._pre_anti_seize_demand[climate_id])
                     await self.coordinator._async_set_hvac_mode(climate_id, old_state)

@@ -336,18 +336,28 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             master_on = True
 
         if self._hvac_mode == HVACMode.COOL:
-            if not master_on or not self.can_cool:
+            if not self.can_cool:
                 return HVACAction.IDLE
-            if split_mgr and (split_mgr.is_split_active(self._zone_id) or split_mgr.is_local_manual_on(self._zone_id)):
-                return HVACAction.COOLING
-            if coord.get_zone_demand(self._zone_id) > 0:
+            if split_mgr is not None:
+                try:
+                    if (
+                        split_mgr.is_split_active(self._zone_id) is True
+                        or split_mgr.is_local_manual_on(self._zone_id) is True
+                    ):
+                        return HVACAction.COOLING
+                except AttributeError:
+                    pass
+            if master_on and coord.get_zone_demand(self._zone_id) > 0:
                 return HVACAction.COOLING
             return HVACAction.IDLE
 
         # Heating mode
         if split_mgr is not None:
             try:
-                if split_mgr.is_split_active(self._zone_id) or split_mgr.is_local_manual_on(self._zone_id):
+                if (
+                    split_mgr.is_split_active(self._zone_id) is True
+                    or split_mgr.is_local_manual_on(self._zone_id) is True
+                ):
                     return HVACAction.HEATING
             except AttributeError:
                 pass
@@ -557,10 +567,14 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 except AttributeError:
                     pass
         else:
-            if not master_on and split_mgr is not None:
+            zone_mode = coord.get_zone_mode(zone_id) if hasattr(coord, "get_zone_mode") else None
+            if not master_on and zone_mode != "bypass" and split_mgr is not None:
                 try:
                     if split_mgr.has_split(zone_id):
-                        split_mgr.set_local_manual_on(zone_id, True)
+                        sp_info = split_mgr.get_split_info(zone_id)
+                        sp_role = sp_info.get("split_role", "heat_cool") if isinstance(sp_info, dict) else "heat_cool"
+                        mode_ok = (hvac_mode != HVACMode.HEAT) or (sp_role != "cooling_only")
+                        split_mgr.set_local_manual_on(zone_id, mode_ok)
                 except AttributeError:
                     pass
 
@@ -961,12 +975,16 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
 
     async def _async_pwm_tick(self, now: Any) -> None:
         """Evaluate local PWM for switches."""
-        if await self._sync_manager.async_pwm_tick(self._hvac_mode):
+        master_mode = getattr(self._coordinator, "master_hvac_mode", None)
+        eff_mode = HVACMode.COOL if master_mode in ("cool", HVACMode.COOL) else self._hvac_mode
+        if await self._sync_manager.async_pwm_tick(eff_mode):
             self.async_write_ha_state()
 
     async def _async_valve_tick(self, now: Any) -> None:
         """Evaluate and synchronize proportional valves."""
-        await self._sync_manager.async_sync_proportional_valves(self._hvac_mode)
+        master_mode = getattr(self._coordinator, "master_hvac_mode", None)
+        eff_mode = HVACMode.COOL if master_mode in ("cool", HVACMode.COOL) else self._hvac_mode
+        await self._sync_manager.async_sync_proportional_valves(eff_mode)
 
     async def _async_ext_temp_heartbeat_tick(self, now: Any) -> None:
         """Periodically refresh external temperature feed and fallback source on TRVs."""

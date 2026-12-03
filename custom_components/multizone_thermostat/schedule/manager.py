@@ -32,6 +32,7 @@ from ..const import (
     MAX_SMART_START_HOURS,
     SCHEDULE_DAYS,
     ZONE_MODE_BYPASS,
+    is_diagnostic_zone,
     make_zone_entity_id,
     resolve_zone_id_safe,
 )
@@ -421,6 +422,7 @@ class ScheduleProfileManager:
         else:
             climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
             self.manual_overrides.pop(climate_id, None)
+        await self.async_save_to_storage()
         await self.async_evaluate_schedule(now)
         self._notify_climates()
 
@@ -549,7 +551,10 @@ class ScheduleProfileManager:
                             if sr_zones is None:
                                 await zone_mgr.async_set_global_preset(sr_preset)
                             else:
-                                cur_gp = getattr(zone_mgr, "current_global_preset", None)
+                                from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
+                                from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
+                                from ..const import from_celsius
+
                                 for cid in sr_zones:
                                     if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(cid):
                                         continue
@@ -561,14 +566,26 @@ class ScheduleProfileManager:
                                     if z_mode == ZONE_MODE_BYPASS:
                                         continue
                                     sr_target = self._resolve_preset_temp(sr_preset, cid, hvac_mode=master_mode)
-                                    if cur_gp and cur_gp != "none" and hasattr(zone_mgr, "update_preset_temperature"):
-                                        try:
-                                            if master_mode == "cool":
-                                                zone_mgr.update_preset_temperature(cur_gp, cid, sr_target, hvac_mode="cool")
-                                            else:
-                                                zone_mgr.update_preset_temperature(cur_gp, cid, sr_target)
-                                        except TypeError:
-                                            zone_mgr.update_preset_temperature(cur_gp, cid, sr_target)
+                                    if sr_target is None:
+                                        continue
+                                    t_val = float(sr_target)
+                                    climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(cid)
+                                    apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+                                    if inspect.iscoroutinefunction(apply_fn):
+                                        await apply_fn(t_val)
+                                    else:
+                                        if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
+                                            climate_ent._target_temperature = t_val
+                                        get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                                        resolved = get_real(cid) if callable(get_real) else None
+                                        real_cid = resolved if isinstance(resolved, str) and resolved else cid
+                                        if hasattr(self.hass, "services") and self.hass.services:
+                                            await self.hass.services.async_call(
+                                                CLIMATE_DOMAIN,
+                                                SERVICE_SET_TEMPERATURE,
+                                                {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
+                                                blocking=False,
+                                            )
                     self.smart_return = None
                     await self.async_save_to_storage()
                     self._record_diag(
@@ -629,6 +646,8 @@ class ScheduleProfileManager:
         scheduled_zone_presets: list[str] = []
 
         for zone in zones:
+            if is_diagnostic_zone(zone):
+                continue
             climate_id = zone.get("climate_id") or make_zone_entity_id(
                 zone.get(CONF_ZONE_NAME, "")
             )
@@ -782,7 +801,7 @@ class ScheduleProfileManager:
 
         preset_synced = False
         if (
-            (self.scheduler_enabled or sr_plan)
+            self.scheduler_enabled
             and scheduled_zone_presets
             and zone_manager is not None
             and not is_geofence_away

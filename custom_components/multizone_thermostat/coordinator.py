@@ -120,6 +120,22 @@ class MultizoneCoordinator:
         """Resolve an HA-localized or aliased entity_id back to its canonical zone id."""
         return self._entity_id_aliases.get(climate_id, climate_id)
 
+    def get_real_entity_id(self, climate_id: str) -> str:
+        """Resolve a canonical or aliased zone id to the live Home Assistant entity_id."""
+        canon = self.resolve_zone_id(climate_id)
+        entities = getattr(self, "_climate_entities", None)
+        if isinstance(entities, dict):
+            ent = entities.get(canon)
+            ent_id = getattr(ent, "entity_id", None) if ent is not None else None
+            if isinstance(ent_id, str) and ent_id:
+                return ent_id
+        aliases = getattr(self, "_entity_id_aliases", None)
+        if isinstance(aliases, dict):
+            for real_id, mapped_canon in aliases.items():
+                if mapped_canon == canon and isinstance(real_id, str) and real_id:
+                    return real_id
+        return canon
+
     def register_pid_listener(self, callback_fn) -> None:
         """Register a PID/autotuner UI entity listener."""
         if callback_fn not in self._pid_listeners:
@@ -597,6 +613,14 @@ class MultizoneCoordinator:
         if isinstance(policy, CoolingPolicy):
             return policy.can_zone_cool(climate_id)
         return CoolingPolicy(self).can_zone_cool(climate_id)
+
+    def can_zone_hydronic_cool(self, climate_id: str) -> bool:
+        """Return True if zone supports central hydronic cooling."""
+        from .cooling_policy import CoolingPolicy
+        policy = getattr(self, "cooling_policy", None)
+        if isinstance(policy, CoolingPolicy):
+            return policy.can_zone_hydronic_cool(climate_id)
+        return CoolingPolicy(self).can_zone_hydronic_cool(climate_id)
 
     def get_zone_cooling_rate(self, climate_id: str) -> float:
         """Return cooling rate for a zone from schedule_manager or thermal observer."""

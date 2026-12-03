@@ -31,14 +31,36 @@ from .const import (
     CONF_ZONE_TEMP_SENSOR,
     CONF_ZONE_HUMIDITY_SENSOR,
     CONF_ZONE_WINDOW_SENSOR,
+    from_celsius,
     get_zone_role,
     is_diagnostic_zone,
     make_zone_entity_id,
     make_via_device_kwargs,
     make_zone_device_info,
+    to_celsius,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _tracked_zone_entities(coordinator: Any, climate_id: str, include_diag_temp: bool = False) -> list[str]:
+    """Return deduplicated entity IDs to track for a zone (including renamed IDs and diag sensors)."""
+    tracked: list[str] = []
+    if isinstance(climate_id, str) and climate_id:
+        tracked.append(climate_id)
+    get_real = getattr(coordinator, "get_real_entity_id", None) if coordinator is not None else None
+    if callable(get_real):
+        resolved = get_real(climate_id)
+        if isinstance(resolved, str) and resolved and resolved not in tracked:
+            tracked.append(resolved)
+    if include_diag_temp and coordinator is not None:
+        zm = getattr(coordinator, "zone_manager", None)
+        zone_conf = zm.get_zone(climate_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if isinstance(zone_conf, dict) and is_diagnostic_zone(zone_conf):
+            t_sensor = zone_conf.get(CONF_ZONE_TEMP_SENSOR) or zone_conf.get("temp_sensor")
+            if isinstance(t_sensor, str) and t_sensor and t_sensor not in tracked:
+                tracked.append(t_sensor)
+    return tracked
 
 
 def _is_fahrenheit_system(hass: Any) -> bool:
@@ -147,8 +169,8 @@ class DemandSensor(SensorEntity):
         self.async_on_remove(
             async_track_state_change_event(
                 self.hass,
-                [self._climate_entity_id],
-                self._async_on_climate_change
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id),
+                self._async_on_climate_change,
             )
         )
         
@@ -250,8 +272,8 @@ class AutotuneSensor(SensorEntity):
         self.async_on_remove(
             async_track_state_change_event(
                 self.hass,
-                [self._climate_entity_id],
-                self._async_on_climate_change
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id),
+                self._async_on_climate_change,
             )
         )
         if hasattr(self._coordinator, "register_pid_listener"):
@@ -288,7 +310,9 @@ class ThermalSensorBase(SensorEntity):
         await super().async_added_to_hass()
         self.async_on_remove(
             async_track_state_change_event(
-                self.hass, [self._climate_entity_id], self._async_on_climate_change
+                self.hass,
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id, include_diag_temp=True),
+                self._async_on_climate_change,
             )
         )
 
@@ -534,7 +558,7 @@ class MultizoneMasterDemandSensor(SensorEntity):
             except (KeyError, AttributeError, TypeError, ValueError):
                 pass
 
-        w_id = getattr(self._coordinator, "weather_sensor", None)
+        w_id = getattr(self._coordinator, "weather_sensor_id", None) or getattr(self._coordinator, "weather_sensor", None)
         if isinstance(w_id, str) and w_id not in ("", "none") and self.hass is not None and hasattr(self.hass, "states"):
             w_st = self.hass.states.get(w_id)
             if w_st is not None and getattr(w_st, "state", None) not in ("unavailable", "unknown", None):
@@ -542,7 +566,9 @@ class MultizoneMasterDemandSensor(SensorEntity):
                     w_attrs = getattr(w_st, "attributes", None) or {}
                     raw_out = w_attrs.get("temperature") if w_id.startswith("weather.") else w_st.state
                     if raw_out is not None:
-                        attrs["outdoor_temp"] = round(float(raw_out), 1)
+                        w_unit = (w_attrs.get("temperature_unit") or w_attrs.get("unit_of_measurement")) if hasattr(w_attrs, "get") else None
+                        c_out = to_celsius(float(raw_out), w_unit, self.hass)
+                        attrs["outdoor_temp"] = round(from_celsius(c_out, hass=self.hass), 1)
                 except (ValueError, TypeError):
                     pass
 
@@ -551,8 +577,9 @@ class MultizoneMasterDemandSensor(SensorEntity):
             try:
                 if hasattr(energy_mgr, "is_solar_boost_active") and callable(energy_mgr.is_solar_boost_active):
                     attrs["solar_boost_active"] = bool(energy_mgr.is_solar_boost_active())
-                soc_val = getattr(energy_mgr, "_last_battery_soc", None)
-                if isinstance(soc_val, (int, float)):
+                soc_fn = getattr(energy_mgr, "get_battery_soc", None)
+                soc_val = soc_fn() if callable(soc_fn) else getattr(energy_mgr, "_last_battery_soc", None)
+                if isinstance(soc_val, (int, float)) and not isinstance(soc_val, bool):
                     attrs["battery_soc"] = round(float(soc_val), 1)
             except (AttributeError, TypeError, ValueError):
                 pass

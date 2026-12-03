@@ -107,6 +107,8 @@ class CentralHeatPumpBackend(BoilerBackend):
         self.min_cycle_off: float = self._to_seconds(raw_off)
         self._last_switch_time: float = 0.0
         self._current_running_state: bool = False
+        self._current_running_mode: str | None = None
+        self._running_state_synced: bool = False
 
     @staticmethod
     def _to_seconds(val: Any) -> float:
@@ -545,13 +547,55 @@ class CentralHeatPumpBackend(BoilerBackend):
 
         domain = self.hp_entity.split(".")[0] if "." in self.hp_entity else self.hp_type
         st = self._get_state(self.hp_entity)
+        st_raw_state = getattr(st, "state", None) if st is not None else None
+        if st is not None and isinstance(st_raw_state, str) and st_raw_state in ("unavailable", "unknown"):
+            _LOGGER.debug("HeatPump %s is %s, skipping state machine update", self.hp_entity, st_raw_state)
+            self._status_reason = f"OFF - Entity {self.hp_entity} {st_raw_state}"
+            if not wanted_on and self.ch_switch:
+                sw_st = self._get_state(self.ch_switch)
+                if sw_st is not None and getattr(sw_st, "state", None) == "on":
+                    try:
+                        await self.hass.services.async_call(
+                            "switch",
+                            "turn_off",
+                            {"entity_id": self.ch_switch},
+                            blocking=False,
+                        )
+                    except Exception as err:
+                        _LOGGER.error("Failed to turn off HP CH switch %s: %s", self.ch_switch, err)
+            return
 
-        # Anti-short-cycling guard for heat pump compressor (L3 / ORACLE-3)
+        if not getattr(self, "_running_state_synced", False) and st is not None and isinstance(st_raw_state, str):
+            self._running_state_synced = True
+            if not self._current_running_state and self._is_currently_on(self.hp_entity):
+                self._current_running_state = True
+                if st_raw_state in (HVAC_MODE_COOL, "cool", HVAC_MODE_HEAT, "heat"):
+                    self._current_running_mode = HVAC_MODE_COOL if st_raw_state in (HVAC_MODE_COOL, "cool") else HVAC_MODE_HEAT
+                else:
+                    self._current_running_mode = None
+
+        # Anti-short-cycling guard & safe mode-reversal dwell for heat pump compressor (L3 / ORACLE-3)
         now = time.monotonic()
         elapsed = now - self._last_switch_time if self._last_switch_time > 0 else 99999.0
         hold_active = False
+        target_mode_norm = HVAC_MODE_COOL if hvac_mode in (HVAC_MODE_COOL, "cool") else HVAC_MODE_HEAT
+        curr_mode_norm = getattr(self, "_current_running_mode", None)
+        mode_reversal = (
+            self._current_running_state
+            and curr_mode_norm is not None
+            and hvac_mode in (HVAC_MODE_HEAT, HVAC_MODE_COOL, "heat", "cool")
+            and curr_mode_norm != target_mode_norm
+        )
 
-        if wanted_on and not self._current_running_state:
+        if mode_reversal:
+            # Never reverse 4-way valve during HOLD_ON or without min_cycle_off dwell
+            self._last_switch_time = now
+            self._current_running_state = False
+            self._current_running_mode = None
+            wanted_on = False
+            hold_active = True
+            self._status_reason = f"HOLD_OFF - PDC mode reversal ({curr_mode_norm}->{target_mode_norm}) dwell"
+        elif wanted_on and not self._current_running_state:
             if elapsed < self.min_cycle_off and not frost_emergency:
                 rem = self.min_cycle_off - elapsed
                 self._status_reason = f"HOLD_OFF - PDC anti-short-cycle: {rem:.0f}s"
@@ -566,6 +610,7 @@ class CentralHeatPumpBackend(BoilerBackend):
             else:
                 self._last_switch_time = now
                 self._current_running_state = False
+                self._current_running_mode = None
 
         if hvac_mode in (HVAC_MODE_COOL, "cool"):
             # In cooling mode: apply dew point condensation protection (L4)
@@ -650,7 +695,7 @@ class CentralHeatPumpBackend(BoilerBackend):
             else:
                 self._trv_wait_start = None
 
-            if self.valve_delay > 0 and is_cold_start:
+            if self.valve_delay > 0 and is_cold_start and not frost_emergency and peak_zone != "Anti-Seize":
                 now_mono = time.monotonic()
                 if self._valve_delay_start is None:
                     self._valve_delay_start = now_mono
@@ -670,6 +715,7 @@ class CentralHeatPumpBackend(BoilerBackend):
             if not self._current_running_state:
                 self._last_switch_time = time.monotonic()
                 self._current_running_state = True
+            self._current_running_mode = target_mode_norm
 
             if not hold_active:
                 self._status_reason = (
@@ -729,6 +775,7 @@ class CentralHeatPumpBackend(BoilerBackend):
         if self._current_running_state:
             self._last_switch_time = time.monotonic()
         self._current_running_state = False
+        self._current_running_mode = None
         self._trv_wait_start = None
         self._valve_delay_start = None
         self._status_reason = "OFF - Emergency/Master OFF"
