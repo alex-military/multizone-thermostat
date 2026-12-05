@@ -218,13 +218,41 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
     def hvac_mode(self) -> HVACMode:
         return self._hvac_mode
 
+    def _is_switch_only_idle(self, demand: float, is_cooling: bool = False) -> bool:
+        """Return True when a switch-only zone is closed on trickle/overshoot demand."""
+        if not self._switches or self._climates or self._valves:
+            return False
+        if self._sync_manager.local_pwm_state is True:
+            return False
+        local_pwm = getattr(self._sync_manager, "_local_pwm", None)
+        min_eff_fn = getattr(local_pwm, "min_effective_demand", None)
+        if callable(min_eff_fn):
+            raw_floor = min_eff_fn()
+            if isinstance(raw_floor, (int, float)) and not isinstance(raw_floor, bool):
+                if float(raw_floor) > 0.0 and demand < float(raw_floor):
+                    return True
+        cur = self._current_temperature
+        tgt = self.target_temperature
+        if (
+            isinstance(cur, (int, float))
+            and not isinstance(cur, bool)
+            and isinstance(tgt, (int, float))
+            and not isinstance(tgt, bool)
+            and demand < 25.0
+        ):
+            if is_cooling and cur <= tgt - 0.05:
+                return True
+            if not is_cooling and cur >= tgt + 0.05:
+                return True
+        return False
+
     @property
     def hvac_action(self) -> HVACAction:
         if self._hvac_mode == HVACMode.OFF:
             return HVACAction.OFF
-            
+
         demand = self._coordinator.get_zone_demand(self.entity_id)
-        if demand > 0:
+        if demand > 0 and not self._is_switch_only_idle(demand, is_cooling=False):
             return HVACAction.HEATING
         return HVACAction.IDLE
 
@@ -661,7 +689,11 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
 
     async def _async_pwm_tick(self, now: Any) -> None:
         """Evaluate local PWM for switches."""
-        if await self._sync_manager.async_pwm_tick(self._hvac_mode):
+        if await self._sync_manager.async_pwm_tick(
+            self._hvac_mode,
+            current_temp=self._current_temperature,
+            target_temp=self.target_temperature,
+        ):
             self.async_write_ha_state()
 
     async def _async_valve_tick(self, now: Any) -> None:

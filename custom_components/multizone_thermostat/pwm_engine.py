@@ -45,16 +45,22 @@ class PWMEngine:
         if min_off is not None:
             self.min_off = min_off
 
+    def min_effective_demand(self) -> float:
+        """Return trickle-demand floor below which PWM forces output to 0%."""
+        max_cycle = self.pwm_interval * 4.0
+        if self.min_on > 0.0 and max_cycle > 0.0:
+            return (100.0 * self.min_on / max_cycle) * 0.25
+        return 0.0
+
     def calculate(self, demand: float) -> bool:
         """Calculate the current ON/OFF state based on demand (0-100)."""
         now = time.monotonic()
         max_cycle = self.pwm_interval * 4
 
         # Zero out negligible trickle demand far below achievable min_on duty cycle
-        if 0.0 < demand < self.CONTINUOUS_ON_THRESHOLD and self.min_on > 0.0 and max_cycle > 0.0:
-            min_effective_demand = (100.0 * self.min_on / max_cycle) * 0.25
-            if demand < min_effective_demand:
-                demand = 0.0
+        min_effective = self.min_effective_demand()
+        if 0.0 < demand < self.CONTINUOUS_ON_THRESHOLD and min_effective > 0.0 and demand < min_effective:
+            demand = 0.0
 
         prev_demand = getattr(self, "_prev_demand", 0.0)
         rising_from_idle = prev_demand <= 0.0 and demand > 0.0

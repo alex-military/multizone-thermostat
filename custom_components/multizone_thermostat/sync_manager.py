@@ -141,7 +141,13 @@ class ZoneSyncManager:
 
         min_on_s = float(getattr(coordinator, "_min_cycle_on", DEFAULT_MIN_CYCLE_ON)) * 60.0
         min_off_s = float(getattr(coordinator, "_min_cycle_off", DEFAULT_MIN_CYCLE_OFF)) * 60.0
-        self._local_pwm = PWMEngine(pwm_interval=900.0, min_on=min_on_s, min_off=min_off_s)
+        self._base_pwm_interval = 900.0
+        self._local_pwm = PWMEngine(
+            pwm_interval=self._base_pwm_interval,
+            min_on=min_on_s,
+            min_off=min_off_s,
+            phase_locked=True,
+        )
         self._local_pwm_state = False
         self._last_pwm_change: float = time.monotonic()
 
@@ -1002,34 +1008,162 @@ class ZoneSyncManager:
                 except Exception as err:
                     _LOGGER.error("Error syncing TRV %s in zone %s: %s", trv, self._zone_name, err)
 
-    async def async_pwm_tick(self, master_hvac_mode: HVACMode) -> bool:
+    def _get_relay_boiler_pwm(
+        self, is_cooling: bool = False
+    ) -> tuple[PWMEngine | None, float, bool, float]:
+        """Return active relay boiler PWM engine, peak demand, state, and last change time."""
+        if is_cooling:
+            return None, 0.0, False, 0.0
+
+        bb = getattr(self._coordinator, "boiler_backend", None)
+        if bb is None or getattr(bb, "is_modulating", False) is True:
+            return None, 0.0, False, 0.0
+
+        boiler_pwm = getattr(bb, "_boiler_pwm", None)
+        if not isinstance(boiler_pwm, PWMEngine):
+            return None, 0.0, False, 0.0
+
+        raw_demand = getattr(bb, "_last_demand", 0.0)
+        boiler_demand = (
+            float(raw_demand)
+            if isinstance(raw_demand, (int, float)) and not isinstance(raw_demand, bool)
+            else 0.0
+        )
+        boiler_on = bool(boiler_pwm.current_state)
+        raw_change = getattr(bb, "_last_boiler_change", 0.0)
+        last_boiler_change = (
+            float(raw_change)
+            if isinstance(raw_change, (int, float)) and not isinstance(raw_change, bool)
+            else 0.0
+        )
+        return boiler_pwm, boiler_demand, boiler_on, last_boiler_change
+
+    async def async_pwm_tick(
+        self,
+        master_hvac_mode: HVACMode,
+        current_temp: float | None = None,
+        target_temp: float | None = None,
+    ) -> bool:
         """Evaluate local PWM for switches. Returns True if state changed."""
         if not self._switches:
             return False
 
         min_on_s = float(getattr(self._coordinator, "_min_cycle_on", DEFAULT_MIN_CYCLE_ON)) * 60.0
         min_off_s = float(getattr(self._coordinator, "_min_cycle_off", DEFAULT_MIN_CYCLE_OFF)) * 60.0
-        self._local_pwm.set_params(min_on=min_on_s, min_off=min_off_s)
 
         now = time.monotonic()
-        if self._is_safety_open_override() and master_hvac_mode not in (HVACMode.COOL, "cool"):
+        is_cooling = master_hvac_mode in (HVACMode.COOL, "cool")
+        boiler_pwm, boiler_demand, boiler_on, last_boiler_change = self._get_relay_boiler_pwm(
+            is_cooling=is_cooling
+        )
+        target_interval = (
+            max(self._base_pwm_interval, float(boiler_pwm.pwm_interval))
+            if boiler_pwm is not None
+            else self._base_pwm_interval
+        )
+        self._local_pwm.set_params(pwm_interval=target_interval, min_on=min_on_s, min_off=min_off_s)
+
+        if self._is_safety_open_override() and not is_cooling:
             new_pwm_state = True
         elif master_hvac_mode == HVACMode.OFF:
             new_pwm_state = False
+            self._local_pwm.current_state = False
+            self._local_pwm._in_off_phase = False
         else:
-            demand = self._coordinator.get_zone_demand(self._entity_id)
-            wanted_state = self._local_pwm.calculate(demand)
-            new_pwm_state = wanted_state
+            demand = float(self._coordinator.get_zone_demand(self._entity_id))
+            trickle_floor = self._local_pwm.min_effective_demand()
+            elapsed = now - self._last_pwm_change
 
-            # Protect direct valve switches against short cycling across fluctuating demand
-            if wanted_state != self._local_pwm_state:
-                elapsed = now - self._last_pwm_change
-                if self._local_pwm_state is True and not wanted_state:
-                    if demand > 0.0 and min_on_s > 0.0 and elapsed < min_on_s:
-                        new_pwm_state = True
-                elif self._local_pwm_state is False and wanted_state:
-                    if demand < 99.0 and min_off_s > 0.0 and elapsed < min_off_s:
-                        new_pwm_state = False
+            is_overshooting = False
+            if (
+                isinstance(current_temp, (int, float))
+                and not isinstance(current_temp, bool)
+                and isinstance(target_temp, (int, float))
+                and not isinstance(target_temp, bool)
+            ):
+                is_overshooting = (
+                    current_temp <= target_temp - 0.05
+                    if is_cooling
+                    else current_temp >= target_temp + 0.05
+                )
+
+            boiler_in_min_on = (
+                boiler_pwm is not None
+                and boiler_on
+                and min_on_s > 0.0
+                and last_boiler_change > 0.0
+                and (now - last_boiler_change) < min_on_s
+            )
+            sole_peak_on_locked_boiler = (
+                boiler_in_min_on
+                and boiler_demand > 0.0
+                and demand >= boiler_demand - 2.0
+            )
+
+            if is_overshooting and demand < 25.0:
+                if self._local_pwm_state is False:
+                    new_pwm_state = False
+                    self._local_pwm.current_state = False
+                    self._local_pwm._prev_demand = 0.0
+                    self._local_pwm._in_off_phase = False
+                elif not sole_peak_on_locked_boiler and (
+                    demand <= 0.0 or elapsed >= min(60.0, min_on_s)
+                ):
+                    new_pwm_state = False
+                    self._local_pwm.current_state = False
+                    self._local_pwm._in_off_phase = True
+                else:
+                    new_pwm_state = True
+            elif (
+                boiler_pwm is not None
+                and boiler_demand > 0.0
+                and demand > 0.0
+                and demand >= max(trickle_floor, boiler_demand - 2.0)
+            ):
+                # Relay boiler already modulates at peak demand; keep peak zone valve open
+                new_pwm_state = True
+                self._local_pwm.current_state = True
+                self._local_pwm._in_off_phase = False
+                self._local_pwm._prev_demand = demand
+                self._local_pwm.cycle_start_time = boiler_pwm.cycle_start_time
+            else:
+                wanted_state = self._local_pwm.calculate(demand)
+                if (
+                    boiler_pwm is not None
+                    and boiler_demand > 0.0
+                    and boiler_demand < PWMEngine.CONTINUOUS_ON_THRESHOLD
+                    and not boiler_on
+                    and self._local_pwm_state is False
+                    and wanted_state is True
+                ):
+                    new_pwm_state = False
+                    self._local_pwm.current_state = False
+                    self._local_pwm._in_off_phase = False
+                    self._local_pwm._prev_demand = 0.0
+                else:
+                    new_pwm_state = wanted_state
+                    if (
+                        boiler_pwm is not None
+                        and boiler_on
+                        and self._local_pwm_state is False
+                        and wanted_state is True
+                    ):
+                        rem_on = self._local_pwm.time_on - (now - boiler_pwm.cycle_start_time)
+                        min_required = min(min_on_s, self._local_pwm.time_on)
+                        if (
+                            0.0 <= (now - boiler_pwm.cycle_start_time) < self._local_pwm.time_on
+                            and rem_on >= min_required - 1e-6
+                        ):
+                            self._local_pwm.cycle_start_time = boiler_pwm.cycle_start_time
+
+                    # Protect direct valve switches against short cycling across fluctuating demand
+                    if wanted_state != self._local_pwm_state:
+                        if self._local_pwm_state is True and not wanted_state:
+                            if demand > 0.0 and min_on_s > 0.0 and elapsed < min_on_s:
+                                new_pwm_state = True
+                        elif self._local_pwm_state is False and wanted_state:
+                            if demand < 99.0 and min_off_s > 0.0 and elapsed < min_off_s:
+                                new_pwm_state = False
 
         changed = new_pwm_state != self._local_pwm_state
         if changed:
