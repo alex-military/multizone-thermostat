@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.0.34] - 2026-12-05
+### Fix: OpenTherm `unknown` Recovery (#23), TRV Disabled-Calibration Sync (#24), Anti-Short-Cycling (#22) & Scheduler i18n
+- **OpenTherm Gateway `unknown` State Recovery (`boiler/opentherm_backend.py`) (#23)**:
+  - Proceed with setpoint/mode updates (`number.set_value`, `climate.set_temperature`/`set_hvac_mode`, `water_heater.turn_on`) and `ch_switch` commands when the OpenTherm entity recovers in `"unknown"` state after a gateway restart, while still skipping truly `"unavailable"` entities.
+- **OpenTherm Anti-Short-Cycling (`boiler/opentherm_backend.py`, `coordinator.py`) (#22)**:
+  - Wired `Min Cycle ON` / `Min Cycle OFF` cycle dwell protection (`HOLD_ON` at minimum flow temperature, `HOLD_OFF` dwell) on `OFF <-> ON` transitions while keeping continuous modulation free while firing.
+- **TRV Direct Setpoint Sync with Calibration Disabled (`sync_manager.py`) (#24)**:
+  - Prevented virtual setpoint offset compensation (`trv_curr - master_curr`) from shifting TRV targets in `Standard (direct setpoint)` mode when `TRV Calibration Mode` is set to `Disabled`, while preserving bounded overdrive in `Demand-Driven` mode; recorded `_pending_trv_targets` before dispatching `climate.set_temperature`.
+- **Frontend Card 6-Language i18n (`frontend/src/`, rebuilt bundles)**:
+  - Replaced remaining hardcoded Italian strings across the Scheduler time-slot editor modal (`openSlotModal`), baseline/preset selectors, and Preset Card (`it`, `en`, `ru`, `fr`, `de`, `es`).
+- **Automated Tests**:
+  - Added `tests/test_issues_23_24_ot_unknown_and_trv_sync.py` and `tests/test_opentherm_anti_short_cycle.py` (`322 passed`).
+
 ## [6.0.33] - 2026-12-03
 ### Fix: Comprehensive Codebase, Safety, Diagnostics, Schedule & Frontend Audit
 - **Control Loop, Thermal Math, PWM & Autotune (`thermal_model.py`, `pwm_engine.py`, `zone_controller.py`, `autotune.py`)**:

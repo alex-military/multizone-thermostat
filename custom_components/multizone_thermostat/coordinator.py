@@ -222,6 +222,8 @@ class MultizoneCoordinator:
                 self.opentherm_max_temp,
                 self.opentherm_ch_switch,
                 int(getattr(self, "_valve_delay", 0)),
+                min_cycle_on=self._min_cycle_on,
+                min_cycle_off=self._min_cycle_off,
             )
         else:
             self.boiler_backend = RelayBoilerBackend(

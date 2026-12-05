@@ -200,7 +200,36 @@ sched_nav_title: "Programmazione",
     pid_modal_scale_note: "Scala uscita 0–100% con dt in secondi (es. Kp = 100 → 100% di richiesta con 1 °C di errore; Kd = 0 per solo PI).",
     pid_modal_seed_save: "Imposta Baseline",
     sched_all_zones_row: "Tutte le Zone (Generale)",
-    sched_base_tag: "Base"
+    sched_base_tag: "Base",
+    sched_edit_slot: "Modifica Fascia Oraria",
+    sched_new_slot: "Nuova Fascia Oraria",
+    sched_time_duration: "Orario e Durata:",
+    sched_duration: "Durata:",
+    sched_start_time: "Orario Inizio",
+    sched_end_time: "Orario Fine",
+    sched_quick_duration: "Durata rapida:",
+    sched_days_apply: "Giorni di Applicazione:",
+    sched_weekdays_short: "Lun-Ven",
+    sched_weekend_short: "Sab-Dom",
+    sched_all_days: "Tutti",
+    sched_general_preset_label: "Preset Generale della Fascia:",
+    sched_general_preset_desc: "Preset principale applicato a tutte le stanze per questa fascia:",
+    sched_zone_exceptions_label: "Eccezioni per Singole Zone (Opzionale):",
+    sched_zone_exceptions_desc: "Personalizza o escludi specifiche stanze mantenendo il resto dell'impianto sul Preset Generale:",
+    sched_follow_general: "Segui Preset Generale",
+    sched_no_change_baseline: "⏸️ Nessuna modifica / Baseline",
+    sched_delete_slot: "Elimina Fascia",
+    btn_cancel: "Annulla",
+    sched_save_slot: "💾 Salva Fascia",
+    sched_err_start_before_end: "L'orario di inizio deve precedere quello di fine!",
+    sched_err_select_day: "Seleziona almeno un giorno della settimana!",
+    day_mon_short: "Lun",
+    day_tue_short: "Mar",
+    day_wed_short: "Mer",
+    day_thu_short: "Gio",
+    day_fri_short: "Ven",
+    day_sat_short: "Sab",
+    day_sun_short: "Dom"
   },
   en: {
     enabled: "Enabled",
@@ -344,7 +373,36 @@ sched_nav_title: "Schedule",
     pid_modal_scale_note: "0–100% demand scale with dt in seconds (e.g. Kp = 100 → 100% demand per 1 °C error; Kd = 0 for PI-only).",
     pid_modal_seed_save: "Seed Baseline",
     sched_all_zones_row: "All Zones (General)",
-    sched_base_tag: "Base"
+    sched_base_tag: "Base",
+    sched_edit_slot: "Edit Time Slot",
+    sched_new_slot: "New Time Slot",
+    sched_time_duration: "Time & Duration:",
+    sched_duration: "Duration:",
+    sched_start_time: "Start Time",
+    sched_end_time: "End Time",
+    sched_quick_duration: "Quick duration:",
+    sched_days_apply: "Days of Week:",
+    sched_weekdays_short: "Mon-Fri",
+    sched_weekend_short: "Sat-Sun",
+    sched_all_days: "All",
+    sched_general_preset_label: "General Slot Preset:",
+    sched_general_preset_desc: "Main preset applied to all rooms during this time slot:",
+    sched_zone_exceptions_label: "Per-Zone Exceptions (Optional):",
+    sched_zone_exceptions_desc: "Customize or exclude specific rooms while keeping the rest of the system on the General Preset:",
+    sched_follow_general: "Follow General Preset",
+    sched_no_change_baseline: "⏸️ No change / Baseline",
+    sched_delete_slot: "Delete Slot",
+    btn_cancel: "Cancel",
+    sched_save_slot: "💾 Save Slot",
+    sched_err_start_before_end: "Start time must be earlier than end time!",
+    sched_err_select_day: "Please select at least one day of the week!",
+    day_mon_short: "Mon",
+    day_tue_short: "Tue",
+    day_wed_short: "Wed",
+    day_thu_short: "Thu",
+    day_fri_short: "Fri",
+    day_sat_short: "Sat",
+    day_sun_short: "Sun"
   },
   ru: {
     enabled: "Включено",
@@ -488,7 +546,36 @@ sched_nav_title: "Расписание",
     pid_modal_scale_note: "Шкала 0–100% запроса, dt в секундах (напр. Kp = 100 → 100% при ошибке 1 °C; Kd = 0 для PI).",
     pid_modal_seed_save: "Задать базу",
     sched_all_zones_row: "Все зоны (Общее)",
-    sched_base_tag: "База"
+    sched_base_tag: "База",
+    sched_edit_slot: "Изменить интервал",
+    sched_new_slot: "Новый интервал",
+    sched_time_duration: "Время и длительность:",
+    sched_duration: "Длительность:",
+    sched_start_time: "Время начала",
+    sched_end_time: "Время окончания",
+    sched_quick_duration: "Быстрая длительность:",
+    sched_days_apply: "Дни недели:",
+    sched_weekdays_short: "Пн-Пт",
+    sched_weekend_short: "Сб-Вс",
+    sched_all_days: "Все",
+    sched_general_preset_label: "Общий пресет интервала:",
+    sched_general_preset_desc: "Основной пресет для всех комнат в этом интервале:",
+    sched_zone_exceptions_label: "Исключения для отдельных зон (необязательно):",
+    sched_zone_exceptions_desc: "Настройте или исключите отдельные комнаты, оставив остальные на общем пресете:",
+    sched_follow_general: "Следовать общему пресету",
+    sched_no_change_baseline: "⏸️ Без изменений / База",
+    sched_delete_slot: "Удалить интервал",
+    btn_cancel: "Отмена",
+    sched_save_slot: "💾 Сохранить интервал",
+    sched_err_start_before_end: "Время начала должно быть раньше времени окончания!",
+    sched_err_select_day: "Выберите хотя бы один день недели!",
+    day_mon_short: "Пн",
+    day_tue_short: "Вт",
+    day_wed_short: "Ср",
+    day_thu_short: "Чт",
+    day_fri_short: "Пт",
+    day_sat_short: "Сб",
+    day_sun_short: "Вс"
   },
   fr: {
     enabled: "Activé",
@@ -631,7 +718,36 @@ sched_nav_title: "Programmation",
     pid_modal_scale_note: "Échelle de demande 0–100% avec dt en secondes (ex. Kp = 100 → 100% par 1 °C d'erreur ; Kd = 0 pour PI seul).",
     pid_modal_seed_save: "Définir la base",
     sched_all_zones_row: "Toutes les Zones (Général)",
-    sched_base_tag: "Base"
+    sched_base_tag: "Base",
+    sched_edit_slot: "Modifier le créneau",
+    sched_new_slot: "Nouveau créneau",
+    sched_time_duration: "Horaire et durée :",
+    sched_duration: "Durée :",
+    sched_start_time: "Heure de début",
+    sched_end_time: "Heure de fin",
+    sched_quick_duration: "Durée rapide :",
+    sched_days_apply: "Jours d'application :",
+    sched_weekdays_short: "Lun-Ven",
+    sched_weekend_short: "Sam-Dim",
+    sched_all_days: "Tous",
+    sched_general_preset_label: "Préréglage général du créneau :",
+    sched_general_preset_desc: "Préréglage principal appliqué à toutes les pièces sur ce créneau :",
+    sched_zone_exceptions_label: "Exceptions par zone (optionnel) :",
+    sched_zone_exceptions_desc: "Personnalisez ou excluez des pièces spécifiques tout en gardant le reste sur le préréglage général :",
+    sched_follow_general: "Suivre le préréglage général",
+    sched_no_change_baseline: "⏸️ Aucun changement / Base",
+    sched_delete_slot: "Supprimer le créneau",
+    btn_cancel: "Annuler",
+    sched_save_slot: "💾 Enregistrer",
+    sched_err_start_before_end: "L'heure de début doit précéder l'heure de fin !",
+    sched_err_select_day: "Veuillez sélectionner au moins un jour de la semaine !",
+    day_mon_short: "Lun",
+    day_tue_short: "Mar",
+    day_wed_short: "Mer",
+    day_thu_short: "Jeu",
+    day_fri_short: "Ven",
+    day_sat_short: "Sam",
+    day_sun_short: "Dim"
   },
   de: {
     enabled: "Aktiviert",
@@ -774,7 +890,36 @@ sched_nav_title: "Zeitplan",
     pid_modal_scale_note: "0–100% Bedarfsskala mit dt in Sekunden (z. B. Kp = 100 → 100% pro 1 °C Fehler; Kd = 0 für reinen PI).",
     pid_modal_seed_save: "Basis setzen",
     sched_all_zones_row: "Alle Zonen (Allgemein)",
-    sched_base_tag: "Basis"
+    sched_base_tag: "Basis",
+    sched_edit_slot: "Zeitfenster bearbeiten",
+    sched_new_slot: "Neues Zeitfenster",
+    sched_time_duration: "Zeit & Dauer:",
+    sched_duration: "Dauer:",
+    sched_start_time: "Startzeit",
+    sched_end_time: "Endzeit",
+    sched_quick_duration: "Schnellauswahl:",
+    sched_days_apply: "Wochentage:",
+    sched_weekdays_short: "Mo-Fr",
+    sched_weekend_short: "Sa-So",
+    sched_all_days: "Alle",
+    sched_general_preset_label: "Allgemeines Zeitfenster-Preset:",
+    sched_general_preset_desc: "Haupt-Preset für alle Räume in diesem Zeitfenster:",
+    sched_zone_exceptions_label: "Ausnahmen pro Zone (Optional):",
+    sched_zone_exceptions_desc: "Einzelne Räume anpassen oder ausschließen, während der Rest dem allgemeinen Preset folgt:",
+    sched_follow_general: "Allgemeinem Preset folgen",
+    sched_no_change_baseline: "⏸️ Keine Änderung / Basis",
+    sched_delete_slot: "Zeitfenster löschen",
+    btn_cancel: "Abbrechen",
+    sched_save_slot: "💾 Speichern",
+    sched_err_start_before_end: "Die Startzeit muss vor der Endzeit liegen!",
+    sched_err_select_day: "Bitte wählen Sie mindestens einen Wochentag aus!",
+    day_mon_short: "Mo",
+    day_tue_short: "Di",
+    day_wed_short: "Mi",
+    day_thu_short: "Do",
+    day_fri_short: "Fr",
+    day_sat_short: "Sa",
+    day_sun_short: "So"
   },
   es: {
     enabled: "Activado",
@@ -917,7 +1062,36 @@ sched_nav_title: "Programación",
     pid_modal_scale_note: "Escala 0–100% de demanda con dt en segundos (ej. Kp = 100 → 100% por 1 °C de error; Kd = 0 para solo PI).",
     pid_modal_seed_save: "Fijar Base",
     sched_all_zones_row: "Todas las Zonas (General)",
-    sched_base_tag: "Base"
+    sched_base_tag: "Base",
+    sched_edit_slot: "Editar franja horaria",
+    sched_new_slot: "Nueva franja horaria",
+    sched_time_duration: "Horario y duración:",
+    sched_duration: "Duración:",
+    sched_start_time: "Hora de inicio",
+    sched_end_time: "Hora de fin",
+    sched_quick_duration: "Duración rápida:",
+    sched_days_apply: "Días de aplicación:",
+    sched_weekdays_short: "Lun-Vie",
+    sched_weekend_short: "Sáb-Dom",
+    sched_all_days: "Todos",
+    sched_general_preset_label: "Preajuste general de la franja:",
+    sched_general_preset_desc: "Preajuste principal aplicado a todas las habitaciones en esta franja:",
+    sched_zone_exceptions_label: "Excepciones por zona (opcional):",
+    sched_zone_exceptions_desc: "Personaliza o excluye habitaciones manteniendo el resto en el preajuste general:",
+    sched_follow_general: "Seguir preajuste general",
+    sched_no_change_baseline: "⏸️ Sin cambios / Base",
+    sched_delete_slot: "Eliminar franja",
+    btn_cancel: "Cancelar",
+    sched_save_slot: "💾 Guardar franja",
+    sched_err_start_before_end: "¡La hora de inicio debe ser anterior a la hora de fin!",
+    sched_err_select_day: "¡Selecciona al menos un día de la semana!",
+    day_mon_short: "Lun",
+    day_tue_short: "Mar",
+    day_wed_short: "Mié",
+    day_thu_short: "Jue",
+    day_fri_short: "Vie",
+    day_sat_short: "Sáb",
+    day_sun_short: "Dom"
   }
 };
 
@@ -3500,11 +3674,11 @@ class MultizoneThermostatPresetCard extends HTMLElement {
           </div>
           <div class="preset-btn" data-preset="sleep" id="btn-sleep">
             <ha-icon icon="mdi:bed"></ha-icon>
-            <span class="preset-label">Notte</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_sleep') || 'Sleep'}</span>
           </div>
           <div class="preset-btn" data-preset="away" id="btn-away">
             <ha-icon icon="mdi:car"></ha-icon>
-            <span class="preset-label">Fuori Casa</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_away') || 'Away'}</span>
           </div>
         </div>
       </ha-card>
@@ -7905,10 +8079,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             <div class="baseline-select-box">
               <span>${this._t('sched_baseline')}:</span>
               <select id="select-baseline">
-                <option value="eco" ${currentBaseline === 'eco' ? 'selected' : ''}>🌿 Eco</option>
-                <option value="sleep" ${currentBaseline === 'sleep' ? 'selected' : ''}>🌙 Notte</option>
-                <option value="away" ${currentBaseline === 'away' ? 'selected' : ''}>🚶 Away</option>
-                <option value="comfort" ${currentBaseline === 'comfort' ? 'selected' : ''}>🔥 Comfort</option>
+                <option value="eco" ${currentBaseline === 'eco' ? 'selected' : ''}>🌿 ${escapeHtml(this._t('preset_eco'))}</option>
+                <option value="sleep" ${currentBaseline === 'sleep' ? 'selected' : ''}>🌙 ${escapeHtml(this._t('preset_sleep'))}</option>
+                <option value="away" ${currentBaseline === 'away' ? 'selected' : ''}>🚶 ${escapeHtml(this._t('preset_away'))}</option>
+                <option value="comfort" ${currentBaseline === 'comfort' ? 'selected' : ''}>🔥 ${escapeHtml(this._t('preset_comfort'))}</option>
               </select>
             </div>
             <button class="btn" id="btn-duplicate-profile">
@@ -8539,10 +8713,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               <div class="preset-summary-zone-card">
                 <div class="preset-zone-name">${escapeHtml(z.name)}</div>
                 <div class="preset-badges-row">
-                  <span class="preset-badge badge-comfort" title="Comfort">🔥 ${cVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-eco" title="Eco">🌿 ${eVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-sleep" title="Notte">🌙 ${sVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-away" title="Away">🚶 ${aVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-comfort" title="${escapeHtml(this._t('preset_comfort'))}">🔥 ${cVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-eco" title="${escapeHtml(this._t('preset_eco'))}">🌿 ${eVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-sleep" title="${escapeHtml(this._t('preset_sleep'))}">🌙 ${sVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-away" title="${escapeHtml(this._t('preset_away'))}">🚶 ${aVal.toFixed(1)}${u}</span>
                 </div>
               </div>
             `;
@@ -8573,13 +8747,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const daySchedule = prof.days?.[data.day || this._selectedDay] || {};
 
     const days = [
-      { id: 'mon', label: 'Lun' },
-      { id: 'tue', label: 'Mar' },
-      { id: 'wed', label: 'Mer' },
-      { id: 'thu', label: 'Gio' },
-      { id: 'fri', label: 'Ven' },
-      { id: 'sat', label: 'Sab' },
-      { id: 'sun', label: 'Dom' }
+      { id: 'mon', label: this._t('day_mon_short') },
+      { id: 'tue', label: this._t('day_tue_short') },
+      { id: 'wed', label: this._t('day_wed_short') },
+      { id: 'thu', label: this._t('day_thu_short') },
+      { id: 'fri', label: this._t('day_fri_short') },
+      { id: 'sat', label: this._t('day_sat_short') },
+      { id: 'sun', label: this._t('day_sun_short') }
     ];
 
     const isEdit = !!data.isEdit;
@@ -8679,29 +8853,29 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         <div class="modal-box slot-modal-wide">
           <div class="modal-title">
             <div style="display:flex; align-items:center; gap:8px;">
-              <span>${isEdit ? '✏️ Modifica Fascia Oraria' : '➕ Nuova Fascia Oraria'}</span>
+              <span>${isEdit ? '✏️ ' + escapeHtml(this._t('sched_edit_slot')) : '➕ ' + escapeHtml(this._t('sched_new_slot'))}</span>
             </div>
             <button class="modal-close-btn" id="modal-close-x">✕</button>
           </div>
 
-          <!-- 1. Orario di Partenza + Durata e Fine sincronizzati -->
+          <!-- 1. Start Time + Synchronized Duration & End -->
           <div class="form-section">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label class="form-label">⏰ Orario e Durata:</label>
-              <div id="slot-duration-badge" class="duration-badge">⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong></div>
+              <label class="form-label">⏰ ${escapeHtml(this._t('sched_time_duration'))}</label>
+              <div id="slot-duration-badge" class="duration-badge">⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong></div>
             </div>
             <div style="display:flex; gap:12px; align-items:flex-end;">
               <div class="form-group" style="flex:1; margin-bottom:0;">
-                <span class="sub-label">Orario Inizio</span>
+                <span class="sub-label">${escapeHtml(this._t('sched_start_time'))}</span>
                 <input type="time" id="slot-start-time" class="time-input" step="900" value="${curStart}">
               </div>
               <div class="form-group" style="flex:1; margin-bottom:0;">
-                <span class="sub-label">Orario Fine</span>
+                <span class="sub-label">${escapeHtml(this._t('sched_end_time'))}</span>
                 <input type="time" id="slot-end-time" class="time-input" step="900" value="${curEnd}">
               </div>
             </div>
             <div class="quick-duration-bar">
-              <span class="sub-label" style="align-self:center; margin-bottom:0; margin-right:4px;">Durata rapida:</span>
+              <span class="sub-label" style="align-self:center; margin-bottom:0; margin-right:4px;">${escapeHtml(this._t('sched_quick_duration'))}</span>
               <button type="button" class="duration-pill ${durationMin === 30 ? 'active' : ''}" data-minutes="30">30m</button>
               <button type="button" class="duration-pill ${durationMin === 60 ? 'active' : ''}" data-minutes="60">1h</button>
               <button type="button" class="duration-pill ${durationMin === 90 ? 'active' : ''}" data-minutes="90">1.5h</button>
@@ -8712,56 +8886,56 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             </div>
           </div>
 
-          <!-- 2. Giorni della Settimana -->
+          <!-- 2. Days of Week -->
           <div class="form-section">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label class="form-label">📅 Giorni di Applicazione:</label>
+              <label class="form-label">📅 ${escapeHtml(this._t('sched_days_apply'))}</label>
               <div style="display:flex; gap:6px;">
-                <button type="button" class="btn btn-xs" id="btn-quick-weekdays">Lun-Ven</button>
-                <button type="button" class="btn btn-xs" id="btn-quick-weekend">Sab-Dom</button>
-                <button type="button" class="btn btn-xs" id="btn-quick-all">Tutti</button>
+                <button type="button" class="btn btn-xs" id="btn-quick-weekdays">${escapeHtml(this._t('sched_weekdays_short'))}</button>
+                <button type="button" class="btn btn-xs" id="btn-quick-weekend">${escapeHtml(this._t('sched_weekend_short'))}</button>
+                <button type="button" class="btn btn-xs" id="btn-quick-all">${escapeHtml(this._t('sched_all_days'))}</button>
               </div>
             </div>
             <div class="checkbox-group" id="slot-days-group">
               ${days.map(d => `
                 <label class="checkbox-label ${selDays.includes(d.id) ? 'checked' : ''}">
                   <input type="checkbox" value="${d.id}" ${selDays.includes(d.id) ? 'checked' : ''}>
-                  ${d.label}
+                  ${escapeHtml(d.label)}
                 </label>
               `).join('')}
             </div>
           </div>
 
-          <!-- 3. Preset Generale della Fascia -->
+          <!-- 3. General Slot Preset -->
           <div class="form-section">
-            <label class="form-label">🎯 Preset Generale della Fascia:</label>
-            <div class="sub-label" style="margin-bottom:8px;">Preset principale applicato a tutte le stanze per questa fascia:</div>
+            <label class="form-label">🎯 ${escapeHtml(this._t('sched_general_preset_label'))}</label>
+            <div class="sub-label" style="margin-bottom:8px;">${escapeHtml(this._t('sched_general_preset_desc'))}</div>
             <div class="general-preset-grid">
               <button type="button" class="general-preset-card preset-card-comfort ${initialGeneralPreset === 'comfort' ? 'active' : ''}" data-preset="comfort">
                 <div class="preset-card-icon">🔥</div>
-                <div class="preset-card-name">Comfort</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_comfort'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-eco ${initialGeneralPreset === 'eco' ? 'active' : ''}" data-preset="eco">
                 <div class="preset-card-icon">🌿</div>
-                <div class="preset-card-name">Eco</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_eco'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-sleep ${initialGeneralPreset === 'sleep' ? 'active' : ''}" data-preset="sleep">
                 <div class="preset-card-icon">🌙</div>
-                <div class="preset-card-name">Notte</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_sleep'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-away ${initialGeneralPreset === 'away' ? 'active' : ''}" data-preset="away">
                 <div class="preset-card-icon">🚶</div>
-                <div class="preset-card-name">Away</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_away'))}</div>
               </button>
             </div>
           </div>
 
-          <!-- 4. Eccezioni per Singole Zone -->
+          <!-- 4. Per-Zone Exceptions -->
           <div class="form-section">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label class="form-label">🏠 Eccezioni per Singole Zone (Opzionale):</label>
+              <label class="form-label">🏠 ${escapeHtml(this._t('sched_zone_exceptions_label'))}</label>
             </div>
-            <div class="sub-label" style="margin-bottom:8px;">Personalizza o escludi specifiche stanze mantenendo il resto dell'impianto sul Preset Generale:</div>
+            <div class="sub-label" style="margin-bottom:8px;">${escapeHtml(this._t('sched_zone_exceptions_desc'))}</div>
             <div class="zone-exceptions-container">
               ${zones.map(z => {
                 const cTemp = this._resolvePresetTemp(z.climate, 'comfort');
@@ -8776,12 +8950,12 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
                     <div class="zone-exception-name" title="${escapeHtml(z.name)}">🏠 ${escapeHtml(z.name)}</div>
                     <div class="zone-exception-control">
                       <select class="zone-override-select" data-zone="${z.climate}">
-                        <option value="inherit" ${initialVal === 'inherit' ? 'selected' : ''}>🔗 Segui Preset Generale</option>
-                        <option value="comfort" ${initialVal === 'comfort' ? 'selected' : ''}>🔥 Comfort (${cTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="eco" ${initialVal === 'eco' ? 'selected' : ''}>🌿 Eco (${eTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="sleep" ${initialVal === 'sleep' ? 'selected' : ''}>🌙 Notte (${sTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="away" ${initialVal === 'away' ? 'selected' : ''}>🚶 Away (${aTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="none" ${initialVal === 'none' ? 'selected' : ''}>⏸️ Nessuna modifica / Baseline (${baseTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="inherit" ${initialVal === 'inherit' ? 'selected' : ''}>🔗 ${escapeHtml(this._t('sched_follow_general'))}</option>
+                        <option value="comfort" ${initialVal === 'comfort' ? 'selected' : ''}>🔥 ${escapeHtml(this._t('preset_comfort'))} (${cTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="eco" ${initialVal === 'eco' ? 'selected' : ''}>🌿 ${escapeHtml(this._t('preset_eco'))} (${eTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="sleep" ${initialVal === 'sleep' ? 'selected' : ''}>🌙 ${escapeHtml(this._t('preset_sleep'))} (${sTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="away" ${initialVal === 'away' ? 'selected' : ''}>🚶 ${escapeHtml(this._t('preset_away'))} (${aTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="none" ${initialVal === 'none' ? 'selected' : ''}>${escapeHtml(this._t('sched_no_change_baseline'))} (${baseTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
                       </select>
                     </div>
                   </div>
@@ -8790,18 +8964,18 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             </div>
           </div>
 
-          <!-- Azioni Modale -->
+          <!-- Modal Actions -->
           <div class="modal-actions">
             ${isEdit ? `
               <button type="button" class="btn btn-danger" id="btn-delete-slot">
-                🗑️ Elimina Fascia
+                🗑️ ${escapeHtml(this._t('sched_delete_slot'))}
               </button>
             ` : ''}
             <button type="button" class="btn" id="btn-cancel-modal">
-              Annulla
+              ${escapeHtml(this._t('btn_cancel'))}
             </button>
             <button type="button" class="btn btn-primary" id="btn-save-slot">
-              💾 Salva Fascia
+              ${escapeHtml(this._t('sched_save_slot'))}
             </button>
           </div>
         </div>
@@ -8811,18 +8985,18 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     // Dynamic inherit labels updater
     const updateZoneSelectLabels = (genPreset) => {
       const pInfo = {
-        comfort: { label: 'Comfort', icon: '🔥' },
-        eco: { label: 'Eco', icon: '🌿' },
-        sleep: { label: 'Notte', icon: '🌙' },
-        away: { label: 'Away', icon: '🚶' }
-      }[genPreset] || { label: 'Comfort', icon: '🔥' };
+        comfort: { label: this._t('preset_comfort'), icon: '🔥' },
+        eco: { label: this._t('preset_eco'), icon: '🌿' },
+        sleep: { label: this._t('preset_sleep'), icon: '🌙' },
+        away: { label: this._t('preset_away'), icon: '🚶' }
+      }[genPreset] || { label: this._t('preset_comfort'), icon: '🔥' };
 
       modalContainer.querySelectorAll('.zone-override-select').forEach(sel => {
         const zid = sel.getAttribute('data-zone');
         const temp = this._resolvePresetTemp(zid, genPreset);
         const inheritOpt = sel.querySelector('option[value="inherit"]');
         if (inheritOpt) {
-          inheritOpt.textContent = `🔗 Segui Preset Generale (${pInfo.icon} ${pInfo.label} · ${temp.toFixed(1)}${getTempUnit(this._hass)})`;
+          inheritOpt.textContent = `🔗 ${this._t('sched_follow_general')} (${pInfo.icon} ${pInfo.label} · ${temp.toFixed(1)}${getTempUnit(this._hass)})`;
         }
       });
     };
@@ -8849,7 +9023,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       startMin = parseTimeInput(startInput.value);
       endMin = Math.min(1440, startMin + durationMin);
       endInput.value = formatTimeInput(endMin);
-      badge.innerHTML = `⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong>`;
+      badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
       updatePillActives(durationMin);
     });
 
@@ -8860,7 +9034,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         startInput.value = formatTimeInput(startMin);
       }
       durationMin = endMin - startMin;
-      badge.innerHTML = `⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong>`;
+      badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
       updatePillActives(durationMin);
     });
 
@@ -8869,7 +9043,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         durationMin = parseInt(pill.getAttribute('data-minutes'), 10);
         endMin = Math.min(1440, startMin + durationMin);
         endInput.value = formatTimeInput(endMin);
-        badge.innerHTML = `⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong>`;
+        badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
         updatePillActives(durationMin);
       });
     });
@@ -8926,13 +9100,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       const eMin = parseTimeInput(eVal);
 
       if (sMin >= eMin) {
-        alert("L'orario di inizio deve precedere quello di fine!");
+        alert(this._t('sched_err_start_before_end'));
         return;
       }
 
       const checkedDays = Array.from(modalContainer.querySelectorAll('#slot-days-group input:checked')).map(cb => cb.value);
       if (checkedDays.length === 0) {
-        alert("Seleziona almeno un giorno della settimana!");
+        alert(this._t('sched_err_select_day'));
         return;
       }
 

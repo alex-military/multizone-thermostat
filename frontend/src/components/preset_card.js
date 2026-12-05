@@ -260,11 +260,11 @@ class MultizoneThermostatPresetCard extends HTMLElement {
           </div>
           <div class="preset-btn" data-preset="sleep" id="btn-sleep">
             <ha-icon icon="mdi:bed"></ha-icon>
-            <span class="preset-label">Notte</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_sleep') || 'Sleep'}</span>
           </div>
           <div class="preset-btn" data-preset="away" id="btn-away">
             <ha-icon icon="mdi:car"></ha-icon>
-            <span class="preset-label">Fuori Casa</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_away') || 'Away'}</span>
           </div>
         </div>
       </ha-card>

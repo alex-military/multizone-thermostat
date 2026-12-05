@@ -1439,10 +1439,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             <div class="baseline-select-box">
               <span>${this._t('sched_baseline')}:</span>
               <select id="select-baseline">
-                <option value="eco" ${currentBaseline === 'eco' ? 'selected' : ''}>🌿 Eco</option>
-                <option value="sleep" ${currentBaseline === 'sleep' ? 'selected' : ''}>🌙 Notte</option>
-                <option value="away" ${currentBaseline === 'away' ? 'selected' : ''}>🚶 Away</option>
-                <option value="comfort" ${currentBaseline === 'comfort' ? 'selected' : ''}>🔥 Comfort</option>
+                <option value="eco" ${currentBaseline === 'eco' ? 'selected' : ''}>🌿 ${escapeHtml(this._t('preset_eco'))}</option>
+                <option value="sleep" ${currentBaseline === 'sleep' ? 'selected' : ''}>🌙 ${escapeHtml(this._t('preset_sleep'))}</option>
+                <option value="away" ${currentBaseline === 'away' ? 'selected' : ''}>🚶 ${escapeHtml(this._t('preset_away'))}</option>
+                <option value="comfort" ${currentBaseline === 'comfort' ? 'selected' : ''}>🔥 ${escapeHtml(this._t('preset_comfort'))}</option>
               </select>
             </div>
             <button class="btn" id="btn-duplicate-profile">
@@ -2073,10 +2073,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               <div class="preset-summary-zone-card">
                 <div class="preset-zone-name">${escapeHtml(z.name)}</div>
                 <div class="preset-badges-row">
-                  <span class="preset-badge badge-comfort" title="Comfort">🔥 ${cVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-eco" title="Eco">🌿 ${eVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-sleep" title="Notte">🌙 ${sVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-away" title="Away">🚶 ${aVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-comfort" title="${escapeHtml(this._t('preset_comfort'))}">🔥 ${cVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-eco" title="${escapeHtml(this._t('preset_eco'))}">🌿 ${eVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-sleep" title="${escapeHtml(this._t('preset_sleep'))}">🌙 ${sVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-away" title="${escapeHtml(this._t('preset_away'))}">🚶 ${aVal.toFixed(1)}${u}</span>
                 </div>
               </div>
             `;
@@ -2107,13 +2107,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const daySchedule = prof.days?.[data.day || this._selectedDay] || {};
 
     const days = [
-      { id: 'mon', label: 'Lun' },
-      { id: 'tue', label: 'Mar' },
-      { id: 'wed', label: 'Mer' },
-      { id: 'thu', label: 'Gio' },
-      { id: 'fri', label: 'Ven' },
-      { id: 'sat', label: 'Sab' },
-      { id: 'sun', label: 'Dom' }
+      { id: 'mon', label: this._t('day_mon_short') },
+      { id: 'tue', label: this._t('day_tue_short') },
+      { id: 'wed', label: this._t('day_wed_short') },
+      { id: 'thu', label: this._t('day_thu_short') },
+      { id: 'fri', label: this._t('day_fri_short') },
+      { id: 'sat', label: this._t('day_sat_short') },
+      { id: 'sun', label: this._t('day_sun_short') }
     ];
 
     const isEdit = !!data.isEdit;
@@ -2213,29 +2213,29 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         <div class="modal-box slot-modal-wide">
           <div class="modal-title">
             <div style="display:flex; align-items:center; gap:8px;">
-              <span>${isEdit ? '✏️ Modifica Fascia Oraria' : '➕ Nuova Fascia Oraria'}</span>
+              <span>${isEdit ? '✏️ ' + escapeHtml(this._t('sched_edit_slot')) : '➕ ' + escapeHtml(this._t('sched_new_slot'))}</span>
             </div>
             <button class="modal-close-btn" id="modal-close-x">✕</button>
           </div>
 
-          <!-- 1. Orario di Partenza + Durata e Fine sincronizzati -->
+          <!-- 1. Start Time + Synchronized Duration & End -->
           <div class="form-section">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label class="form-label">⏰ Orario e Durata:</label>
-              <div id="slot-duration-badge" class="duration-badge">⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong></div>
+              <label class="form-label">⏰ ${escapeHtml(this._t('sched_time_duration'))}</label>
+              <div id="slot-duration-badge" class="duration-badge">⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong></div>
             </div>
             <div style="display:flex; gap:12px; align-items:flex-end;">
               <div class="form-group" style="flex:1; margin-bottom:0;">
-                <span class="sub-label">Orario Inizio</span>
+                <span class="sub-label">${escapeHtml(this._t('sched_start_time'))}</span>
                 <input type="time" id="slot-start-time" class="time-input" step="900" value="${curStart}">
               </div>
               <div class="form-group" style="flex:1; margin-bottom:0;">
-                <span class="sub-label">Orario Fine</span>
+                <span class="sub-label">${escapeHtml(this._t('sched_end_time'))}</span>
                 <input type="time" id="slot-end-time" class="time-input" step="900" value="${curEnd}">
               </div>
             </div>
             <div class="quick-duration-bar">
-              <span class="sub-label" style="align-self:center; margin-bottom:0; margin-right:4px;">Durata rapida:</span>
+              <span class="sub-label" style="align-self:center; margin-bottom:0; margin-right:4px;">${escapeHtml(this._t('sched_quick_duration'))}</span>
               <button type="button" class="duration-pill ${durationMin === 30 ? 'active' : ''}" data-minutes="30">30m</button>
               <button type="button" class="duration-pill ${durationMin === 60 ? 'active' : ''}" data-minutes="60">1h</button>
               <button type="button" class="duration-pill ${durationMin === 90 ? 'active' : ''}" data-minutes="90">1.5h</button>
@@ -2246,56 +2246,56 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             </div>
           </div>
 
-          <!-- 2. Giorni della Settimana -->
+          <!-- 2. Days of Week -->
           <div class="form-section">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label class="form-label">📅 Giorni di Applicazione:</label>
+              <label class="form-label">📅 ${escapeHtml(this._t('sched_days_apply'))}</label>
               <div style="display:flex; gap:6px;">
-                <button type="button" class="btn btn-xs" id="btn-quick-weekdays">Lun-Ven</button>
-                <button type="button" class="btn btn-xs" id="btn-quick-weekend">Sab-Dom</button>
-                <button type="button" class="btn btn-xs" id="btn-quick-all">Tutti</button>
+                <button type="button" class="btn btn-xs" id="btn-quick-weekdays">${escapeHtml(this._t('sched_weekdays_short'))}</button>
+                <button type="button" class="btn btn-xs" id="btn-quick-weekend">${escapeHtml(this._t('sched_weekend_short'))}</button>
+                <button type="button" class="btn btn-xs" id="btn-quick-all">${escapeHtml(this._t('sched_all_days'))}</button>
               </div>
             </div>
             <div class="checkbox-group" id="slot-days-group">
               ${days.map(d => `
                 <label class="checkbox-label ${selDays.includes(d.id) ? 'checked' : ''}">
                   <input type="checkbox" value="${d.id}" ${selDays.includes(d.id) ? 'checked' : ''}>
-                  ${d.label}
+                  ${escapeHtml(d.label)}
                 </label>
               `).join('')}
             </div>
           </div>
 
-          <!-- 3. Preset Generale della Fascia -->
+          <!-- 3. General Slot Preset -->
           <div class="form-section">
-            <label class="form-label">🎯 Preset Generale della Fascia:</label>
-            <div class="sub-label" style="margin-bottom:8px;">Preset principale applicato a tutte le stanze per questa fascia:</div>
+            <label class="form-label">🎯 ${escapeHtml(this._t('sched_general_preset_label'))}</label>
+            <div class="sub-label" style="margin-bottom:8px;">${escapeHtml(this._t('sched_general_preset_desc'))}</div>
             <div class="general-preset-grid">
               <button type="button" class="general-preset-card preset-card-comfort ${initialGeneralPreset === 'comfort' ? 'active' : ''}" data-preset="comfort">
                 <div class="preset-card-icon">🔥</div>
-                <div class="preset-card-name">Comfort</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_comfort'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-eco ${initialGeneralPreset === 'eco' ? 'active' : ''}" data-preset="eco">
                 <div class="preset-card-icon">🌿</div>
-                <div class="preset-card-name">Eco</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_eco'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-sleep ${initialGeneralPreset === 'sleep' ? 'active' : ''}" data-preset="sleep">
                 <div class="preset-card-icon">🌙</div>
-                <div class="preset-card-name">Notte</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_sleep'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-away ${initialGeneralPreset === 'away' ? 'active' : ''}" data-preset="away">
                 <div class="preset-card-icon">🚶</div>
-                <div class="preset-card-name">Away</div>
+                <div class="preset-card-name">${escapeHtml(this._t('preset_away'))}</div>
               </button>
             </div>
           </div>
 
-          <!-- 4. Eccezioni per Singole Zone -->
+          <!-- 4. Per-Zone Exceptions -->
           <div class="form-section">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label class="form-label">🏠 Eccezioni per Singole Zone (Opzionale):</label>
+              <label class="form-label">🏠 ${escapeHtml(this._t('sched_zone_exceptions_label'))}</label>
             </div>
-            <div class="sub-label" style="margin-bottom:8px;">Personalizza o escludi specifiche stanze mantenendo il resto dell'impianto sul Preset Generale:</div>
+            <div class="sub-label" style="margin-bottom:8px;">${escapeHtml(this._t('sched_zone_exceptions_desc'))}</div>
             <div class="zone-exceptions-container">
               ${zones.map(z => {
                 const cTemp = this._resolvePresetTemp(z.climate, 'comfort');
@@ -2310,12 +2310,12 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
                     <div class="zone-exception-name" title="${escapeHtml(z.name)}">🏠 ${escapeHtml(z.name)}</div>
                     <div class="zone-exception-control">
                       <select class="zone-override-select" data-zone="${z.climate}">
-                        <option value="inherit" ${initialVal === 'inherit' ? 'selected' : ''}>🔗 Segui Preset Generale</option>
-                        <option value="comfort" ${initialVal === 'comfort' ? 'selected' : ''}>🔥 Comfort (${cTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="eco" ${initialVal === 'eco' ? 'selected' : ''}>🌿 Eco (${eTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="sleep" ${initialVal === 'sleep' ? 'selected' : ''}>🌙 Notte (${sTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="away" ${initialVal === 'away' ? 'selected' : ''}>🚶 Away (${aTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="none" ${initialVal === 'none' ? 'selected' : ''}>⏸️ Nessuna modifica / Baseline (${baseTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="inherit" ${initialVal === 'inherit' ? 'selected' : ''}>🔗 ${escapeHtml(this._t('sched_follow_general'))}</option>
+                        <option value="comfort" ${initialVal === 'comfort' ? 'selected' : ''}>🔥 ${escapeHtml(this._t('preset_comfort'))} (${cTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="eco" ${initialVal === 'eco' ? 'selected' : ''}>🌿 ${escapeHtml(this._t('preset_eco'))} (${eTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="sleep" ${initialVal === 'sleep' ? 'selected' : ''}>🌙 ${escapeHtml(this._t('preset_sleep'))} (${sTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="away" ${initialVal === 'away' ? 'selected' : ''}>🚶 ${escapeHtml(this._t('preset_away'))} (${aTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="none" ${initialVal === 'none' ? 'selected' : ''}>${escapeHtml(this._t('sched_no_change_baseline'))} (${baseTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
                       </select>
                     </div>
                   </div>
@@ -2324,18 +2324,18 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             </div>
           </div>
 
-          <!-- Azioni Modale -->
+          <!-- Modal Actions -->
           <div class="modal-actions">
             ${isEdit ? `
               <button type="button" class="btn btn-danger" id="btn-delete-slot">
-                🗑️ Elimina Fascia
+                🗑️ ${escapeHtml(this._t('sched_delete_slot'))}
               </button>
             ` : ''}
             <button type="button" class="btn" id="btn-cancel-modal">
-              Annulla
+              ${escapeHtml(this._t('btn_cancel'))}
             </button>
             <button type="button" class="btn btn-primary" id="btn-save-slot">
-              💾 Salva Fascia
+              ${escapeHtml(this._t('sched_save_slot'))}
             </button>
           </div>
         </div>
@@ -2345,18 +2345,18 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     // Dynamic inherit labels updater
     const updateZoneSelectLabels = (genPreset) => {
       const pInfo = {
-        comfort: { label: 'Comfort', icon: '🔥' },
-        eco: { label: 'Eco', icon: '🌿' },
-        sleep: { label: 'Notte', icon: '🌙' },
-        away: { label: 'Away', icon: '🚶' }
-      }[genPreset] || { label: 'Comfort', icon: '🔥' };
+        comfort: { label: this._t('preset_comfort'), icon: '🔥' },
+        eco: { label: this._t('preset_eco'), icon: '🌿' },
+        sleep: { label: this._t('preset_sleep'), icon: '🌙' },
+        away: { label: this._t('preset_away'), icon: '🚶' }
+      }[genPreset] || { label: this._t('preset_comfort'), icon: '🔥' };
 
       modalContainer.querySelectorAll('.zone-override-select').forEach(sel => {
         const zid = sel.getAttribute('data-zone');
         const temp = this._resolvePresetTemp(zid, genPreset);
         const inheritOpt = sel.querySelector('option[value="inherit"]');
         if (inheritOpt) {
-          inheritOpt.textContent = `🔗 Segui Preset Generale (${pInfo.icon} ${pInfo.label} · ${temp.toFixed(1)}${getTempUnit(this._hass)})`;
+          inheritOpt.textContent = `🔗 ${this._t('sched_follow_general')} (${pInfo.icon} ${pInfo.label} · ${temp.toFixed(1)}${getTempUnit(this._hass)})`;
         }
       });
     };
@@ -2383,7 +2383,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       startMin = parseTimeInput(startInput.value);
       endMin = Math.min(1440, startMin + durationMin);
       endInput.value = formatTimeInput(endMin);
-      badge.innerHTML = `⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong>`;
+      badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
       updatePillActives(durationMin);
     });
 
@@ -2394,7 +2394,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         startInput.value = formatTimeInput(startMin);
       }
       durationMin = endMin - startMin;
-      badge.innerHTML = `⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong>`;
+      badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
       updatePillActives(durationMin);
     });
 
@@ -2403,7 +2403,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         durationMin = parseInt(pill.getAttribute('data-minutes'), 10);
         endMin = Math.min(1440, startMin + durationMin);
         endInput.value = formatTimeInput(endMin);
-        badge.innerHTML = `⏱️ Durata: <strong>${formatDurationText(durationMin)}</strong>`;
+        badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
         updatePillActives(durationMin);
       });
     });
@@ -2460,13 +2460,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       const eMin = parseTimeInput(eVal);
 
       if (sMin >= eMin) {
-        alert("L'orario di inizio deve precedere quello di fine!");
+        alert(this._t('sched_err_start_before_end'));
         return;
       }
 
       const checkedDays = Array.from(modalContainer.querySelectorAll('#slot-days-group input:checked')).map(cb => cb.value);
       if (checkedDays.length === 0) {
-        alert("Seleziona almeno un giorno della settimana!");
+        alert(this._t('sched_err_select_day'));
         return;
       }
 
