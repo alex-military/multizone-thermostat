@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.1.0-beta.33] - 2026-12-05
+### Fix: Relay Boiler / Zone Valve PWM Sync & Overshoot Fast-Close
+- **❤️ Special Thanks**:
+  - A huge thank you to **macleanj** for being the very first supporter to donate to this project! Your support means a lot and helps keep Multizone Thermostat growing. ☕🙏
+- **Relay Boiler & Zone Switch PWM Synchronization (`sync_manager.py`, `pwm_engine.py`)**:
+  - Enabled `phase_locked=True` on `ZoneSyncManager._local_pwm` and synced its cycle period with `RelayBoilerBackend`'s adaptive `pwm_interval`, eliminating out-of-phase double-PWM chopping that could starve switch-controlled rooms below setpoint (leaving modulating plants and `independent` zone roles uncoupled).
+  - Peak / co-peak switch zones driving a relay boiler now remain continuously open while the relay boiler itself modulates at their demand (above the trickle floor), delivering the exact requested duty cycle and preventing pump deadheading.
+  - Sub-peak switch zones defer opening during a relay boiler's OFF pause and align their ON window to the boiler's ON window.
+- **Overshoot Fast-Close for Switch Zones (`sync_manager.py`, `climate.py`)**:
+  - Switch zones that exceed setpoint (`±0.05 °C` in heat/cool) with low residual demand (`< 25%`) now close promptly after a `60s` anti-chatter floor instead of being held open for the full boiler `min_cycle_on` (while still protecting against deadheading if the zone is the sole peak zone on a locked firing boiler), and suppress re-opening while already over target.
+- **Switch-Only `hvac_action` & Demand Telemetry Fixes (`climate.py`, `zone_controller.py`)**:
+  - Switch-only zones now report `idle` when their valve is closed on negligible trickle demand (below `PWMEngine.min_effective_demand()`) or residual low demand while overshooting.
+  - Fixed `ZoneController.get_zone_demand_attributes()` to read `pwm_output_on` from `_sync_manager.local_pwm_state`.
+- **Automated Tests**:
+  - Added `tests/test_relay_pwm_sync_and_overshoot_fixes.py` (`591 passed`).
+
 ## [6.1.0-beta.32] - 2026-12-05
 ### Fix: OpenTherm `unknown` Recovery (#23), TRV Disabled-Calibration Sync (#24) & Scheduler Card i18n
 - **OpenTherm Gateway `unknown` State Recovery (`boiler/opentherm_backend.py`) (#23)**:

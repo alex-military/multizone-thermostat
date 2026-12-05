@@ -94,6 +94,8 @@ If you find this integration helpful and would like to support its ongoing devel
   </a>
 </p>
 
+> ❤️ **Special Thanks**: A huge thank you to **macleanj** for being the very first supporter of this project!
+
 ---
 
 ## License

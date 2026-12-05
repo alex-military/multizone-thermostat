@@ -205,6 +205,9 @@ class ZoneController:
         climates_map = getattr(self.coordinator, "_climate_entities", None)
         climate_ent = climates_map.get(resolved_id) if isinstance(climates_map, dict) else None
         pwm_state = getattr(climate_ent, "_local_pwm_state", None) if climate_ent is not None else None
+        if not isinstance(pwm_state, bool) and climate_ent is not None:
+            sync_mgr = getattr(climate_ent, "_sync_manager", None)
+            pwm_state = getattr(sync_mgr, "local_pwm_state", None) if sync_mgr is not None else None
         if isinstance(pwm_state, bool):
             attrs["pwm_output_on"] = pwm_state
 
