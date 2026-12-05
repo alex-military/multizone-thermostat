@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.1.0-beta.32] - 2026-12-05
+### Fix: OpenTherm `unknown` Recovery (#23), TRV Disabled-Calibration Sync (#24) & Scheduler Card i18n
+- **OpenTherm Gateway `unknown` State Recovery (`boiler/opentherm_backend.py`) (#23)**:
+  - Proceed with setpoint/mode updates (`number.set_value`, `climate.set_temperature`/`set_hvac_mode`, `water_heater.turn_on`) and `ch_switch` commands when the OpenTherm entity recovers in `"unknown"` state after a gateway restart, while still skipping truly `"unavailable"` entities.
+- **TRV Direct Setpoint Sync with Calibration Disabled (`sync_manager.py`) (#24)**:
+  - Prevented virtual setpoint offset compensation (`trv_curr - master_curr`) from shifting TRV targets in `Standard (direct setpoint)` mode when `TRV Calibration Mode` is set to `Disabled`, while preserving bounded overdrive in `Demand-Driven` mode; recorded `_pending_trv_targets` before dispatching `climate.set_temperature`.
+- **Frontend Card 6-Language i18n (`frontend/src/`, rebuilt bundles & `docs/`)**:
+  - Replaced remaining hardcoded Italian strings across the Scheduler time-slot editor modal (`openSlotModal`), baseline selector, and preset matrix badges (`it`, `en`, `ru`, `fr`, `de`, `es`).
+- **Automated Tests**:
+  - Added `tests/test_issues_23_24_ot_unknown_and_trv_sync.py` (`583 passed`).
+
 ## [6.1.0-beta.31] - 2026-12-03
 ### Feat & Fix: OpenTherm Anti-Short-Cycling & Underfloor Heating (UFH) Smart PID Autotuner Profile (#22)
 - **OpenTherm Anti-Short-Cycling (`boiler/opentherm_backend.py`, `plant_factory.py`)**:

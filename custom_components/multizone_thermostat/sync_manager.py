@@ -897,11 +897,10 @@ class ZoneSyncManager:
                                             master_curr_f,
                                             trv_curr_f,
                                         )
-                                else:
-                                    if not effective_demand_driven:
-                                        temp_offset = max(-3.0, min(3.0, trv_curr_f - master_curr_f))
-                                        trv_target = master_target_temp + temp_offset
-                                        trv_target = max(5.0, min(35.0, trv_target))
+                                elif self._calibration_mode != TRV_CALIB_MODE_DISABLED and not effective_demand_driven:
+                                    temp_offset = max(-3.0, min(3.0, trv_curr_f - master_curr_f))
+                                    trv_target = master_target_temp + temp_offset
+                                    trv_target = max(5.0, min(35.0, trv_target))
 
                         idle_closed_limit_c: float | None = None
                         if effective_demand_driven and master_current_temp is not None:
@@ -986,6 +985,7 @@ class ZoneSyncManager:
 
                         if not skip_idle_chatter and (mode_changed or curr_dev_target_f != out_target):
                             try:
+                                self._pending_trv_targets[trv] = sent_c
                                 await self.hass.services.async_call(
                                     "climate",
                                     "set_temperature",
@@ -999,7 +999,6 @@ class ZoneSyncManager:
                                 health["last_command_time_monotonic"] = time.monotonic()
                                 health["sync_status"] = "PENDING_CONFIRMATION"
 
-                                self._pending_trv_targets[trv] = sent_c
                                 self._last_known_trv_targets[trv] = sent_c
                                 self._coordinator.record_diagnostic_event("TRV_COMMAND_SENT", {
                                     "zone": self._zone_name,

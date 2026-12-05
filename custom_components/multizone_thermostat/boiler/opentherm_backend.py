@@ -135,13 +135,18 @@ class OpenThermBoilerBackend(BoilerBackend):
         wanted_on = norm_demand > 0.0 or frost_emergency
 
         st = self.hass.states.get(self.opentherm_entity)
-        if st is None or st.state in ("unavailable", "unknown"):
+        if st is None or st.state == "unavailable":
             _LOGGER.debug("OpenTherm entity %s is not available yet, skipping update", self.opentherm_entity)
             if not wanted_on and self.ch_switch:
                 ch_st = self.hass.states.get(self.ch_switch)
                 if ch_st is not None and getattr(ch_st, "state", None) == "on":
                     await self._async_set_ch_enabled(False)
             return
+        if st.state == "unknown":
+            _LOGGER.debug(
+                "OpenTherm entity %s is in 'unknown' state (e.g. after gateway restart); proceeding to send setpoint/state",
+                self.opentherm_entity,
+            )
 
         raw_curve = (
             self.coordinator.get_persistent_data("weather_curve", 1.0)
@@ -376,7 +381,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                             {"entity_id": self.opentherm_entity},
                             blocking=False,
                         )
-                    elif wanted_on and current_state == "off":
+                    elif wanted_on and current_state in ("off", "unknown"):
                         self._pending_command = ("on", time.monotonic())
                         await self.hass.services.async_call(
                             "water_heater",
@@ -434,7 +439,7 @@ class OpenThermBoilerBackend(BoilerBackend):
             return
         st = self.hass.states.get(self.ch_switch)
         st_val = getattr(st, "state", None) if st is not None else None
-        if enabled and (st is None or st_val in ("unavailable", "unknown")):
+        if enabled and (st is None or st_val in (None, "unavailable")):
             _LOGGER.debug("CH switch %s is not available yet, skipping command", self.ch_switch)
             return
         current_on = (st_val == "on") if (st is not None and st_val not in ("unavailable", "unknown")) else None
@@ -459,7 +464,7 @@ class OpenThermBoilerBackend(BoilerBackend):
             self._last_switch_time = time.monotonic()
         self._status_reason = "OFF - Emergency/Master OFF"
         ot_st = self.hass.states.get(self.opentherm_entity)
-        if ot_st is not None and ot_st.state not in ("unavailable", "unknown"):
+        if ot_st is not None and ot_st.state != "unavailable":
             await self._async_set_ch_enabled(False)
         elif self.ch_switch:
             ch_st = self.hass.states.get(self.ch_switch)
