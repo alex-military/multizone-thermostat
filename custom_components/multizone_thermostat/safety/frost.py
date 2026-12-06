@@ -46,6 +46,8 @@ class FrostManager:
         self._pre_frost_targets: dict[str, float] = {}
         self._pre_frost_modes: dict[str, str] = {}
         self._active_frost_emergencies: set[str] = set()
+        self._logged_frost_emergencies: set[str] = set()
+        self._logged_frost_outdoor: set[str] = set()
         self._sync_pre_frost_targets_from_storage()
 
     def _sync_pre_frost_targets_from_storage(self) -> None:
@@ -112,6 +114,8 @@ class FrostManager:
     def is_zone_in_frost_emergency(self, climate_id: str) -> bool:
         """Return True if anti-frost is enabled and zone temperature is below the safety threshold."""
         if not self.coordinator.get_persistent_data(KEY_ANTI_FROST_ENABLED, DEFAULT_ANTI_FROST_ENABLED):
+            self._logged_frost_outdoor.discard(climate_id)
+            self._logged_frost_emergencies.discard(climate_id)
             return False
 
         # Diagnostic-only and independent zones have no central hydronic pipes to protect
@@ -119,6 +123,8 @@ class FrostManager:
         zone_cfg = zm.get_zone(climate_id) if zm and callable(getattr(zm, "get_zone", None)) else None
         if isinstance(zone_cfg, dict) and not zone_calls_central_plant(zone_cfg):
             self._active_frost_emergencies.discard(climate_id)
+            self._logged_frost_outdoor.discard(climate_id)
+            self._logged_frost_emergencies.discard(climate_id)
             return False
 
         # Try virtual thermostat temperature first
@@ -179,15 +185,20 @@ class FrostManager:
                         try:
                             out_c = to_celsius(float(out_t), get_state_temp_unit(w_st), self.hass)
                             if out_c <= 2.0:
-                                _LOGGER.warning(
-                                    "Frost check for %s: Sensor faulty & no valves, but outdoor temp is %.1f°C! Engaging safety frost protection.",
-                                    climate_id,
-                                    out_c,
-                                )
+                                if climate_id not in self._logged_frost_outdoor:
+                                    _LOGGER.warning(
+                                        "Frost check for %s: Sensor faulty & no valves, but outdoor temp is %.1f°C! Engaging safety frost protection.",
+                                        climate_id,
+                                        out_c,
+                                    )
+                                    self._logged_frost_outdoor.add(climate_id)
                                 return True
                         except (ValueError, TypeError):
                             pass
+            self._logged_frost_outdoor.discard(climate_id)
             return False
+
+        self._logged_frost_outdoor.discard(climate_id)
 
         frost_temp = float(
             self.coordinator.get_persistent_data(KEY_FROST_PROTECTION_TEMP, DEFAULT_FROST_PROTECTION_TEMP)
@@ -216,6 +227,8 @@ class FrostManager:
         frost_emergency = False
         self._sync_pre_frost_targets_from_storage()
         if not self.coordinator.get_persistent_data(KEY_ANTI_FROST_ENABLED, DEFAULT_ANTI_FROST_ENABLED):
+            self._logged_frost_emergencies.clear()
+            self._logged_frost_outdoor.clear()
             # Restore any zones currently held in frost emergency when anti-frost is turned OFF
             if self._active_frost_emergencies or self._pre_frost_targets or self._pre_frost_modes:
                 affected = set(self._active_frost_emergencies) | set(self._pre_frost_targets) | set(self._pre_frost_modes)
@@ -246,10 +259,12 @@ class FrostManager:
             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
             if self.is_zone_in_frost_emergency(climate_id):
                 frost_emergency = True
-                _LOGGER.warning(
-                    "Anti-Frost emergency triggered for zone %s! Forcing emergency heating.",
-                    climate_id,
-                )
+                if climate_id not in self._logged_frost_emergencies:
+                    _LOGGER.warning(
+                        "Anti-Frost emergency triggered for zone %s! Forcing emergency heating.",
+                        climate_id,
+                    )
+                    self._logged_frost_emergencies.add(climate_id)
                 # Force zone demand to 100% so boiler PWM activates
                 self.coordinator.set_zone_demand(climate_id, 100.0)
                 # Force zone to HEAT mode if OFF or COOL, preserving original mode
@@ -297,6 +312,8 @@ class FrostManager:
                         )
             else:
                 # Zone is NOT in frost emergency: restore previous user target and mode if overridden
+                self._logged_frost_emergencies.discard(climate_id)
+                self._logged_frost_outdoor.discard(climate_id)
                 restored_target = self._pre_frost_targets.pop(climate_id, None)
                 restored_mode = self._pre_frost_modes.pop(climate_id, None)
                 if restored_target is not None or restored_mode is not None:

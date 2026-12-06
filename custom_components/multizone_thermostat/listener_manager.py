@@ -1,6 +1,7 @@
 """Manager for Home Assistant event listeners, state tracking, and periodic timers."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
 import inspect
 import logging
@@ -21,6 +22,17 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+_CLIMATE_RELEVANT_ATTRS = (
+    "current_temperature",
+    "temperature",
+    "preset_mode",
+    "zone_mode",
+    "master_hvac_mode",
+    "safety_fallback_active",
+    "temperature_unit",
+    "unit_of_measurement",
+)
 
 
 class ListenerManager:
@@ -201,6 +213,17 @@ class ListenerManager:
         new_state = event.data.get("new_state")
         if not new_state:
             return
+        old_state = event.data.get("old_state")
+        if old_state is not None:
+            old_attrs = getattr(old_state, "attributes", None)
+            new_attrs = getattr(new_state, "attributes", None)
+            if (
+                isinstance(old_attrs, Mapping)
+                and isinstance(new_attrs, Mapping)
+                and getattr(old_state, "state", None) == getattr(new_state, "state", None)
+                and all(old_attrs.get(k) == new_attrs.get(k) for k in _CLIMATE_RELEVANT_ATTRS)
+            ):
+                return
         resolve_fn = getattr(self.coordinator, "resolve_zone_id", None)
         resolved = resolve_fn(entity_id) if callable(resolve_fn) else None
         canon_id = resolved if isinstance(resolved, str) else entity_id
