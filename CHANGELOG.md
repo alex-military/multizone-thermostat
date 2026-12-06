@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.0.36] - 2026-12-06
+### Fix: Anti-Frost Infinite Event Loop (#25) & Warning Deduplication
+- **Prevent Self-Triggered Climate State Event Loops (`coordinator.py`) (#25)**:
+  - `_async_on_climate_state_changed()` now ignores `state_changed` events where neither `state` nor relevant control input attributes (`current_temperature`, `temperature`, `preset_mode`, `zone_mode`, `master_hvac_mode`, `safety_fallback_active`, temperature unit) changed, preventing output-only attribute updates (e.g. `hvac_action`) from re-triggering the control loop.
+- **Anti-Frost Demand Priority in ZoneController (`zone_controller.py`) (#25)**:
+  - `ZoneController.async_update_zone()` now checks `is_zone_in_frost_emergency()` before zeroing demand on missing/faulty temperature sensors, DHW pauses, OFF mode, or sub-100% PID output, keeping demand stably at `100%` (`control_mode = "frost_emergency"`) instead of oscillating `100% ↔ 0%` against `FrostManager`.
+- **Frost Warning Deduplication (`safety/frost.py`) (#25)**:
+  - `FrostManager` now logs the Anti-Frost emergency warning once on entry per zone and resets the latch when the zone exits frost emergency or Anti-Frost is disabled.
+- **Automated Tests**:
+  - Added `tests/test_issue25_frost_loop_fix.py` (`331 passed`).
+
 ## [6.0.35] - 2026-12-05
 ### Fix: Relay Boiler / Zone Valve PWM Sync & Overshoot Fast-Close
 - **❤️ Special Thanks**:

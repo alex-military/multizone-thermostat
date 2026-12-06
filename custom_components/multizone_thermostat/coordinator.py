@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import Mapping
 from datetime import datetime, timedelta, time as dt_time
 import logging
 import time
@@ -111,6 +112,17 @@ _LOGGER = logging.getLogger(__name__)
 ATTR_HVAC_ACTION = "hvac_action"
 ATTR_HVAC_MODE = "hvac_mode"
 ATTR_PRESET_MODE = "preset_mode"
+
+_CLIMATE_RELEVANT_ATTRS = (
+    "current_temperature",
+    "temperature",
+    "preset_mode",
+    "zone_mode",
+    "master_hvac_mode",
+    "safety_fallback_active",
+    "temperature_unit",
+    "unit_of_measurement",
+)
 
 WINDOW_STORAGE_VERSION = 1
 WINDOW_STORAGE_KEY = f"{DOMAIN}.window_states"
@@ -718,6 +730,17 @@ class MultizoneCoordinator:
         new_state = event.data.get("new_state")
         if not new_state:
             return
+        old_state = event.data.get("old_state")
+        if old_state is not None:
+            old_attrs = getattr(old_state, "attributes", None)
+            new_attrs = getattr(new_state, "attributes", None)
+            if (
+                isinstance(old_attrs, Mapping)
+                and isinstance(new_attrs, Mapping)
+                and getattr(old_state, "state", None) == getattr(new_state, "state", None)
+                and all(old_attrs.get(k) == new_attrs.get(k) for k in _CLIMATE_RELEVANT_ATTRS)
+            ):
+                return
         canon_id = self.resolve_zone_id(entity_id)
         demand = await self.zone_controller.async_update_zone(canon_id, new_state)
         self.demand_aggregator.set_zone_demand(canon_id, demand)

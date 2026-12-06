@@ -38,6 +38,7 @@ class FrostManager:
         self.coordinator = coordinator
         self._pre_frost_targets: dict[str, float] = {}
         self._pre_frost_modes: dict[str, str] = {}
+        self._logged_frost_emergencies: set[str] = set()
         self._sync_pre_frost_targets_from_storage()
 
     def _sync_pre_frost_targets_from_storage(self) -> None:
@@ -150,6 +151,7 @@ class FrostManager:
         frost_emergency = False
         self._sync_pre_frost_targets_from_storage()
         if not self.coordinator.get_persistent_data(KEY_ANTI_FROST_ENABLED, DEFAULT_ANTI_FROST_ENABLED):
+            self._logged_frost_emergencies.clear()
             if self._pre_frost_targets or self._pre_frost_modes:
                 affected = set(self._pre_frost_targets) | set(self._pre_frost_modes)
                 any_popped = False
@@ -176,10 +178,12 @@ class FrostManager:
             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
             if self.is_zone_in_frost_emergency(climate_id):
                 frost_emergency = True
-                _LOGGER.warning(
-                    "Anti-Frost emergency triggered for zone %s! Forcing emergency heating.",
-                    climate_id,
-                )
+                if climate_id not in self._logged_frost_emergencies:
+                    _LOGGER.warning(
+                        "Anti-Frost emergency triggered for zone %s! Forcing emergency heating.",
+                        climate_id,
+                    )
+                    self._logged_frost_emergencies.add(climate_id)
                 # Force zone demand to 100% so boiler PWM activates
                 self.coordinator.set_zone_demand(climate_id, 100.0)
                 # Force zone to HEAT mode if OFF, preserving original mode
@@ -219,6 +223,7 @@ class FrostManager:
                         blocking=False,
                     )
             else:
+                self._logged_frost_emergencies.discard(climate_id)
                 restored_target = self._pre_frost_targets.pop(climate_id, None)
                 restored_mode = self._pre_frost_modes.pop(climate_id, None)
                 if restored_target is not None or restored_mode is not None:

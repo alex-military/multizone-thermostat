@@ -345,25 +345,45 @@ class ZoneController:
     async def async_update_zone(self, entity_id: str, new_state: Any) -> float:
         """Calculate and update PID demand, autotuner and thermal model for a zone."""
         entity_id = self._resolve_zone_id(entity_id)
+
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        zone_frost = False
+        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
+            zone_frost = frost_mgr.is_zone_in_frost_emergency(entity_id) is True
+        anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
+        zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
+
+        def _handle_invalid_temp() -> float:
+            if zone_frost:
+                self._last_zone_telemetry[entity_id] = {
+                    "control_mode": "frost_emergency",
+                    "weather_ff": 0.0,
+                    "smart_stop_offset": 0.0,
+                    "window_open": self._is_zone_window_open(entity_id),
+                }
+                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
+                return 100.0
+            if zone_anti_seize:
+                return self.coordinator.demand_aggregator.get_zone_demand(entity_id)
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0
+
         attrs = getattr(new_state, "attributes", None) or {}
         current_temp = attrs.get("current_temperature") if hasattr(attrs, "get") else None
         target_temp = attrs.get("temperature") if hasattr(attrs, "get") else None
         st_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if hasattr(attrs, "get") else None
 
         if current_temp is None or target_temp is None:
-            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-            return 0.0
+            return _handle_invalid_temp()
 
         try:
             current_temp = to_celsius(float(current_temp), st_unit, self.hass)
             target_temp = to_celsius(float(target_temp), st_unit, self.hass)
         except (ValueError, TypeError):
-            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-            return 0.0
+            return _handle_invalid_temp()
 
         if not math.isfinite(current_temp) or not math.isfinite(target_temp):
-            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-            return 0.0
+            return _handle_invalid_temp()
 
         if entity_id not in self._thermal_models or entity_id not in self._autotuners or entity_id not in self._pids:
             _LOGGER.warning(
@@ -416,13 +436,6 @@ class ZoneController:
         hvac_mode = new_state.state
         zone_mode = self.coordinator.zone_manager.get_zone_mode(entity_id)
         window_open = self._is_zone_window_open(entity_id)
-        frost_mgr = getattr(self.coordinator, "frost_manager", None)
-        zone_frost = False
-        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
-            fr_val = frost_mgr.is_zone_in_frost_emergency(entity_id)
-            zone_frost = (fr_val is True)
-        anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
-        zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
 
         control_mode = "off" if hvac_mode != HVAC_MODE_HEAT else ("bypass" if (zone_mode == ZONE_MODE_BYPASS and not zone_frost and not zone_anti_seize) else "hysteresis")
         ff_demand = 0.0
@@ -434,6 +447,15 @@ class ZoneController:
                 if hasattr(self.coordinator, "plant_diagnostics")
                 else False
             )
+            if is_faulty and zone_frost:
+                self._last_zone_telemetry[entity_id] = {
+                    "control_mode": "frost_emergency",
+                    "weather_ff": 0.0,
+                    "smart_stop_offset": 0.0,
+                    "window_open": window_open,
+                }
+                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
+                return 100.0
             if is_faulty:
                 demand = 0.0
                 _LOGGER.warning(
@@ -478,7 +500,7 @@ class ZoneController:
                 self._post_dhw_target_check.clear()
             self._was_dhw_active = is_dhw
 
-            if is_dhw:
+            if is_dhw and not zone_frost:
                 preserve_integral = (
                     self._dhw_started_mono is not None
                     and (now_dhw - self._dhw_started_mono) <= self.DHW_INTEGRAL_HOLD_MAX_SECONDS
@@ -610,6 +632,10 @@ class ZoneController:
             self._smart_stop_bypass.discard(entity_id)
             self._post_dhw_target_check.discard(entity_id)
             demand = 0.0
+
+        if zone_frost:
+            demand = 100.0
+            control_mode = "frost_emergency"
 
         self._last_zone_telemetry[entity_id] = {
             "control_mode": control_mode,
