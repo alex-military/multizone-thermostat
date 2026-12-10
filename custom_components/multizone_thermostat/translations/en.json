@@ -343,8 +343,8 @@
         "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used."
       },
       "edit_weather_comp": {
-        "title": "Edit Weather Compensation",
-        "description": "Select an outdoor temperature sensor to enable automatic weather compensation.",
+        "title": "Outdoor Temperature Sensor (Weather Compensation)",
+        "description": "Select an outdoor temperature sensor to enable automatic weather compensation. Adjust the heating curve slope via the 'Weather Curve' entity on Master Control.",
         "data": {
           "weather_sensor": "Outdoor Temperature Sensor"
         }

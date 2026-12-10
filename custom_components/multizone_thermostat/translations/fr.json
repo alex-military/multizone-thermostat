@@ -343,8 +343,8 @@
         "description": "Pour chaque TRV de la zone {zone_name}, sélectionnez soit une entité d'offset (`local_temperature_calibration`), soit une entrée absolue de température externe (`external_temperature_input`). Optionnellement, sélectionnez l'entité `select` de source de capteur (`...__sensor_select`, ex. `temperature_sensor_select`) pour le basculement automatique distant/local. Si laissé vide, la compensation de température cible sera utilisée."
       },
       "edit_weather_comp": {
-        "title": "Modifier la Compensation Météo",
-        "description": "Sélectionnez un capteur de température extérieure pour activer la compensation météo.",
+        "title": "Capteur de Température Extérieure (Compensation Climatique)",
+        "description": "Sélectionnez un capteur de température extérieure pour activer la compensation climatique automatique. Ajustez la pente via l'entité 'Weather Curve' sur Master Control.",
         "data": {
           "weather_sensor": "Capteur de Température Extérieure"
         }

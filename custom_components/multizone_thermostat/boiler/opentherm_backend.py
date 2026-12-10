@@ -14,6 +14,8 @@ COMMAND_CONFIRM_TIMEOUT = 60.0  # seconds to wait for entity confirmation
 class OpenThermBoilerBackend(BoilerBackend):
     """Handles OpenTherm modulating boilers."""
 
+    is_modulating: bool = True
+
     def __init__(
         self,
         hass: HomeAssistant,
@@ -60,6 +62,16 @@ class OpenThermBoilerBackend(BoilerBackend):
     def status_reason(self) -> str:
         """Return the current status reason."""
         return self._status_reason
+
+    @property
+    def is_in_hold_on(self) -> bool:
+        """Return True while OpenTherm anti-short-cycling is holding the boiler ON."""
+        return str(getattr(self, "_status_reason", "")).startswith("HOLD_ON")
+
+    @property
+    def is_in_hold_off(self) -> bool:
+        """Return True while OpenTherm anti-short-cycling is holding the boiler OFF."""
+        return str(getattr(self, "_status_reason", "")).startswith("HOLD_OFF")
 
     async def async_update(self, demand: float, peak_zone: str | None, frost_emergency: bool) -> None:
         """Map demand to OpenTherm target temperature."""

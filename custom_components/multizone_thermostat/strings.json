@@ -347,8 +347,8 @@
         "data": {}
       },
       "edit_weather_comp": {
-        "title": "Edit Weather Compensation",
-        "description": "Select an outdoor temperature sensor to enable automatic weather compensation.",
+        "title": "Outdoor Temperature Sensor (Weather Compensation)",
+        "description": "Select an outdoor temperature sensor to enable automatic weather compensation. Adjust the heating curve slope via the 'Weather Curve' entity on Master Control.",
         "data": {
           "weather_sensor": "Outdoor Temperature Sensor"
         }

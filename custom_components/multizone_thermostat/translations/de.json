@@ -343,8 +343,8 @@
         "description": "Wählen Sie für jedes TRV in der Zone {zone_name} entweder eine Temperatur-Offset-Entität (`local_temperature_calibration`) oder eine absolute externe Temperatureingangs-Entität (`external_temperature_input`). Optional können Sie die `select`-Entität der Sensorquelle (`...__sensor_select`, z. B. `temperature_sensor_select`) für den automatischen Remote-/Lokal-Fallback auswählen. Wenn leer gelassen, wird die Zieltemperaturkompensation verwendet."
       },
       "edit_weather_comp": {
-        "title": "Wetterkompensation bearbeiten",
-        "description": "Wählen Sie einen Außentemperatursensor, um die automatische Wetterkompensation zu aktivieren.",
+        "title": "Außentemperatursensor (Witterungsführung)",
+        "description": "Wählen Sie einen Außentemperatursensor für die automatische Witterungsführung. Die Heizkurvensteigung wird über die Entität 'Weather Curve' auf Master Control eingestellt.",
         "data": {
           "weather_sensor": "Außentemperatursensor"
         }

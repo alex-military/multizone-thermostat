@@ -1038,6 +1038,22 @@ class ZoneSyncManager:
         )
         return boiler_pwm, boiler_demand, boiler_on, last_boiler_change
 
+    def _get_modulating_boiler_hold_state(
+        self, is_cooling: bool = False
+    ) -> tuple[bool, bool]:
+        """Return (is_in_hold_on, is_in_hold_off) when coupled to a modulating central boiler."""
+        if is_cooling or self._coordinator is None:
+            return False, False
+
+        bb = getattr(self._coordinator, "boiler_backend", None)
+        if bb is None or getattr(bb, "is_modulating", False) is not True:
+            return False, False
+
+        return (
+            getattr(bb, "is_in_hold_on", False) is True,
+            getattr(bb, "is_in_hold_off", False) is True,
+        )
+
     async def async_pwm_tick(
         self,
         master_hvac_mode: HVACMode,
@@ -1056,6 +1072,7 @@ class ZoneSyncManager:
         boiler_pwm, boiler_demand, boiler_on, last_boiler_change = self._get_relay_boiler_pwm(
             is_cooling=is_cooling
         )
+        ot_hold_on, ot_hold_off = self._get_modulating_boiler_hold_state(is_cooling=is_cooling)
         target_interval = (
             max(self._base_pwm_interval, float(boiler_pwm.pwm_interval))
             if boiler_pwm is not None
@@ -1068,6 +1085,15 @@ class ZoneSyncManager:
         elif master_hvac_mode == HVACMode.OFF:
             new_pwm_state = False
             self._local_pwm.current_state = False
+            self._local_pwm._in_off_phase = False
+        elif ot_hold_off:
+            new_pwm_state = False
+            self._local_pwm.current_state = False
+            self._local_pwm._in_off_phase = False
+            self._local_pwm._prev_demand = 0.0
+        elif ot_hold_on and self._local_pwm_state:
+            new_pwm_state = True
+            self._local_pwm.current_state = True
             self._local_pwm._in_off_phase = False
         else:
             demand = float(self._coordinator.get_zone_demand(self._entity_id))

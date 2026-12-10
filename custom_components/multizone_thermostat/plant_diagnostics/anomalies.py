@@ -43,6 +43,20 @@ _OPENTHERM_NON_FAULT_STATES = frozenset({
     "healthy",
 })
 
+_BOILER_ENTITY_HINTS = (
+    "boiler",
+    "opentherm",
+    "otgw",
+    "ems",
+    "heater",
+    "heating",
+    "ch_",
+    "_ch_",
+    "burner",
+    "caldaia",
+    "ketel",
+)
+
 def get_battery_level(hass: HomeAssistant, entity_id: str) -> int | None:
     """Find battery level for an entity (attributes, device registry, or related sensor)."""
     if not entity_id:
@@ -389,9 +403,11 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
         if ent_reg and ot_entity:
             entry = ent_reg.async_get(ot_entity)
             if entry:
-                candidates: list[Any] = []
+                same_device_entries: list[Any] = []
                 if entry.device_id:
-                    candidates.extend(er.async_entries_for_device(ent_reg, entry.device_id))
+                    same_device_entries = list(er.async_entries_for_device(ent_reg, entry.device_id))
+                same_device_eids = {e.entity_id for e in same_device_entries}
+                candidates: list[Any] = list(same_device_entries)
                 # Multi-device integrations like EMS-ESP create multiple devices under the same config_entry
                 if getattr(entry, "config_entry_id", None):
                     try:
@@ -406,37 +422,46 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
                         s_st = hass.states.get(ent.entity_id)
                         if not s_st or s_st.state in ("unavailable", "unknown"):
                             continue
-                        
+
                         eid = ent.entity_id.lower()
                         dev_cls = getattr(ent, "original_device_class", None) or getattr(ent, "device_class", None)
-                        
+                        ent_dev_id = getattr(ent, "device_id", None)
+                        is_other_device = bool(
+                            entry.device_id
+                            and ent.entity_id not in same_device_eids
+                            and ent_dev_id
+                            and ent_dev_id != entry.device_id
+                        )
+                        is_boiler_named = any(h in eid for h in _BOILER_ENTITY_HINTS)
+                        allow_generic_telemetry = not is_other_device or is_boiler_named
+
                         # Pressure sensor
-                        if not configured_pressure and (dev_cls == "pressure" or "pressure" in eid) and result["water_pressure"] is None:
+                        if allow_generic_telemetry and not configured_pressure and (dev_cls == "pressure" or "pressure" in eid) and result["water_pressure"] is None:
                             try:
                                 result["water_pressure"] = round(float(s_st.state), 2)
                             except (ValueError, TypeError):
                                 pass
 
                         # Return temp sensor
-                        if not configured_return_temp and ("return" in eid and ("temp" in eid or dev_cls == "temperature")) and result["return_temperature"] is None:
+                        if allow_generic_telemetry and not configured_return_temp and ("return" in eid and ("temp" in eid or dev_cls == "temperature")) and result["return_temperature"] is None:
                             try:
                                 result["return_temperature"] = round(float(s_st.state), 1)
                             except (ValueError, TypeError):
                                 pass
 
                         # Modulation
-                        if not configured_modulation and ("modulation" in eid or "mod_level" in eid) and result["modulation_level"] is None:
+                        if allow_generic_telemetry and not configured_modulation and ("modulation" in eid or "mod_level" in eid) and result["modulation_level"] is None:
                             try:
                                 result["modulation_level"] = round(float(s_st.state), 1)
                             except (ValueError, TypeError):
                                 pass
 
                         # Flame
-                        if not configured_flame and ("flame" in eid) and result["flame_active"] is None:
+                        if allow_generic_telemetry and not configured_flame and ("flame" in eid) and result["flame_active"] is None:
                             result["flame_active"] = s_st.state.lower() in ("on", "true", "1")
 
                         # Fault / Error
-                        if not configured_fault and ("fault" in eid or "error" in eid):
+                        if allow_generic_telemetry and not configured_fault and ("fault" in eid or "error" in eid):
                             val_str = str(s_st.state).strip()
                             if val_str.lower() not in _OPENTHERM_NON_FAULT_STATES:
                                 result["fault_active"] = True
