@@ -98,7 +98,8 @@
           "target_temperature": "Temperatura objetivo predeterminada para esta zona",
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
-          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)"
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
         }
       },
       "trv_calibration": {
@@ -251,7 +252,7 @@
           "add_zone": "Añadir una zona",
           "edit_zone": "Editar una zona",
           "remove_zone": "Eliminar una zona",
-          "edit_weather_comp": "Editar Compensación Climática",
+          "edit_weather_comp": "Configurar sensor de temperatura exterior",
           "edit_geofencing": "Editar Ajustes de Geofencing",
           "edit_calendar": "Editar Calendario Global"
         }
@@ -353,7 +354,8 @@
           "trv_preset_sync": "Sincronizar automáticamente el modo preestablecido cuando cambia el modo HVAC (para válvulas TRV físicas)",
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
-          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)"
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
         }
       },
       "remove_zone": {
@@ -435,7 +437,8 @@
         "data_description": {
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
-          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)"
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
         }
       },
       "edit_geofencing": {
@@ -457,8 +460,8 @@
         "data": {}
       },
       "edit_weather_comp": {
-        "title": "Editar Compensación Climática",
-        "description": "Seleccione un sensor de temperatura exterior para habilitar la compensación climática automática.",
+        "title": "Sensor de Temperatura Exterior (Compensación Climática)",
+        "description": "Seleccione un sensor de temperatura exterior para habilitar la compensación climática automática. Ajuste la pendiente mediante la entidad 'Weather Curve' en Master Control.",
         "data": {
           "weather_sensor": "Sensor de Temperatura Exterior"
         }
@@ -643,7 +646,7 @@
         "add_zone": "Añadir una zona",
         "edit_zone": "Editar una zona",
         "remove_zone": "Eliminar una zona",
-        "edit_weather_comp": "Editar Compensación Climática",
+        "edit_weather_comp": "Configurar sensor de temperatura exterior",
         "edit_geofencing": "Editar Ajustes de Geofencing",
         "edit_calendar": "Editar Calendario Global"
       }

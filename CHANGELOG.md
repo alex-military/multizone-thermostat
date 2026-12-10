@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.1.0-beta.35] - 2026-12-10
+### Fix: OpenTherm Valve Sync During Hold, Multi-Device Discovery Guard & UI Clarity (#22)
+- **OpenTherm `HOLD_ON` / `HOLD_OFF` ↔ Zone Switch PWM Sync (`boiler/opentherm_backend.py`, `sync_manager.py`) (#22)**:
+  - Exposed `is_in_hold_on` and `is_in_hold_off` properties on `OpenThermBoilerBackend`.
+  - Hydronic zone switches now stay open while OpenTherm is locked in `HOLD_ON` (preventing boiler deadheading against closed manifold valves), and stay closed while OpenTherm is locked in `HOLD_OFF` (avoiding out-of-phase valve cycling while the boiler is off), while still honoring Frost / Anti-Seize overrides and leaving `independent` zone roles unaffected.
+- **Multi-Device OpenTherm Auto-Discovery Guard (`plant_diagnostics/anomalies.py`) (#22)**:
+  - Narrowed the `config_entry_id` fallback scan so sensors on other devices under the same gateway integration (e.g. Wiren Board domestic water pressure sensors) are ignored unless they carry a boiler/OpenTherm naming hint, while preserving same-device and EMS-ESP `boiler_*` discovery.
+- **UI Clarity & `Min Cycle OFF` Range (`config_flow/options_flow.py`, `strings.json`, `translations/*.json`, `number.py`) (#22)**:
+  - Renamed `edit_weather_comp` to *Configure Outdoor Temperature Sensor* across all 6 languages and noted that the heating curve slope is adjusted via `Weather Curve` on `Master Control`.
+  - Added an `emitter_type` hint across all 6 languages reminding users with Underfloor Heating + mixing valve (boiler > 40 °C) to enable *Mixing valve present* under Boiler / OpenTherm settings.
+  - Extended `Min Cycle OFF` upper limit from `60` to `120` minutes for high-inertia / non-condensing setups.
+- **Roadmap (`ROADMAP.md`)**:
+  - Recorded Issue #22 requests (Manifolds / Hydraulic Nodes, 0–10V mixing valve cascade PID with supply/return sensors, and ΔT variable-speed pump modulation) under Phase 12 for post-v6.1.0 evaluation.
+- **Automated Tests**:
+  - Added `tests/test_issue22_opentherm_valve_sync_and_discovery.py` (`599 passed`).
+
 ## [6.1.0-beta.34] - 2026-12-06
 ### Fix: Anti-Frost Infinite Event Loop (#25) & Warning Deduplication
 - **Prevent Self-Triggered Climate State Event Loops (`listener_manager.py`) (#25)**:

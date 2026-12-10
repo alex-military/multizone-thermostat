@@ -89,7 +89,10 @@ Multizone Thermostat transforms Home Assistant into an **autonomous, self-learni
 ---
 
 ### Phase 12 — Long-Term Research & System Evolutions
-- [ ] **Hydraulic Zone Clustering**: Grouping zones by physical manifolds/floors to maintain minimum loop flow and prevent overpressure on circuits without differential bypass.
+- [ ] **Hydraulic Nodes / Manifolds (`Master → Manifold → Zones`) & Secondary Loop Control** *(requested in #22, post-v6.1.0)*:
+  - **Hydraulic Zone Clustering**: Optional intermediate manifold/floor grouping aggregating room heat demand to the central generator while independently managing manifold hydraulics and minimum loop flow to prevent overpressure on circuits without differential bypass.
+  - **0–10V Mixing Valve Cascade PID & Manifold Supply/Return Sensors**: Secondary closed-loop PID controller regulating a 0–10V mixing valve against a downstream manifold supply temperature sensor and UFH curve, with fail-safe sensor-loss clamping (always paired with an independent mechanical safety thermostat on the manifold).
+  - **Variable-Speed Circulation Pump Modulation ($\Delta T$ & Overrun)**: Optional PWM / 0–10V pump speed control (e.g. Grundfos Alpha1) driven by manifold supply/return $\Delta T$ and active demand, enforcing minimum flow floors and boiler post-circulation overrun.
 - [ ] **Dynamic Hourly Energy Tariffs (Nord Pool / PUN)**: Automated thermal storage shifting based on variable day-ahead electricity prices.
 
 ---

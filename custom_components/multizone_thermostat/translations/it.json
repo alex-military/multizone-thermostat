@@ -98,7 +98,8 @@
           "target_temperature": "Temperatura di riferimento predefinita per la zona",
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
-          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)"
+          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)",
+          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm."
         }
       },
       "trv_calibration": {
@@ -251,7 +252,7 @@
           "add_zone": "Aggiungi una zona",
           "edit_zone": "Modifica una zona",
           "remove_zone": "Rimuovi una zona",
-          "edit_weather_comp": "Modifica Compensazione Climatica",
+          "edit_weather_comp": "Configura sensore temperatura esterna",
           "edit_geofencing": "Modifica Impostazioni Geofencing",
           "edit_calendar": "Modifica Calendario Globale"
         }
@@ -353,7 +354,8 @@
           "trv_preset_sync": "Sincronizza automaticamente la modalità preset quando cambia la modalità HVAC (per valvole TRV fisiche)",
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
-          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)"
+          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)",
+          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm."
         }
       },
       "remove_zone": {
@@ -435,7 +437,8 @@
         "data_description": {
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
-          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)"
+          "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)",
+          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm."
         }
       },
       "edit_geofencing": {
@@ -457,8 +460,8 @@
         "data": {}
       },
       "edit_weather_comp": {
-        "title": "Modifica Compensazione Climatica",
-        "description": "Seleziona un sensore di temperatura esterna per abilitare la compensazione climatica automatica.",
+        "title": "Sensore Temperatura Esterna (Compensazione Climatica)",
+        "description": "Seleziona un sensore di temperatura esterna per abilitare la compensazione climatica automatica. Regola la pendenza della curva tramite l'entità 'Weather Curve' su Master Control.",
         "data": {
           "weather_sensor": "Sensore Temperatura Esterna"
         }
@@ -643,7 +646,7 @@
         "add_zone": "Aggiungi una zona",
         "edit_zone": "Modifica una zona",
         "remove_zone": "Rimuovi una zona",
-        "edit_weather_comp": "Modifica Compensazione Climatica",
+        "edit_weather_comp": "Configura sensore temperatura esterna",
         "edit_geofencing": "Modifica Impostazioni Geofencing",
         "edit_calendar": "Modifica Calendario Globale"
       }

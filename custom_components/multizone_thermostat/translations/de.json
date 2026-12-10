@@ -98,7 +98,8 @@
           "target_temperature": "Standard-Solltemperatur für diese Zone",
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
-          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)"
+          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)",
+          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen."
         }
       },
       "trv_calibration": {
@@ -251,7 +252,7 @@
           "add_zone": "Zone hinzufügen",
           "edit_zone": "Zone bearbeiten",
           "remove_zone": "Zone entfernen",
-          "edit_weather_comp": "Witterungsführung bearbeiten",
+          "edit_weather_comp": "Außentemperatursensor konfigurieren",
           "edit_geofencing": "Geofencing-Einstellungen bearbeiten",
           "edit_calendar": "Globalen Kalender bearbeiten"
         }
@@ -353,7 +354,8 @@
           "trv_preset_sync": "Preset-Modus automatisch synchronisieren, wenn sich der HVAC-Modus ändert (für physische TRV-Ventile)",
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
-          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)"
+          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)",
+          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen."
         }
       },
       "remove_zone": {
@@ -435,7 +437,8 @@
         "data_description": {
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
-          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)"
+          "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)",
+          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen."
         }
       },
       "edit_geofencing": {
@@ -457,8 +460,8 @@
         "data": {}
       },
       "edit_weather_comp": {
-        "title": "Wetterkompensation bearbeiten",
-        "description": "Wählen Sie einen Außentemperatursensor, um die automatische Wetterkompensation zu aktivieren.",
+        "title": "Außentemperatursensor (Witterungsführung)",
+        "description": "Wählen Sie einen Außentemperatursensor für die automatische Witterungsführung. Die Heizkurvensteigung wird über die Entität 'Weather Curve' auf Master Control eingestellt.",
         "data": {
           "weather_sensor": "Außentemperatursensor"
         }
@@ -643,7 +646,7 @@
         "add_zone": "Zone hinzufügen",
         "edit_zone": "Zone bearbeiten",
         "remove_zone": "Zone entfernen",
-        "edit_weather_comp": "Witterungsführung bearbeiten",
+        "edit_weather_comp": "Außentemperatursensor konfigurieren",
         "edit_geofencing": "Geofencing-Einstellungen bearbeiten",
         "edit_calendar": "Globalen Kalender bearbeiten"
       }

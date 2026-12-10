@@ -71,6 +71,16 @@ class OpenThermBoilerBackend(BoilerBackend):
         """Return the current status reason."""
         return self._status_reason
 
+    @property
+    def is_in_hold_on(self) -> bool:
+        """Return True while OpenTherm anti-short-cycling is holding the boiler ON."""
+        return str(getattr(self, "_status_reason", "")).startswith("HOLD_ON")
+
+    @property
+    def is_in_hold_off(self) -> bool:
+        """Return True while OpenTherm anti-short-cycling is holding the boiler OFF."""
+        return str(getattr(self, "_status_reason", "")).startswith("HOLD_OFF")
+
     def _get_outdoor_temperature(self) -> float | None:
         """Extract outdoor temperature from configured weather sensor."""
         weather_sensor_id = getattr(self.coordinator, "weather_sensor_id", None)

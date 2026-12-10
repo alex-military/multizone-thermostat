@@ -98,7 +98,8 @@
           "target_temperature": "Default setpoint target for this zone",
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
-          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)"
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
         }
       },
       "trv_calibration": {
@@ -251,7 +252,7 @@
           "add_zone": "Add a zone",
           "edit_zone": "Edit a zone",
           "remove_zone": "Remove a zone",
-          "edit_weather_comp": "Edit Weather Compensation",
+          "edit_weather_comp": "Configure Outdoor Temperature Sensor",
           "edit_geofencing": "Edit Geofencing Settings",
           "edit_calendar": "Edit Global Calendar"
         }
@@ -353,7 +354,8 @@
           "trv_preset_sync": "Automatically sync preset mode when HVAC mode changes (for physical TRV valves)",
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
-          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)"
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
         }
       },
       "remove_zone": {
@@ -435,7 +437,8 @@
         "data_description": {
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
-          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)"
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
         }
       },
       "edit_geofencing": {
@@ -457,8 +460,8 @@
         "data": {}
       },
       "edit_weather_comp": {
-        "title": "Edit Weather Compensation",
-        "description": "Select an outdoor temperature sensor to enable automatic weather compensation.",
+        "title": "Outdoor Temperature Sensor (Weather Compensation)",
+        "description": "Select an outdoor temperature sensor to enable automatic weather compensation. Adjust the heating curve slope via the 'Weather Curve' entity on Master Control.",
         "data": {
           "weather_sensor": "Outdoor Temperature Sensor"
         }
@@ -643,7 +646,7 @@
         "add_zone": "Add a zone",
         "edit_zone": "Edit a zone",
         "remove_zone": "Remove a zone",
-        "edit_weather_comp": "Edit Weather Compensation",
+        "edit_weather_comp": "Configure Outdoor Temperature Sensor",
         "edit_geofencing": "Edit Geofencing Settings",
         "edit_calendar": "Edit Global Calendar"
       }

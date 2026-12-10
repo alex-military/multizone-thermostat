@@ -98,7 +98,8 @@
           "target_temperature": "Consigne de température par défaut pour cette zone",
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
-          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)"
+          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)",
+          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm."
         }
       },
       "trv_calibration": {
@@ -251,7 +252,7 @@
           "add_zone": "Ajouter une zone",
           "edit_zone": "Modifier une zone",
           "remove_zone": "Supprimer une zone",
-          "edit_weather_comp": "Modifier Compensation Météo",
+          "edit_weather_comp": "Configurer le capteur de température extérieure",
           "edit_geofencing": "Modifier Paramètres de Géorepérage",
           "edit_calendar": "Modifier Calendrier Global"
         }
@@ -353,7 +354,8 @@
           "trv_preset_sync": "Synchroniser automatiquement le mode prédéfini lors du changement de mode HVAC (pour vannes TRV physiques)",
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
-          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)"
+          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)",
+          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm."
         }
       },
       "remove_zone": {
@@ -435,7 +437,8 @@
         "data_description": {
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
-          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)"
+          "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)",
+          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm."
         }
       },
       "edit_geofencing": {
@@ -457,8 +460,8 @@
         "data": {}
       },
       "edit_weather_comp": {
-        "title": "Modifier la Compensation Météo",
-        "description": "Sélectionnez un capteur de température extérieure pour activer la compensation météo.",
+        "title": "Capteur de Température Extérieure (Compensation Climatique)",
+        "description": "Sélectionnez un capteur de température extérieure pour activer la compensation climatique automatique. Ajustez la pente via l'entité 'Weather Curve' sur Master Control.",
         "data": {
           "weather_sensor": "Capteur de Température Extérieure"
         }
@@ -643,7 +646,7 @@
         "add_zone": "Ajouter une zone",
         "edit_zone": "Modifier une zone",
         "remove_zone": "Supprimer une zone",
-        "edit_weather_comp": "Modifier Compensation Météo",
+        "edit_weather_comp": "Configurer le capteur de température extérieure",
         "edit_geofencing": "Modifier Paramètres de Géorepérage",
         "edit_calendar": "Modifier Calendrier Global"
       }

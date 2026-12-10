@@ -109,7 +109,7 @@ async def async_setup_entry(
             key=CONF_MIN_CYCLE_OFF,
             name="Min Cycle OFF",
             min_value=0,
-            max_value=60,
+            max_value=120,
             step=1,
             unit_of_measurement="min",
             icon="mdi:timer-sand-empty",

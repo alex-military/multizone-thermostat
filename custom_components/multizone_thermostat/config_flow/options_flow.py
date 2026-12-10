@@ -226,7 +226,7 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             "add_zone": "Add a zone",
             "edit_zone": "Edit a zone",
             "remove_zone": "Remove a zone",
-            "edit_weather_comp": "Edit Weather Compensation",
+            "edit_weather_comp": "Configure Outdoor Temperature Sensor",
             "edit_geofencing": "Edit Geofencing Settings",
             "edit_calendar": "Edit Global Calendar",
         }
