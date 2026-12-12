@@ -58,6 +58,9 @@ All detailed guides, configuration references, services, YAML examples, and trou
 - 🚨 **Hydraulic & Energy Diagnostics**: Live P/I/D telemetry, stuck-valve and ghost-heating detection, wireless sensor watchdog with TRV fallback, DHW priority, and European Energy Class (`A4`–`G`) estimation.
 - 🎨 **Visual Twin Lovelace Cards & Auto-Dashboards**: Native-style custom cards and auto-generated dashboards in **6 languages** (`EN`, `IT`, `ES`, `FR`, `DE`, `RU`).
 
+---
+
+
 ## 📥 Installation
 
 ### Via HACS (Recommended)
@@ -73,7 +76,7 @@ All detailed guides, configuration references, services, YAML examples, and trou
 
 ---
 
-## Support & Donations
+## 💖 Support & Donations
 
 If you find this integration helpful, consider supporting its ongoing development! My current goal is **$30/month** to cover the recurring subscriptions for the AI coding assistants and development tools used to build, debug, and maintain this project.
 
@@ -95,12 +98,11 @@ If you find this integration helpful, consider supporting its ongoing developmen
 
 ---
 
-## Acknowledgments
+## 🙏 Acknowledgments
 
 A special thanks to the creators of [SmartThermostat](https://github.com/ScratMan/HASmartThermostat) and [vindaalex/multizone-thermostat](https://github.com/vindaalex/multizone-thermostat) for inspiring the core PID and autotuning logic.
 
+---
 
-
-## License
-
+## 📄 License
 This project is licensed under the MIT License.
