@@ -5,7 +5,7 @@
 [![HACS](https://img.shields.io/badge/HACS-Custom_Integration-orange.svg?style=flat-square)](https://hacs.xyz/)
 [![Official Wiki](https://img.shields.io/badge/Official%20Wiki-EN%20%2F%20IT-0ea5e9?style=flat-square&logo=googlechrome&logoColor=white)](https://alex-military.github.io/multizone-thermostat/)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/Z8L52A8URQ)
-[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?style=flat-square&logo=GitHub-Sponsors&logoColor=white)](https://github.com/sponsors/alex-military)
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-%2430%2Fmo%20Goal-EA4AAA?style=flat-square&logo=GitHub-Sponsors&logoColor=white)](https://github.com/sponsors/alex-military)
 
 A comprehensive, 100% UI-configured custom integration for Home Assistant providing **multi-zone climate control**, **central plant supervision**, **adaptive PID autotuning**, and **building energy diagnostics** — with zero YAML automations required.
 
@@ -98,6 +98,7 @@ If you find this integration helpful, consider supporting its ongoing developmen
 </p>
 
 > ❤️ **Special Thanks**: A huge thank you to **macleanj** for being the very first supporter of this project!
+
 ---
 
 ## License
