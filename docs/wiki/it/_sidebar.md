@@ -22,3 +22,8 @@
 
 * **Link Esterni**
   * [GitHub Repository ↗](https://github.com/alex-military/multizone-thermostat)
+
+
+---
+* 💖 [Sponsor (Obiettivo 30 $/mese)](https://github.com/sponsors/alex-military)
+* ☕ [Supporta su Ko-fi](https://ko-fi.com/Z8L52A8URQ)
