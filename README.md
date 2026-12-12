@@ -81,11 +81,15 @@ A special thanks to the creators of [SmartThermostat](https://github.com/ScratMa
 
 ## Support & Donations
 
-If you find this integration helpful and would like to support its ongoing development, consider buying a coffee!
+If you find this integration helpful, consider supporting its ongoing development! My current goal is **$30/month** to cover the recurring subscriptions for the AI coding assistants and development tools used to build, debug, and maintain this project.
 
 <p align="left">
   <a href="https://github.com/sponsors/alex-military" target="_blank">
     <img src="https://img.shields.io/badge/Sponsor-GitHub-30363D?style=for-the-badge&logo=GitHub-Sponsors&logoColor=EA4AAA" alt="Sponsor on GitHub" height="38">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/sponsors/alex-military" target="_blank">
+    <img src="https://img.shields.io/badge/Monthly%20Goal-%2430%2Fmo-EA4AAA?style=for-the-badge&logo=github&logoColor=white" alt="Monthly Goal $30/mo" height="38">
   </a>
   &nbsp;&nbsp;
   <a href="https://ko-fi.com/Z8L52A8URQ" target="_blank">
@@ -94,7 +98,6 @@ If you find this integration helpful and would like to support its ongoing devel
 </p>
 
 > ❤️ **Special Thanks**: A huge thank you to **macleanj** for being the very first supporter of this project!
-
 ---
 
 ## License
