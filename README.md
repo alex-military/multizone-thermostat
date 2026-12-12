@@ -24,6 +24,19 @@ A comprehensive, 100% UI-configured custom integration for Home Assistant provid
 
 ---
 
+## 📚 Official Documentation Wiki & Live Simulator
+
+All detailed guides, configuration references, services, YAML examples, and troubleshooting live in our **Official Bilingual Wiki**:
+
+[![Launch Official Wiki & Simulator](https://img.shields.io/badge/Official%20Wiki%20%26%20Simulator-GitHub%20Pages-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://alex-military.github.io/multizone-thermostat/)
+
+- 📖 **Official Wiki (English)**: [https://alex-military.github.io/multizone-thermostat/](https://alex-military.github.io/multizone-thermostat/)
+- 📖 **Wiki Ufficiale (Italiano)**: [https://alex-military.github.io/multizone-thermostat/wiki/index.html#/it/home](https://alex-military.github.io/multizone-thermostat/wiki/index.html#/it/home)
+- 🎮 **Interactive Live Simulator**: [https://alex-military.github.io/multizone-thermostat/wiki/simulator.html](https://alex-military.github.io/multizone-thermostat/wiki/simulator.html) (6 languages)
+- 🚀 **[Project Roadmap](ROADMAP.md)** &nbsp;|&nbsp; 📋 **[Changelog](CHANGELOG.md)**
+
+---
+
 ## ✨ Key Features
 
 ### Core Climate & Zone Management
@@ -47,19 +60,6 @@ A comprehensive, 100% UI-configured custom integration for Home Assistant provid
 
 ---
 
-## 📚 Official Documentation Wiki & Live Simulator
-
-All detailed guides, configuration references, services, YAML examples, and troubleshooting live in our **Official Bilingual Wiki**:
-
-[![Launch Official Wiki & Simulator](https://img.shields.io/badge/Official%20Wiki%20%26%20Simulator-GitHub%20Pages-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://alex-military.github.io/multizone-thermostat/)
-
-- 📖 **Official Wiki (English)**: [https://alex-military.github.io/multizone-thermostat/](https://alex-military.github.io/multizone-thermostat/)
-- 📖 **Wiki Ufficiale (Italiano)**: [https://alex-military.github.io/multizone-thermostat/wiki/index.html#/it/home](https://alex-military.github.io/multizone-thermostat/wiki/index.html#/it/home)
-- 🎮 **Interactive Live Simulator**: [https://alex-military.github.io/multizone-thermostat/wiki/simulator.html](https://alex-military.github.io/multizone-thermostat/wiki/simulator.html) (6 languages)
-- 🚀 **[Project Roadmap](ROADMAP.md)** &nbsp;|&nbsp; 📋 **[Changelog](CHANGELOG.md)**
-
----
-
 ## 📥 Installation
 
 ### Via HACS (Recommended)
@@ -74,10 +74,6 @@ All detailed guides, configuration references, services, YAML examples, and trou
 2. Restart Home Assistant.
 
 ---
-
-## Acknowledgments
-
-A special thanks to the creators of [SmartThermostat](https://github.com/ScratMan/HASmartThermostat) and [vindaalex/multizone-thermostat](https://github.com/vindaalex/multizone-thermostat) for inspiring the core PID and autotuning logic.
 
 ## Support & Donations
 
@@ -100,6 +96,12 @@ If you find this integration helpful, consider supporting its ongoing developmen
 > ❤️ **Special Thanks**: A huge thank you to **macleanj** for being the very first supporter of this project!
 
 ---
+
+## Acknowledgments
+
+A special thanks to the creators of [SmartThermostat](https://github.com/ScratMan/HASmartThermostat) and [vindaalex/multizone-thermostat](https://github.com/vindaalex/multizone-thermostat) for inspiring the core PID and autotuning logic.
+
+
 
 ## License
 
