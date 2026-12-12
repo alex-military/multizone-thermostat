@@ -294,6 +294,19 @@
       },
       plugins: [
         function(hook, vm) {
+          hook.afterEach(function(html, next) {
+            var isIt = (vm.route.path || '').indexOf('/it/') === 0;
+            var label = isIt
+              ? '<p style="margin:0 0 12px 0;color:#94a3b8;font-size:0.9rem;">💖 <strong>Obiettivo mensile: 30 $/mese</strong> per coprire gli strumenti AI e di sviluppo (grazie a <strong>macleanj</strong> per il primo supporto!)</p>'
+              : '<p style="margin:0 0 12px 0;color:#94a3b8;font-size:0.9rem;">💖 <strong>Monthly Goal: $30/mo</strong> to cover AI &amp; development tools (special thanks to <strong>macleanj</strong> for being the first supporter!)</p>';
+            var embed =
+              '<div style="margin-top:48px;padding-top:24px;border-top:1px solid #1f2937;">' +
+                label +
+                '<iframe src="https://github.com/sponsors/alex-military/card" title="Sponsor alex-military" height="225" width="600" style="border: 0; border-radius: 8px; max-width: 100%;"></iframe>' +
+              '</div>';
+            next(html + embed);
+          });
+
           hook.doneEach(function() {
             // Check if page is simulator view and expand layout
             var isSim = (window.location.hash || '').includes('simulator') ||
