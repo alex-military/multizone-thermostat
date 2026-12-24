@@ -472,6 +472,7 @@ class PassiveAutotuneObserver:
         is_active: bool | None = None,
         demand: float | None = None,
         cooling_rate: float = 0.0,
+        allow_weekly_update: bool = True,
     ):
         """Called periodically or on state change."""
         self.weekly_updated_last_tick = False
@@ -486,7 +487,13 @@ class PassiveAutotuneObserver:
 
         if self.state == self.STATE_COMPLETED:
             self._update_weekly_learning(
-                current_temp, active, now_mono, wall_time, demand, cooling_rate
+                current_temp,
+                active,
+                now_mono,
+                wall_time,
+                demand,
+                cooling_rate,
+                allow_weekly_update=allow_weekly_update,
             )
             return
 
@@ -719,6 +726,7 @@ class PassiveAutotuneObserver:
         wall_time: float,
         demand: float | None,
         cooling_rate: float,
+        allow_weekly_update: bool = True,
     ) -> None:
         """Continuously observe high-demand ramps and refine PID weekly via smoothed EMA."""
         if self._last_sample_mono is not None and (now_mono - self._last_sample_mono) >= 1800.0:
@@ -767,6 +775,9 @@ class PassiveAutotuneObserver:
 
         if self.last_weekly_update <= 0.0:
             self.last_weekly_update = wall_time
+
+        if not allow_weekly_update:
+            return
 
         if self._pending_weekly_check is not None:
             applied_at = float(self._pending_weekly_check.get("applied_at", wall_time) or wall_time)

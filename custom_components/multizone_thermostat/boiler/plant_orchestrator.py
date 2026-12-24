@@ -237,7 +237,12 @@ class PlantOrchestrator:
                         val = None
                     if val is not None:
                         attrs.setdefault(key, val)
-                raw_tu = getattr(ent, "temperature_unit", None) or getattr(ent, "_attr_temperature_unit", None)
+                raw_tu = (
+                    getattr(ent, "native_temperature_unit", None)
+                    or getattr(ent, "_attr_native_temperature_unit", None)
+                    or getattr(ent, "temperature_unit", None)
+                    or getattr(ent, "_attr_temperature_unit", None)
+                )
                 ha_c = getattr(UnitOfTemperature, "CELSIUS", "°C") if UnitOfTemperature is not None else "°C"
                 temp_unit = raw_tu if isinstance(raw_tu, str) and raw_tu else (ha_c if isinstance(ha_c, str) else "°C")
                 attrs.setdefault("temperature_unit", temp_unit)

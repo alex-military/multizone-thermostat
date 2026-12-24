@@ -172,6 +172,9 @@ def _collect_tuner_attrs(tuner: Any) -> dict[str, Any]:
     return out
 
 
+_CLIMATE_HAS_NATIVE_TEMP_API = hasattr(ClimateEntity, "native_current_temperature")
+
+
 class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
     """A Hybrid Master Virtual Thermostat that controls sub-slave TRVs and Switches."""
 
@@ -214,7 +217,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TURN_OFF
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = 5.0
     _attr_max_temp = 35.0
     _attr_target_temperature_step = DEFAULT_ZONE_TEMP_STEP
@@ -270,6 +273,8 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         )
         self._emitter_type: str = zone_data.get(CONF_ZONE_EMITTER_TYPE, DEFAULT_ZONE_EMITTER_TYPE)
         self._safety_fallback_active = False
+        self._added_monotonic: float | None = None
+        self._has_received_ext_temp: bool = False
         
         self._hvac_mode = HVACMode.OFF
         self._target_temperature = zone_data.get(CONF_ZONE_TARGET_TEMP, 20.0)
@@ -337,7 +342,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 if float(raw_floor) > 0.0 and demand < float(raw_floor):
                     return True
         cur = self._current_temperature
-        tgt = self.target_temperature
+        tgt = self.native_target_temperature
         if (
             isinstance(cur, (int, float))
             and not isinstance(cur, bool)
@@ -350,6 +355,36 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             if not is_cooling and cur >= tgt + 0.05:
                 return True
         return False
+
+    def _is_trv_idle_on_overshoot(self, demand: float, is_cooling: bool = False) -> bool:
+        """Return True when a TRV-only zone is overshooting with tiny residual demand and idle TRVs."""
+        if not self._climates or self._switches or self._valves:
+            return False
+        if demand >= 5.0:
+            return False
+        cur = self._current_temperature
+        tgt = self.native_target_temperature
+        if (
+            not isinstance(cur, (int, float))
+            or isinstance(cur, bool)
+            or not math.isfinite(float(cur))
+            or not isinstance(tgt, (int, float))
+            or isinstance(tgt, bool)
+            or not math.isfinite(float(tgt))
+        ):
+            return False
+        is_overshoot = (cur <= tgt - 0.05) if is_cooling else (cur >= tgt + 0.05)
+        if not is_overshoot:
+            return False
+        active_action = "cooling" if is_cooling else "heating"
+        states = getattr(self.hass, "states", None)
+        if states is not None:
+            for trv in self._climates:
+                st = states.get(trv)
+                attrs = getattr(st, "attributes", None) if st is not None else None
+                if attrs and attrs.get("hvac_action") == active_action:
+                    return False
+        return True
 
     @property
     def hvac_action(self) -> HVACAction:
@@ -376,7 +411,12 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 except AttributeError:
                     pass
             demand = coord.get_zone_demand(self._zone_id)
-            if master_on and demand > 0 and not self._is_switch_only_idle(demand, is_cooling=True):
+            if (
+                master_on
+                and demand > 0
+                and not self._is_switch_only_idle(demand, is_cooling=True)
+                and not self._is_trv_idle_on_overshoot(demand, is_cooling=True)
+            ):
                 return HVACAction.COOLING
             return HVACAction.IDLE
 
@@ -392,17 +432,22 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 pass
 
         demand = coord.get_zone_demand(self._zone_id)
-        if master_on and demand > 0 and not self._is_switch_only_idle(demand, is_cooling=False):
+        if (
+            master_on
+            and demand > 0
+            and not self._is_switch_only_idle(demand, is_cooling=False)
+            and not self._is_trv_idle_on_overshoot(demand, is_cooling=False)
+        ):
             return HVACAction.HEATING
 
         return HVACAction.IDLE
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self._current_temperature
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         coord = self._coordinator
         cal_mgr = getattr(coord, "calendar_manager", None)
         if cal_mgr is not None:
@@ -418,6 +463,17 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 if sched_temp is not None and isinstance(sched_temp, (int, float)):
                     return float(sched_temp)
         return self._target_temperature
+
+    if not _CLIMATE_HAS_NATIVE_TEMP_API:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
+
+        @property
+        def current_temperature(self) -> float | None:
+            return self.native_current_temperature
+
+        @property
+        def target_temperature(self) -> float | None:
+            return self.native_target_temperature
 
     @property
     def target_temperature_step(self) -> float:
@@ -719,6 +775,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         if self._hvac_mode not in self.hvac_modes:
             self._hvac_mode = HVACMode.OFF
                 
+        self._added_monotonic = time.monotonic()
         self._update_current_temp()
 
         if self._temp_sensor:
@@ -816,6 +873,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 return
             unit = get_state_temp_unit(new_state)
             self._current_temperature = to_celsius(parsed_val, unit, self.hass)
+            self._has_received_ext_temp = True
             if self._safety_fallback_active:
                 _LOGGER.info("Zone %s: External temp sensor recovered. Exiting safety fallback.", self._name)
                 self._safety_fallback_active = False
@@ -857,6 +915,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                     if self._sensor_timeout_min == 0 or elapsed <= (self._sensor_timeout_min * 60):
                         unit = get_state_temp_unit(state)
                         self._current_temperature = to_celsius(parsed_val, unit, self.hass)
+                        self._has_received_ext_temp = True
                         ext_temp_valid = True
                         if self._safety_fallback_active:
                             _LOGGER.info("Zone %s: External temp sensor recovered. Exiting safety fallback.", self._name)
@@ -867,6 +926,23 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                     pass
 
         if not ext_temp_valid:
+            if self._temp_sensor:
+                added_mono = getattr(self, "_added_monotonic", None)
+                has_ext = getattr(self, "_has_received_ext_temp", True)
+                if (
+                    isinstance(added_mono, float)
+                    and not has_ext
+                    and (time.monotonic() - added_mono) < 90.0
+                ):
+                    ext_state = self.hass.states.get(self._temp_sensor)
+                    if ext_state is None or ext_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                        self._current_temperature = None
+                        _LOGGER.debug(
+                            "Zone %s: External temp sensor %s not ready during startup grace period; deferring TRV safety fallback.",
+                            self._name,
+                            self._temp_sensor,
+                        )
+                        return
             from .safety.watchdog import SensorWatchdog
             avg_temp = SensorWatchdog(self.hass).get_zone_trv_fallback_temp(
                 {CONF_ZONE_CLIMATES: self._climates}, self.hass
@@ -923,7 +999,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             sched_manager = getattr(coord, "schedule_manager", None)
             sched_enabled = bool(sched_manager and getattr(sched_manager, "scheduler_enabled", False) is True)
             if sched_enabled:
-                base_temp = self.target_temperature if self.target_temperature is not None else self._target_temperature
+                base_temp = self.native_target_temperature if self.native_target_temperature is not None else self._target_temperature
                 new_temp = max(self._attr_min_temp, min(self._attr_max_temp, base_temp + delta_temp))
                 self._target_temperature = new_temp
                 if cal_mgr is not None and zone_id in cal_mgr.temp_overrides:
@@ -996,7 +1072,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         )
         await self._sync_manager.async_sync_trvs(
             master_hvac_mode=self._hvac_mode,
-            master_target_temp=self.target_temperature,
+            master_target_temp=self.native_target_temperature,
             master_current_temp=self._current_temperature,
             safety_fallback_active=self._safety_fallback_active,
             has_external_sensor=bool(self._temp_sensor),
@@ -1010,7 +1086,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         if await self._sync_manager.async_pwm_tick(
             eff_mode,
             current_temp=self._current_temperature,
-            target_temp=self.target_temperature,
+            target_temp=self.native_target_temperature,
         ):
             self.async_write_ha_state()
 
@@ -1039,7 +1115,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         )
         await self._sync_manager.async_demand_driven_tick(
             master_hvac_mode=self._hvac_mode,
-            master_target_temp=self.target_temperature,
+            master_target_temp=self.native_target_temperature,
             master_current_temp=self._current_temperature,
             safety_fallback_active=self._safety_fallback_active,
             has_external_sensor=bool(self._temp_sensor),

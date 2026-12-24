@@ -1,5 +1,28 @@
 # Changelog
 
+## [6.1.0-beta.36] - 2026-12-24
+### Fix: Pre-Stable Real-World Audit — Relay/HP Valve Hold Sync, PWM Cooldown, Window Guard & HA 2026.12 Compatibility
+- **Relay Boiler & Central Heat Pump `HOLD_ON` / `HOLD_OFF` Valve Sync + Pre-Ignition Opening (`boiler/relay_backend.py`, `boiler/heat_pump_backend.py`, `sync_manager.py`)**:
+  - Exposed `is_in_hold_on` and `is_in_hold_off` on `RelayBoilerBackend` and `CentralHeatPumpBackend` and generalized `ZoneSyncManager` via `_get_central_plant_hold_state()` so open hydronic zone switches remain open during `min_cycle_on` holds (eliminating deadheading on Relay and Heat Pump plants as well as OpenTherm) and stay closed during `HOLD_OFF`.
+  - `RelayBoilerBackend` now triggers an immediate switch-zone PWM tick before turning on the boiler relay, eliminating the up-to-10s boiler-before-valve startup lag, and resets the boiler PWM cooldown cleanly in `async_emergency_off()`.
+- **Anti-Flapping Valve Hysteresis & PWM OFF-Phase Cooldown Retention (`sync_manager.py`, `pwm_engine.py`)**:
+  - Added hysteresis (`5%` exit / `2%` entry) and a cold-open guard while the relay boiler is in its OFF pause, eliminating short 10s valve flaps when two zones have similar demand.
+  - `PWMEngine` now retains its proportional OFF-phase cooldown across transient `0%` overshoot dips (preventing repeated short cycles on low ~5% residual demand), with a dedicated `reset()` method for clean Master OFF resets.
+- **Window Sensor `unavailable` / `unknown` Resilience (`zone_manager.py`)**:
+  - Temporary `unavailable` / `unknown` states on window contact sensors (e.g. Zigbee2MQTT/HA restarts) no longer cancel active window bypass; only confirmed `"off"` restores the zone.
+- **Home Assistant 2026.12 / 2027.11 Deprecation Compatibility (`climate.py`, `boiler/plant_orchestrator.py`)**:
+  - Migrated `MultizoneVirtualThermostat` to `_attr_native_temperature_unit`, `native_current_temperature`, and `native_target_temperature` with automatic backwards-compatible fallback for older HA versions, removing HA 2026.12 startup deprecation warnings.
+- **Weekly Autotuning & Guardrail Paused While OFF (`autotune.py`, `zone_controller.py`)**:
+  - Weekly EMA updates and guardrail monitoring expiration no longer trigger while the zone/Master is `OFF` or bypassed (`allow_weekly_update=False`), and the beta `else:` branch now persists autotuner state whenever `needs_save` is set.
+- **TRV `hvac_action` Overshoot, Stale Offset Recentering & Startup Grace (`climate.py`, `sync_manager.py`)**:
+  - TRV-only zones above target with tiny residual integral demand (`< 5%`) and idle physical TRVs now report `idle` instead of `heating`.
+  - Periodic offset calibration heartbeat now re-centers large leftover offsets (`>= 1.0 °C`) even when the TRV is `OFF`, preventing cold-room temperature skew after radiator shutdown.
+  - Added a `90s` startup boot grace period before activating external-sensor TRV safety fallback when HA/MQTT entities are still coming online.
+- **Clean Demand Telemetry While OFF (`zone_controller.py`)**:
+  - Zeroed stale PID diagnostic terms (`p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `raw_output`, `clamped_output`) on zone demand sensors when `control_mode` is `off`, `bypass`, or `sensor_fault`.
+- **Automated Tests**:
+  - Added `tests/test_pre_release_audit_fixes_beta36.py` (`608 passed`).
+
 ## [6.1.0-beta.35] - 2026-12-10
 ### Fix: OpenTherm Valve Sync During Hold, Multi-Device Discovery Guard & UI Clarity (#22)
 - **OpenTherm `HOLD_ON` / `HOLD_OFF` ↔ Zone Switch PWM Sync (`boiler/opentherm_backend.py`, `sync_manager.py`) (#22)**:

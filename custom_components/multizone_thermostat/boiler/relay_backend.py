@@ -93,6 +93,45 @@ class RelayBoilerBackend(BoilerBackend):
         """Return the current status reason."""
         return self._status_reason_value
 
+    @property
+    def is_in_hold_on(self) -> bool:
+        """Return True while relay boiler anti-short-cycling is holding the boiler ON."""
+        return str(getattr(self, "_status_reason_value", "")).startswith("HOLD_ON")
+
+    @property
+    def is_in_hold_off(self) -> bool:
+        """Return True while relay boiler anti-short-cycling is holding the boiler OFF."""
+        return str(getattr(self, "_status_reason_value", "")).startswith("HOLD_OFF")
+
+    async def _async_sync_switch_zones_before_ignition(self) -> None:
+        """Immediately tick switch-controlled zones so valves open before relay boiler ignition."""
+        climate_entities = getattr(self.coordinator, "_climate_entities", None)
+        if not isinstance(climate_entities, dict):
+            return
+        for ent in list(climate_entities.values()):
+            switches = getattr(ent, "_switches", None)
+            if not switches or not isinstance(switches, (list, tuple)):
+                continue
+            try:
+                tick_fn = getattr(ent, "_async_pwm_tick", None)
+                if callable(tick_fn):
+                    res = tick_fn(None)
+                    if asyncio.iscoroutine(res):
+                        await res
+                else:
+                    sync_mgr = getattr(ent, "_sync_manager", None)
+                    sm_tick = getattr(sync_mgr, "async_pwm_tick", None) if sync_mgr is not None else None
+                    if callable(sm_tick):
+                        res = sm_tick(getattr(ent, "hvac_mode", "heat"))
+                        if asyncio.iscoroutine(res):
+                            await res
+            except Exception as err:
+                _LOGGER.debug(
+                    "Pre-ignition switch zone sync failed for %s: %s",
+                    getattr(ent, "entity_id", ent),
+                    err,
+                )
+
     def _compute_pwm_interval(self) -> float:
         """Compute adaptive PWM cycle period based on boiler min cycle ON/OFF."""
         min_on_s = max(0.0, float(self._min_cycle_on) * 60.0)
@@ -231,6 +270,8 @@ class RelayBoilerBackend(BoilerBackend):
             self._pending_boiler_task.cancel()
             self._pending_boiler_task = None
         self._trv_wait_start = None
+        if hasattr(self._boiler_pwm, "reset"):
+            self._boiler_pwm.reset()
         self._status_reason = "OFF - Emergency/Master OFF"
         boiler_state = self.hass.states.get(self.boiler_switch) if self.boiler_switch else None
         if boiler_state is None or boiler_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
@@ -337,10 +378,12 @@ class RelayBoilerBackend(BoilerBackend):
 
             if self._valve_delay > 0 and peak_zone != "Anti-Seize":
                 if not self._pending_boiler_task:
+                    await self._async_sync_switch_zones_before_ignition()
                     self._status_reason = f"WAITING_VALVES - Valve delay active ({self._valve_delay}s)"
                     _LOGGER.debug("Waiting %s seconds for valves to open...", self._valve_delay)
                     self._schedule_boiler_check(self._valve_delay, True)
             else:
+                await self._async_sync_switch_zones_before_ignition()
                 self._status_reason = f"ON - Demand {round(demand, 1)}% from {peak_zone or 'Zone'}"
                 await self._force_boiler_on()
         elif not wanted_state:

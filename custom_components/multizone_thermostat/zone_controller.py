@@ -224,21 +224,45 @@ class ZoneController:
         if callable(diag_fn):
             diag = diag_fn()
             if isinstance(diag, dict):
-                attrs.update(
-                    {
-                        "p_term": diag.get("p_contribution"),
-                        "i_term": diag.get("i_contribution"),
-                        "d_term": diag.get("d_contribution"),
-                        "integral_accumulator": diag.get("integral_accumulator"),
-                        "error": diag.get("pid_error"),
-                        "set_point": diag.get("pid_target"),
-                        "raw_output": diag.get("pid_raw_output"),
-                        "clamped_output": diag.get("pid_clamped_output"),
-                        "kp": diag.get("kp"),
-                        "ki": diag.get("ki"),
-                        "kd": diag.get("kd"),
-                    }
-                )
+                if control_mode in ("off", "bypass", "sensor_fault"):
+                    set_pt = diag.get("pid_target")
+                    if climate_ent is not None:
+                        tgt = getattr(climate_ent, "native_target_temperature", None)
+                        if tgt is None:
+                            tgt = getattr(climate_ent, "target_temperature", None)
+                        if isinstance(tgt, (int, float)) and not isinstance(tgt, bool):
+                            set_pt = tgt
+                    attrs.update(
+                        {
+                            "p_term": 0.0,
+                            "i_term": 0.0,
+                            "d_term": 0.0,
+                            "integral_accumulator": 0.0,
+                            "error": 0.0,
+                            "set_point": set_pt,
+                            "raw_output": 0.0,
+                            "clamped_output": 0.0,
+                            "kp": diag.get("kp"),
+                            "ki": diag.get("ki"),
+                            "kd": diag.get("kd"),
+                        }
+                    )
+                else:
+                    attrs.update(
+                        {
+                            "p_term": diag.get("p_contribution"),
+                            "i_term": diag.get("i_contribution"),
+                            "d_term": diag.get("d_contribution"),
+                            "integral_accumulator": diag.get("integral_accumulator"),
+                            "error": diag.get("pid_error"),
+                            "set_point": diag.get("pid_target"),
+                            "raw_output": diag.get("pid_raw_output"),
+                            "clamped_output": diag.get("pid_clamped_output"),
+                            "kp": diag.get("kp"),
+                            "ki": diag.get("ki"),
+                            "kd": diag.get("kd"),
+                        }
+                    )
         return attrs
 
     @property
@@ -1118,6 +1142,7 @@ class ZoneController:
                 await self.async_save_autotuner_states()
 
         else:
+            any_saved = False
             for t in (self._autotuners_heat[entity_id], self._autotuners_cool[entity_id]):
                 if window_open:
                     if t.state in (t.STATE_HEATING, t.STATE_COOLING):
@@ -1133,7 +1158,12 @@ class ZoneController:
                         False,
                         demand=0.0,
                         cooling_rate=thermal_model.cooling_rate if thermal_model else 0.0,
+                        allow_weekly_update=False,
                     )
+                    if getattr(t, "needs_save", False):
+                        any_saved = True
+            if any_saved:
+                await self.async_save_autotuner_states()
 
         # Feed Thermal Observer (supports heating, active cooling, open-window guard, and Newton k_loss)
         outdoor_for_thermal = self._get_outdoor_temp() if not effective_conditioning else None

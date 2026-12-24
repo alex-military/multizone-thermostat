@@ -481,8 +481,16 @@ class ZoneManager:
                                 self.coordinator._async_set_hvac_mode(climate_id, HVACMode.OFF)
                             )
                     
-            elif new_state.state in ("off", "unavailable", "unknown"):
-                _LOGGER.debug("Window closed or sensor lost (%s), restoring zone %s", sensor_id, climate_id)
+            elif new_state.state in ("unavailable", "unknown"):
+                _LOGGER.debug(
+                    "Window sensor %s is temporarily %s; keeping zone %s bypass state intact.",
+                    sensor_id,
+                    new_state.state,
+                    climate_id,
+                )
+
+            elif new_state.state == "off":
+                _LOGGER.debug("Window closed (%s), restoring zone %s", sensor_id, climate_id)
                 if climate_id in self._pre_window_state:
                     raw_saved = self._pre_window_state.pop(climate_id)
                     self.hass.async_create_task(self.coordinator.async_save_storage())

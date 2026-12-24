@@ -45,6 +45,16 @@ class PWMEngine:
         if min_off is not None:
             self.min_off = min_off
 
+    def reset(self) -> None:
+        """Reset PWM runtime state and clear any OFF-phase cooldown latch."""
+        self.current_state = False
+        self._prev_demand = 0.0
+        self._in_off_phase = False
+        self._last_cycle_on = 0.0
+        self.time_on = 0.0
+        self.time_off = self.pwm_interval
+        self.cycle_start_time = self._aligned_cycle_start(time.monotonic())
+
     def min_effective_demand(self) -> float:
         """Return trickle-demand floor below which PWM forces output to 0%."""
         max_cycle = self.pwm_interval * 4.0
@@ -85,8 +95,13 @@ class PWMEngine:
         if demand <= 0.0:
             self.time_on = 0.0
             self.time_off = self.pwm_interval
-            self._in_off_phase = False
-            self._last_cycle_on = 0.0
+            if prev_state and self.min_on > 0.0:
+                self._in_off_phase = True
+                elapsed_on = now - self.cycle_start_time
+                self._last_cycle_on = max(self.min_on, min(self._last_cycle_on or self.min_on, elapsed_on) if elapsed_on > 0.0 else self.min_on)
+            elif not self._in_off_phase or (now - self.cycle_start_time) >= max_cycle:
+                self._in_off_phase = False
+                self._last_cycle_on = 0.0
         else:
             self.time_on = self.pwm_interval * (demand / 100.0)
             self.time_off = self.pwm_interval - self.time_on
@@ -113,14 +128,20 @@ class PWMEngine:
         new_time_off = self.time_off
 
         if rising_from_idle:
-            aligned = self._aligned_cycle_start(now)
-            # Only snap cold-start onto the phase-locked grid if the remaining ON window
-            # can honor min_on (avoiding truncated sub-min_on windows); otherwise start at `now`.
-            rem_on = new_time_on - (now - aligned)
-            min_required = min(self.min_on, new_time_on)
-            self.cycle_start_time = aligned if (0.0 <= (now - aligned) < new_time_on and rem_on >= min_required - 1e-6) else now
-            self._in_off_phase = False
-            self._last_cycle_on = 0.0
+            active_off_cooldown = (
+                self._in_off_phase
+                and self._last_cycle_on > 0.0
+                and (now - self.cycle_start_time) < max_cycle
+            )
+            if not active_off_cooldown:
+                aligned = self._aligned_cycle_start(now)
+                # Only snap cold-start onto the phase-locked grid if the remaining ON window
+                # can honor min_on (avoiding truncated sub-min_on windows); otherwise start at `now`.
+                rem_on = new_time_on - (now - aligned)
+                min_required = min(self.min_on, new_time_on)
+                self.cycle_start_time = aligned if (0.0 <= (now - aligned) < new_time_on and rem_on >= min_required - 1e-6) else now
+                self._in_off_phase = False
+                self._last_cycle_on = 0.0
 
         time_passed = now - self.cycle_start_time
 

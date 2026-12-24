@@ -487,16 +487,21 @@ class ZoneSyncManager:
                             trv, calib_entity, float(master_current_temp)
                         )
                 elif resolved_mode == TRV_CALIB_MODE_OFFSET:
-                    if not safety_fallback_active and master_current_temp is not None and st.state != HVACMode.OFF:
+                    if not safety_fallback_active and master_current_temp is not None:
                         trv_curr_f = self._parse_trv_current_temp_c(st)
                         if trv_curr_f is not None:
-                            await self._async_sync_trv_offset(
-                                trv,
-                                calib_entity,
-                                calib_state,
-                                float(master_current_temp),
-                                trv_curr_f,
+                            should_sync = st.state != HVACMode.OFF or (
+                                abs(float(master_current_temp) - trv_curr_f)
+                                >= max(self._offset_deadband_c, 1.0)
                             )
+                            if should_sync:
+                                await self._async_sync_trv_offset(
+                                    trv,
+                                    calib_entity,
+                                    calib_state,
+                                    float(master_current_temp),
+                                    trv_curr_f,
+                                )
 
     async def async_sync_trv_offset_on_drift(
         self,
@@ -1066,6 +1071,54 @@ class ZoneSyncManager:
         )
         return boiler_pwm, boiler_demand, boiler_on, last_boiler_change
 
+    def _get_central_plant_hold_state(
+        self, is_cooling: bool = False
+    ) -> tuple[bool, bool]:
+        """Return (is_in_hold_on, is_in_hold_off) across active gas/relay/OpenTherm/HP backends."""
+        coord = self._coordinator
+        if coord is None:
+            return False, False
+
+        da = getattr(coord, "demand_aggregator", None)
+        zone_roles = getattr(da, "_zone_roles", None) if da is not None else None
+        if isinstance(zone_roles, dict):
+            role = zone_roles.get(self._entity_id)
+            if isinstance(role, str) and role != ZONE_ROLE_HYDRONIC:
+                return False, False
+
+        gas_active = False
+        gas_hold_on = False
+        gas_hold_off = False
+        if not is_cooling and getattr(coord, "enable_gas_heater", True) is not False:
+            bb = getattr(coord, "boiler_backend", None)
+            if bb is not None:
+                gas_active = True
+                gas_hold_on = getattr(bb, "is_in_hold_on", False) is True
+                gas_hold_off = getattr(bb, "is_in_hold_off", False) is True
+
+        hp_active = False
+        hp_hold_on = False
+        hp_hold_off = False
+        hp_enabled = getattr(coord, "enable_heat_pump", False) is True
+        hp_cool_ok = (not is_cooling) or (getattr(coord, "heat_pump_cooling", True) is True)
+        if hp_enabled and hp_cool_ok:
+            hp = getattr(coord, "heat_pump_backend", None)
+            if hp is not None:
+                hp_active = True
+                hp_hold_on = getattr(hp, "is_in_hold_on", False) is True
+                hp_hold_off = getattr(hp, "is_in_hold_off", False) is True
+
+        hold_on = gas_hold_on or hp_hold_on
+        if gas_active and hp_active:
+            hold_off = gas_hold_off and hp_hold_off
+        elif gas_active:
+            hold_off = gas_hold_off
+        elif hp_active:
+            hold_off = hp_hold_off
+        else:
+            hold_off = False
+        return hold_on, hold_off
+
     def _get_modulating_boiler_hold_state(
         self, is_cooling: bool = False
     ) -> tuple[bool, bool]:
@@ -1111,7 +1164,7 @@ class ZoneSyncManager:
         boiler_pwm, boiler_demand, boiler_on, last_boiler_change = self._get_relay_boiler_pwm(
             is_cooling=is_cooling
         )
-        ot_hold_on, ot_hold_off = self._get_modulating_boiler_hold_state(is_cooling=is_cooling)
+        plant_hold_on, plant_hold_off = self._get_central_plant_hold_state(is_cooling=is_cooling)
         target_interval = (
             max(self._base_pwm_interval, float(boiler_pwm.pwm_interval))
             if boiler_pwm is not None
@@ -1130,12 +1183,12 @@ class ZoneSyncManager:
             new_pwm_state = False
             self._local_pwm.current_state = False
             self._local_pwm._in_off_phase = False
-        elif ot_hold_off:
+        elif plant_hold_off:
             new_pwm_state = False
             self._local_pwm.current_state = False
             self._local_pwm._in_off_phase = False
             self._local_pwm._prev_demand = 0.0
-        elif ot_hold_on and self._local_pwm_state:
+        elif plant_hold_on and self._local_pwm_state:
             new_pwm_state = True
             self._local_pwm.current_state = True
             self._local_pwm._in_off_phase = False
@@ -1188,7 +1241,12 @@ class ZoneSyncManager:
                 boiler_pwm is not None
                 and boiler_demand > 0.0
                 and demand > 0.0
-                and demand >= max(trickle_floor, boiler_demand - 2.0)
+                and demand >= max(trickle_floor, boiler_demand - (5.0 if self._local_pwm_state else 2.0))
+                and (
+                    self._local_pwm_state
+                    or boiler_on
+                    or boiler_demand >= PWMEngine.CONTINUOUS_ON_THRESHOLD
+                )
             ):
                 # Relay boiler already modulates at peak demand; keep peak zone valve open
                 new_pwm_state = True

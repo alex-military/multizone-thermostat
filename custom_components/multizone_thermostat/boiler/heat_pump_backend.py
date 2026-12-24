@@ -184,6 +184,16 @@ class CentralHeatPumpBackend(BoilerBackend):
         """Return the current status reason."""
         return self._status_reason
 
+    @property
+    def is_in_hold_on(self) -> bool:
+        """Return True while heat pump anti-short-cycling is holding the compressor ON."""
+        return str(getattr(self, "_status_reason", "")).startswith("HOLD_ON")
+
+    @property
+    def is_in_hold_off(self) -> bool:
+        """Return True while heat pump anti-short-cycling is holding the compressor OFF."""
+        return str(getattr(self, "_status_reason", "")).startswith("HOLD_OFF")
+
     async def _async_set_number(self, st: Any, wanted_on: bool, target_temp: float) -> None:
         """Actuate number or input_number entity with min-value protection on turn off."""
         domain = self.hp_entity.split(".")[0] if "." in (self.hp_entity or "") else "number"
