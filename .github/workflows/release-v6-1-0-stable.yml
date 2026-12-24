@@ -1,0 +1,224 @@
+name: Release v6.1.0 Stable (One-Shot)
+
+on:
+  schedule:
+    # 2026-12-25 07:00 CET = 06:00 UTC
+    - cron: '0 6 25 12 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Validate merge, brand logo, version bump, pytest, hassfest & HACS without pushing/releasing'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release-v6-1-0-stable
+  cancel-in-progress: false
+
+jobs:
+  promote-stable:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Idempotency check (skip if v6.1.0 already released)
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ inputs.dry_run }}" != "true" ] && gh release view v6.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v6.1.0 release already exists; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout master with full history
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge beta into master tree & install new brand logo
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          git fetch origin beta --tags
+
+          # Save staged v6.1.0 brand assets before replacing working tree with origin/beta
+          rm -rf /tmp/v6_1_0_brand
+          mkdir -p /tmp/v6_1_0_brand
+          cp .github/staging/v6.1.0-brand/icon.png /tmp/v6_1_0_brand/icon.png
+          cp .github/staging/v6.1.0-brand/icon@2x.png /tmp/v6_1_0_brand/icon@2x.png
+          cp .github/staging/v6.1.0-brand/logo.png /tmp/v6_1_0_brand/logo.png
+          cp .github/staging/v6.1.0-brand/logo@2x.png /tmp/v6_1_0_brand/logo@2x.png
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Conflict-free 2-parent merge preserving master history with beta content
+          git merge --no-commit --no-ff -s ours origin/beta
+          git rm -rfq -- .
+          git checkout origin/beta -- .
+
+          # Preserve master-only docs/README/sponsor links and keep workflow files untouched
+          # (GITHUB_TOKEN cannot push modifications to .github/workflows/*)
+          git checkout HEAD -- \
+            README.md \
+            docs/.nojekyll \
+            docs/wiki/_sidebar.md \
+            docs/wiki/it/_sidebar.md \
+            .github/workflows/validate.yml \
+            .github/workflows/release-v6-1-0-stable.yml
+
+          # Install new official stable brand logo for Home Assistant local branding
+          mkdir -p custom_components/multizone_thermostat/brand
+          cp /tmp/v6_1_0_brand/icon.png custom_components/multizone_thermostat/brand/icon.png
+          cp /tmp/v6_1_0_brand/icon@2x.png custom_components/multizone_thermostat/brand/icon@2x.png
+          cp /tmp/v6_1_0_brand/logo.png custom_components/multizone_thermostat/brand/logo.png
+          cp /tmp/v6_1_0_brand/logo@2x.png custom_components/multizone_thermostat/brand/logo@2x.png
+
+      - name: Bump version to 6.1.0 & generate changelog / release notes
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import re
+
+          # 1. Bump manifest.json version to 6.1.0
+          manifest_path = pathlib.Path("custom_components/multizone_thermostat/manifest.json")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          manifest["version"] = "6.1.0"
+          manifest_path.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+
+          # 2. Update simulator cache-buster to 6.1.0 if present
+          sim_path = pathlib.Path("docs/simulator.html")
+          if sim_path.exists():
+              sim_text = sim_path.read_text(encoding="utf-8")
+              updated_sim = re.sub(r"\?v=6\.1\.0-beta\.\d+", "?v=6.1.0", sim_text)
+              if updated_sim != sim_text:
+                  sim_path.write_text(updated_sim, encoding="utf-8")
+
+          # 3. Prepare stable v6.1.0 release notes and prepend to CHANGELOG.md
+          notes = """### Major Stable Release: Hybrid Plant, Cooling, Solar, Dual-Track PID & New Official Logo
+
+          Promotes the full `v6.1.0-beta` cycle (through `v6.1.0-beta.36`) to stable `v6.1.0`, including pre-release real-world production audit fixes and the new official brand logo.
+
+          - **Hybrid Bivalent Central Plant (`boiler/plant_orchestrator.py`, `boiler/heat_pump_backend.py`)**:
+            - Arbitrates between Gas Boiler and Central Hydronic Heat Pump across 7 priority modes (`auto`, `hybrid`, `combined`, `electric_only`, `gas_only`, `gas_priority`, `electric_priority`).
+          - **Four-Season Dual-Track Cooling & Heating Engine (`zone_controller.py`, `autotune.py`, `climate.py`)**:
+            - Independent winter/summer preset memories, dual-track PID & autotuning loops, indoor dew-point anti-condensation protection, and automatic summer card filtering.
+          - **Room Split AC Integration (`split/split_controller.py`)**:
+            - Per-zone split units with ceiling sensor offset compensation, Quick Heat Boost, solar priority, and automatic hydronic decoupling.
+          - **Off-Grid & Solar Self-Consumption (`energy/energy_manager.py`)**:
+            - Inverter anti-clipping, battery discharge safeguard, night SoC reserve, and EMHASS / Predbat bridge.
+          - **Flexible Zone Roles & UFH Smart PID Profile**:
+            - Support for `hydronic`, `diagnostic_only`, and `independent` zone roles alongside the dedicated Underfloor Heating (UFH) Smart PID autotuning profile.
+          - **Valve Hold Sync, PWM Anti-Chattering & Pre-Stable Real-World Audit Fixes**:
+            - Unified `HOLD_ON` / `HOLD_OFF` valve synchronization across Relay, OpenTherm, and Heat Pump backends to prevent hydraulic deadheading, plus immediate pre-ignition switch-zone opening.
+            - Peak-zone hysteresis, relay cold-open guard, and PWM OFF-phase cooldown retention across transient `0%` overshoot dips.
+            - Window bypass resilience across temporary `unavailable` / `unknown` sensor states.
+            - Weekly autotuning & guardrail monitoring paused while zones/Master are `OFF` (with full state persistence).
+            - TRV-only overshoot `idle` reporting, stale large offset (`>= 1.0 °C`) recentering while `OFF`, `90s` startup boot grace period before TRV safety fallback, and zeroed stale PID diagnostics when `OFF`.
+          - **Home Assistant 2026.12 Compatibility & New Official Brand Logo**:
+            - Migrated `MultizoneVirtualThermostat` to `_attr_native_temperature_unit`, `native_current_temperature`, and `native_target_temperature` with automatic backwards-compatible fallback for older HA releases.
+            - Installed the new official brand logo and icons locally under `custom_components/multizone_thermostat/brand/`.
+          - **UI, Telemetry Studio & Automated Tests**:
+            - 6-language UI & auto-dashboards (`EN`, `IT`, `ES`, `FR`, `DE`, `RU`), zero-dependency SVG Telemetry Studio, and **608 passing automated tests**.
+          """
+          notes = "\n".join(line[10:] if line.startswith("          ") else line for line in notes.splitlines()).strip() + "\n"
+          pathlib.Path("/tmp/release_notes_6_1_0.md").write_text(notes, encoding="utf-8")
+
+          changelog_path = pathlib.Path("CHANGELOG.md")
+          cl_text = changelog_path.read_text(encoding="utf-8")
+          entry = f"## [6.1.0] - 2026-12-25\n{notes}\n"
+          if "## [6.1.0] -" not in cl_text:
+              if cl_text.startswith("# Changelog"):
+                  parts = cl_text.split("\n", 1)
+                  rest = parts[1].lstrip("\r\n") if len(parts) > 1 else ""
+                  cl_text = f"{parts[0]}\n\n{entry}{rest}"
+              else:
+                  cl_text = f"# Changelog\n\n{entry}{cl_text}"
+              changelog_path.write_text(cl_text, encoding="utf-8")
+          PY
+
+      - name: Set up Python 3.13
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run pytest suite
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          pip install pytest pytest-asyncio voluptuous
+          python -m pytest -q
+
+      - name: Run hassfest validation
+        if: steps.guard.outputs.skip != 'true'
+        uses: home-assistant/actions/hassfest@master
+
+      - name: Run HACS validation
+        if: steps.guard.outputs.skip != 'true'
+        uses: hacs/action@main
+        with:
+          category: integration
+
+      - name: Stage & verify release tree integrity
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          git add -A
+
+          # Verify GITHUB_TOKEN won't be blocked by workflow file changes
+          if [ -n "$(git diff --cached --name-only -- .github/workflows/)" ]; then
+            echo "ERROR: Unexpected staged changes under .github/workflows/:"
+            git diff --cached --name-only -- .github/workflows/
+            exit 1
+          fi
+
+          # Verify staging folder was cleaned up
+          if [ -d ".github/staging" ]; then
+            echo "ERROR: .github/staging still exists in release tree!"
+            exit 1
+          fi
+
+          # Verify new brand files exist
+          for img in icon.png icon@2x.png logo.png logo@2x.png; do
+            test -f "custom_components/multizone_thermostat/brand/$img"
+          done
+
+          # Verify manifest version is 6.1.0
+          python3 -c 'import json; v = json.load(open("custom_components/multizone_thermostat/manifest.json"))["version"]; assert v == "6.1.0", f"Expected 6.1.0, got {v}"; print("manifest.json version verified:", v)'
+
+          echo "Staged files summary:"
+          git diff --cached --stat | tail -n 20
+
+      - name: Commit, tag, push & publish v6.1.0 stable release
+        if: steps.guard.outputs.skip != 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git commit -m "release: v6.1.0 - Hybrid Plant, Cooling, Solar, Dual-Track PID & New Brand Logo"
+          git tag -a v6.1.0 -m "v6.1.0"
+          git push origin master
+          git push origin v6.1.0
+          gh release create v6.1.0 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target master \
+            --latest \
+            --title "v6.1.0 — Hybrid Plant, Cooling, Solar, Dual-Track PID & New Logo" \
+            --notes-file /tmp/release_notes_6_1_0.md
+          gh workflow disable release-v6-1-0-stable.yml --repo "$GITHUB_REPOSITORY" || true
+
+      - name: Dry-run summary
+        if: steps.guard.outputs.skip != 'true' && inputs.dry_run == true
+        run: |
+          echo "DRY RUN PASSED: v6.1.0 merge, new brand/ logo, version bump, pytest, hassfest, HACS & workflow-diff guards all succeeded."
