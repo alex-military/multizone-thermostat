@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.1.2] - 2026-12-25
+### Bugfix Release: Eliminate Redundant Split AC IR & HVAC Commands
+
+- **Prevent Redundant `OFF` Commands on Split AC Units (`split/split_controller.py`)**:
+  - Cold starts and integration reloads no longer send `climate.set_hvac_mode("off")` when the split entity in Home Assistant is already `"off"`; internal command cache is silently synchronized instead (fixes unwanted IR/buzzer beeps on SmartIR/Broadlink and Wi-Fi splits).
+  - `evaluate_split_state()` now returns `(off, None, False)` when off, and `async_sync_split()` ignores target temperature changes while in `OFF` mode.
+  - `set_local_manual_on(False)` skips sending `OFF` if the split is already `"off"` and shares the `COMMAND_MIN_INTERVAL_SEC` cooldown with `async_sync_split()` to prevent duplicate `OFF` calls while Home Assistant updates state.
+- **Minimal Active Split Commands & Step Respect (`split/split_controller.py`)**:
+  - Respects `target_temp_step` when present in the split entity's attributes and skips calls when both the real mode and rounded setpoint already match Home Assistant state.
+  - Calls `climate.set_hvac_mode` only on actual mode transitions (avoiding double beeps on setpoint-only updates) and suppresses rapid duplicate active commands within `COMMAND_MIN_INTERVAL_SEC`.
+- **Regression Tests (`tests/test_split_failsafe.py`)**:
+  - Added 5 unit tests covering cold-start already-`off`, target changes while `off`, deduplicated `set_local_manual_on(False)`, `target_temp_step` rounding + setpoint-only updates, and cooldown suppression (615 passing tests).
+
 ## [6.1.1] - 2026-12-25
 ### Bugfix Release: Automatic Summer Card Filtering & Clean Zone Titles
 
