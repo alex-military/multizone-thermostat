@@ -88,8 +88,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         if (entityId.includes('pid_') || entityId.includes('split_') || (st && st.attributes && st.attributes.multizone_type === 'pid_manual_unlock')) continue;
         const climateId = st && st.attributes ? st.attributes.climate_entity : null;
         if (climateId && states[climateId] && !zones.some((z) => z.climate === climateId)) {
-          let title = states[climateId].attributes.friendly_name || climateId;
-          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const title = cleanZoneTitle(states[climateId].attributes.zone_name || states[climateId].attributes.friendly_name || climateId, states[climateId]);
           zones.push({ climate: climateId, title });
         }
       }
@@ -98,9 +97,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       const isFallback = entityId.startsWith('climate.multizone_thermostat_') ||
         (entityId.startsWith('climate.') && states[entityId] && states[entityId].attributes && states[entityId].attributes.hybrid_zone === true);
       if (isFallback && !zones.some((z) => z.climate === entityId)) {
-        let title = (states[entityId] && states[entityId].attributes && states[entityId].attributes.friendly_name) || entityId;
-        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
-        const zoneRole = (states[entityId] && states[entityId].attributes && states[entityId].attributes.zone_role) || 'hydronic';
+        const stObj = states[entityId];
+        const title = cleanZoneTitle((stObj && stObj.attributes && (stObj.attributes.zone_name || stObj.attributes.friendly_name)) || entityId, stObj);
+        const zoneRole = (stObj && stObj.attributes && stObj.attributes.zone_role) || 'hydronic';
         zones.push({ climate: entityId, title, zoneRole });
       }
     }
@@ -110,8 +109,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       if (!attrs || attrs.zone_role !== 'diagnostic_only' || !attrs.zone_id) continue;
       const zoneId = attrs.zone_id;
       if (!zones.some((z) => z.climate === zoneId)) {
-        let title = attrs.zone_name || attrs.friendly_name || zoneId;
-        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '').replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+        const title = cleanZoneTitle(attrs.zone_name || attrs.friendly_name || zoneId, states[entityId]);
         zones.push({
           climate: zoneId,
           title,

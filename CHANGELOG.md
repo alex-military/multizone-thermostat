@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.1.1] - 2026-12-25
+### Bugfix Release: Automatic Summer Card Filtering & Clean Zone Titles
+
+- **Automatic Summer Card Filtering (`dashboard_strategy.js`, `dial_card.js`, `button_card.js`, `02_helpers.js`)**:
+  - Enabled `hide_if_cannot_cool` by default in both the auto-generated dashboard strategy (`custom:multizone-thermostat-dashboard`) and standalone Dial/Button cards, so rooms without cooling capabilities (`can_cool: false`, e.g. heating-only radiator zones) automatically hide when switching Master to Cooling (`cool`) mode.
+  - Users who prefer to keep all rooms visible or minimized in summer can still explicitly set `hide_if_cannot_cool: false` or `minimize_if_cannot_cool: true` (in card YAML, visual editor, or dashboard strategy config).
+  - Added localized Italian entity-id matching (`modalita_operativa_master`) to `findMasterOperationModeEntity()` for faster seasonal mode discovery.
+- **Fixed Duplicated Zone Titles on Home Assistant 2026.12 (`climate.py`, `02_helpers.js`, cards & strategy)**:
+  - Migrated `MultizoneVirtualThermostat` to `_attr_has_entity_name = True` with `_attr_name = None` (preserving existing `unique_id` and `entity_id`), eliminating `"Zona <Room> Zone <Room>"` name duplication caused by combining the zone device name (`Zona <Room>`) with the legacy `"Zone <Room>"` entity name.
+  - Exposed clean `"zone_name"` in climate `extra_state_attributes` and added a shared `cleanZoneTitle()` helper across Dial, Button, Zone Energy, Scheduler, Telemetry, and Auto-Dashboard cards.
+
 ## [6.1.0] - 2026-12-25
 ### Major Stable Release: Hybrid Plant, Cooling, Solar, Dual-Track PID & New Official Logo
 

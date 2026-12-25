@@ -1733,6 +1733,34 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+function cleanZoneTitle(rawTitle, stateObj) {
+  const attrs = stateObj && stateObj.attributes ? stateObj.attributes : null;
+  const explicitName = attrs && typeof attrs.zone_name === 'string' ? attrs.zone_name.trim() : '';
+  if (!rawTitle && explicitName) return explicitName;
+  let t = String(rawTitle || explicitName || '').trim();
+  if (!t) return '';
+  t = t
+    .replace(/^Virtual Thermostats VT /i, '')
+    .replace(/^Heating Zones(?: Zone)? /i, '')
+    .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '')
+    .trim();
+  const dupMatch = t.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+  if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+    return dupMatch[1].trim();
+  }
+  if (explicitName) {
+    const lower = t.toLowerCase();
+    const expLower = explicitName.toLowerCase();
+    if (
+      lower === expLower ||
+      lower === `zona ${expLower}` ||
+      lower === `zone ${expLower}`
+    ) {
+      return explicitName;
+    }
+  }
+  return t.replace(/^(?:Zona|Zone)\s+/i, '').trim() || t;
+}
 // Helper function to match entity_id to zone slug accurately without false positives
 function isZoneEntityMatch(id, slug) {
   if (!id || !slug) return false;
@@ -1922,7 +1950,11 @@ function findMasterOperationModeEntity(hass) {
   if (!hass || !hass.states) return null;
   // 1. Exact match on select name
   const found = Object.keys(hass.states).find(key => {
-    return key.startsWith('select.') && (key.includes('master_operation_mode') || key.includes('master_hvac_mode'));
+    return key.startsWith('select.') && (
+      key.includes('master_operation_mode') ||
+      key.includes('master_hvac_mode') ||
+      key.includes('modalita_operativa_master')
+    );
   });
   if (found) return found;
 
@@ -2026,17 +2058,28 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     const canCool = (climateState.attributes.can_cool !== false);
     const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
     const isSummer = (masterMode === 'cool');
-    const title = this._config.title || climateState.attributes.friendly_name || getTranslation(this._hass, 'thermostat');
+    let title;
+    if (this._config.title) {
+      title = String(this._config.title)
+        .replace(/^Virtual Thermostats VT /i, '')
+        .replace(/^Heating Zones(?: Zone)? /i, '');
+      const dupMatch = title.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+      if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+        title = dupMatch[1].trim();
+      }
+    } else {
+      title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || getTranslation(this._hass, 'thermostat'), climateState);
+    }
 
     // Conditional visibility in summer mode if room cannot cool
     if (isSummer && !canCool) {
-      if (this._config.hide_if_cannot_cool) {
-        this.style.display = 'none';
-        return;
-      }
       if (this._config.minimize_if_cannot_cool) {
         this.style.display = '';
         this.renderMinimized(title, currentTemp);
+        return;
+      }
+      if (this._config.hide_if_cannot_cool !== false) {
+        this.style.display = 'none';
         return;
       }
     }
@@ -3874,9 +3917,17 @@ class MultizoneThermostatDialCard extends HTMLElement {
       return;
     }
 
-    let displayTitle = this._config.title || climateState.attributes.friendly_name || climateEntity;
-    if (displayTitle) {
-      displayTitle = displayTitle.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+    let displayTitle;
+    if (this._config.title) {
+      displayTitle = String(this._config.title)
+        .replace(/^Virtual Thermostats VT /i, '')
+        .replace(/^Heating Zones(?: Zone)? /i, '');
+      const dupMatch = displayTitle.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+      if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+        displayTitle = dupMatch[1].trim();
+      }
+    } else {
+      displayTitle = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || climateEntity, climateState);
     }
 
     const canCool = (climateState.attributes.can_cool !== false);
@@ -3886,13 +3937,13 @@ class MultizoneThermostatDialCard extends HTMLElement {
 
     // Conditional visibility in summer mode if room cannot cool
     if (isSummer && !canCool) {
-      if (this._config.hide_if_cannot_cool) {
-        this.style.display = 'none';
-        return;
-      }
       if (this._config.minimize_if_cannot_cool) {
         this.style.display = '';
         this.renderMinimizedView(displayTitle, curTempVal);
+        return;
+      }
+      if (this._config.hide_if_cannot_cool !== false) {
+        this.style.display = 'none';
         return;
       }
     }
@@ -4349,21 +4400,35 @@ class MultizoneThermostatCardEditor extends HTMLElement {
     // Summer Non-Cooling Visibility Options
     const summerRow = document.createElement('div');
     summerRow.className = 'form-row';
+    const hideChecked = (this._config.hide_if_cannot_cool !== false) && !this._config.minimize_if_cannot_cool;
+    const minChecked = Boolean(this._config.minimize_if_cannot_cool);
     summerRow.innerHTML = `
       <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 8px;">
-        <input type="checkbox" id="chk-hide-non-cooling" ${this._config.hide_if_cannot_cool ? 'checked' : ''}>
+        <input type="checkbox" id="chk-hide-non-cooling" ${hideChecked ? 'checked' : ''}>
         <span>${getTranslation(this._hass, 'hide_non_cooling') || 'Nascondi card in modalità Raffrescamento se non climatizzata'}</span>
       </label>
       <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-        <input type="checkbox" id="chk-min-non-cooling" ${this._config.minimize_if_cannot_cool ? 'checked' : ''}>
+        <input type="checkbox" id="chk-min-non-cooling" ${minChecked ? 'checked' : ''}>
         <span>${getTranslation(this._hass, 'minimize_non_cooling') || 'Minimizza card in modalità Raffrescamento se non climatizzata'}</span>
       </label>
     `;
-    summerRow.querySelector('#chk-hide-non-cooling').addEventListener('change', (e) => {
-      this._updateConfig('hide_if_cannot_cool', e.target.checked);
+    const chkHide = summerRow.querySelector('#chk-hide-non-cooling');
+    const chkMin = summerRow.querySelector('#chk-min-non-cooling');
+    chkHide.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        if (chkMin) chkMin.checked = false;
+        this._updateConfigFields({ hide_if_cannot_cool: true, minimize_if_cannot_cool: false });
+      } else {
+        this._updateConfigFields({ hide_if_cannot_cool: false });
+      }
     });
-    summerRow.querySelector('#chk-min-non-cooling').addEventListener('change', (e) => {
-      this._updateConfig('minimize_if_cannot_cool', e.target.checked);
+    chkMin.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        if (chkHide) chkHide.checked = false;
+        this._updateConfigFields({ minimize_if_cannot_cool: true, hide_if_cannot_cool: false });
+      } else {
+        this._updateConfigFields({ minimize_if_cannot_cool: false });
+      }
     });
     container.appendChild(summerRow);
 
@@ -4374,8 +4439,12 @@ class MultizoneThermostatCardEditor extends HTMLElement {
   }
 
   _updateConfig(key, value) {
+    this._updateConfigFields({ [key]: value });
+  }
+
+  _updateConfigFields(updates) {
     if (!this._config) return;
-    const newConfig = { ...this._config, [key]: value };
+    const newConfig = { ...this._config, ...updates };
     const event = new CustomEvent('config-changed', {
       detail: { config: newConfig },
       bubbles: true,
@@ -8467,11 +8536,19 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       this._isDiagnosticZone = isDiagnostic;
       this._isNonCentralRole = isDiagnostic || isIndependent;
 
-      let title = this._config.title || entityAttrs.zone_name || entityAttrs.friendly_name || climateId;
-      title = title
-        .replace(/^Virtual Thermostats VT /i, '')
-        .replace(/^Heating Zones(?: Zone)? /i, '')
-        .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+      let title;
+      if (this._config.title) {
+        title = String(this._config.title)
+          .replace(/^Virtual Thermostats VT /i, '')
+          .replace(/^Heating Zones(?: Zone)? /i, '')
+          .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+        const dupMatch = title.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+        if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+          title = dupMatch[1].trim();
+        }
+      } else {
+        title = cleanZoneTitle(entityAttrs.zone_name || entityAttrs.friendly_name || climateId, climateState);
+      }
       let slug = canonicalZoneId
         .replace("climate.multizone_thermostat_", "")
         .replace("climate.", "")
@@ -9259,8 +9336,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         if (entityId.includes('pid_') || entityId.includes('split_') || (st && st.attributes && st.attributes.multizone_type === 'pid_manual_unlock')) continue;
         const climateId = st && st.attributes ? st.attributes.climate_entity : null;
         if (climateId && states[climateId] && !zones.some((z) => z.climate === climateId)) {
-          let title = states[climateId].attributes.friendly_name || climateId;
-          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const title = cleanZoneTitle(states[climateId].attributes.zone_name || states[climateId].attributes.friendly_name || climateId, states[climateId]);
           zones.push({ climate: climateId, title });
         }
       }
@@ -9269,9 +9345,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       const isFallback = entityId.startsWith('climate.multizone_thermostat_') ||
         (entityId.startsWith('climate.') && states[entityId] && states[entityId].attributes && states[entityId].attributes.hybrid_zone === true);
       if (isFallback && !zones.some((z) => z.climate === entityId)) {
-        let title = (states[entityId] && states[entityId].attributes && states[entityId].attributes.friendly_name) || entityId;
-        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
-        const zoneRole = (states[entityId] && states[entityId].attributes && states[entityId].attributes.zone_role) || 'hydronic';
+        const stObj = states[entityId];
+        const title = cleanZoneTitle((stObj && stObj.attributes && (stObj.attributes.zone_name || stObj.attributes.friendly_name)) || entityId, stObj);
+        const zoneRole = (stObj && stObj.attributes && stObj.attributes.zone_role) || 'hydronic';
         zones.push({ climate: entityId, title, zoneRole });
       }
     }
@@ -9281,8 +9357,7 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
       if (!attrs || attrs.zone_role !== 'diagnostic_only' || !attrs.zone_id) continue;
       const zoneId = attrs.zone_id;
       if (!zones.some((z) => z.climate === zoneId)) {
-        let title = attrs.zone_name || attrs.friendly_name || zoneId;
-        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '').replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+        const title = cleanZoneTitle(attrs.zone_name || attrs.friendly_name || zoneId, states[entityId]);
         zones.push({
           climate: zoneId,
           title,
@@ -10531,8 +10606,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       if (climateId && this._hass.states[climateId] && !seenClimates.has(climateId)) {
         seenClimates.add(climateId);
         const cState = this._hass.states[climateId];
-        let name = cState.attributes.friendly_name || climateId;
-        name = name.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+        const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || climateId, cState);
         const { heatingRate, coolingRate } = getRates(climateId, cState);
         zones.push({
           id: climateId,
@@ -10557,8 +10631,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         if (!seenClimates.has(eid)) {
           seenClimates.add(eid);
           const cState = this._hass.states[eid];
-          let name = cState.attributes.friendly_name || eid;
-          name = name.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || eid, cState);
           const { heatingRate, coolingRate } = getRates(eid, cState);
           zones.push({
             id: eid,
@@ -14010,8 +14083,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
         if (climateId) {
           const climateState = hass.states[climateId];
           if (climateState && !zones.some(z => z.climate === climateId)) {
-            let title = climateState.attributes.friendly_name || climateId;
-            title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+            const title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || climateId, climateState);
             zones.push({
               climate: climateId,
               title: title,
@@ -14028,8 +14100,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
       if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
         const climateState = hass.states[entityId];
         if (climateState) {
-          let title = climateState.attributes.friendly_name || entityId;
-          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || entityId, climateState);
           zones.push({
             climate: entityId,
             title: title,
@@ -14115,8 +14186,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
               }
               continue;
             }
-            let title = climateState.attributes.friendly_name || climateId;
-            title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+            const title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || climateId, climateState);
             zones.push({
               climate: climateId,
               switch: entityId,
@@ -14134,8 +14204,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
       if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
         const climateState = hass.states[entityId];
         if (climateState) {
-          let title = climateState.attributes.friendly_name || entityId;
-          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || entityId, climateState);
           const discoveredSwitch = typeof autoDiscoverSwitch === 'function' ? autoDiscoverSwitch(hass, entityId) : "";
           zones.push({
             climate: entityId,
@@ -14189,6 +14258,10 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     }
 
     const cardStyle = strategyConfig.card_style || strategyConfig.style || "luxury";
+    const minimizeNonCooling = Boolean(strategyConfig.minimize_if_cannot_cool);
+    const hideNonCooling = strategyConfig.hide_if_cannot_cool !== undefined
+      ? Boolean(strategyConfig.hide_if_cannot_cool)
+      : !minimizeNonCooling;
 
     const zoneCards = zones.map(zone => ({
       type: "custom:multizone-thermostat-dial-card",
@@ -14196,6 +14269,8 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
       switch: zone.switch,
       title: zone.title,
       card_style: cardStyle,
+      hide_if_cannot_cool: hideNonCooling,
+      minimize_if_cannot_cool: minimizeNonCooling,
       border_radius: "20px",
     }));
 

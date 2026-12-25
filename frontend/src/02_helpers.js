@@ -17,6 +17,34 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+function cleanZoneTitle(rawTitle, stateObj) {
+  const attrs = stateObj && stateObj.attributes ? stateObj.attributes : null;
+  const explicitName = attrs && typeof attrs.zone_name === 'string' ? attrs.zone_name.trim() : '';
+  if (!rawTitle && explicitName) return explicitName;
+  let t = String(rawTitle || explicitName || '').trim();
+  if (!t) return '';
+  t = t
+    .replace(/^Virtual Thermostats VT /i, '')
+    .replace(/^Heating Zones(?: Zone)? /i, '')
+    .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '')
+    .trim();
+  const dupMatch = t.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+  if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+    return dupMatch[1].trim();
+  }
+  if (explicitName) {
+    const lower = t.toLowerCase();
+    const expLower = explicitName.toLowerCase();
+    if (
+      lower === expLower ||
+      lower === `zona ${expLower}` ||
+      lower === `zone ${expLower}`
+    ) {
+      return explicitName;
+    }
+  }
+  return t.replace(/^(?:Zona|Zone)\s+/i, '').trim() || t;
+}
 // Helper function to match entity_id to zone slug accurately without false positives
 function isZoneEntityMatch(id, slug) {
   if (!id || !slug) return false;
@@ -206,7 +234,11 @@ function findMasterOperationModeEntity(hass) {
   if (!hass || !hass.states) return null;
   // 1. Exact match on select name
   const found = Object.keys(hass.states).find(key => {
-    return key.startsWith('select.') && (key.includes('master_operation_mode') || key.includes('master_hvac_mode'));
+    return key.startsWith('select.') && (
+      key.includes('master_operation_mode') ||
+      key.includes('master_hvac_mode') ||
+      key.includes('modalita_operativa_master')
+    );
   });
   if (found) return found;
 

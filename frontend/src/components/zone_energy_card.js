@@ -943,11 +943,19 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       this._isDiagnosticZone = isDiagnostic;
       this._isNonCentralRole = isDiagnostic || isIndependent;
 
-      let title = this._config.title || entityAttrs.zone_name || entityAttrs.friendly_name || climateId;
-      title = title
-        .replace(/^Virtual Thermostats VT /i, '')
-        .replace(/^Heating Zones(?: Zone)? /i, '')
-        .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+      let title;
+      if (this._config.title) {
+        title = String(this._config.title)
+          .replace(/^Virtual Thermostats VT /i, '')
+          .replace(/^Heating Zones(?: Zone)? /i, '')
+          .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+        const dupMatch = title.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+        if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+          title = dupMatch[1].trim();
+        }
+      } else {
+        title = cleanZoneTitle(entityAttrs.zone_name || entityAttrs.friendly_name || climateId, climateState);
+      }
       let slug = canonicalZoneId
         .replace("climate.multizone_thermostat_", "")
         .replace("climate.", "")

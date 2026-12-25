@@ -178,7 +178,7 @@ _CLIMATE_HAS_NATIVE_TEMP_API = hasattr(ClimateEntity, "native_current_temperatur
 class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
     """A Hybrid Master Virtual Thermostat that controls sub-slave TRVs and Switches."""
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
     @property
     def _zone_id(self) -> str:
         """Canonical zone identifier used for internal coordinator managers."""
@@ -233,7 +233,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         self._zone_data = zone_data
         self._zone_conf = zone_data
         self._name = zone_data[CONF_ZONE_NAME]
-        self._attr_name = self._name
+        self._attr_name = None
         self._temp_sensor = zone_data.get(CONF_ZONE_TEMP_SENSOR)
         self._climates = zone_data.get(CONF_ZONE_CLIMATES, [])
         self._switches = zone_data.get(CONF_ZONE_SWITCHES, [])
@@ -319,10 +319,6 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             trv_open_boost=self._trv_open_boost,
             trv_close_offset=self._trv_close_offset,
         )
-
-    @property
-    def name(self) -> str:
-        return f"Zone {self._name}"
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -484,6 +480,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
         coord = self._coordinator
         zone_id = self._zone_id
         attrs = {
+            "zone_name": self._name,
             "temperature_sensor": self._temp_sensor,
             "climates": self._climates,
             "switches": self._switches,

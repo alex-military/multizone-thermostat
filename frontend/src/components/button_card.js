@@ -69,17 +69,28 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     const canCool = (climateState.attributes.can_cool !== false);
     const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
     const isSummer = (masterMode === 'cool');
-    const title = this._config.title || climateState.attributes.friendly_name || getTranslation(this._hass, 'thermostat');
+    let title;
+    if (this._config.title) {
+      title = String(this._config.title)
+        .replace(/^Virtual Thermostats VT /i, '')
+        .replace(/^Heating Zones(?: Zone)? /i, '');
+      const dupMatch = title.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+      if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+        title = dupMatch[1].trim();
+      }
+    } else {
+      title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || getTranslation(this._hass, 'thermostat'), climateState);
+    }
 
     // Conditional visibility in summer mode if room cannot cool
     if (isSummer && !canCool) {
-      if (this._config.hide_if_cannot_cool) {
-        this.style.display = 'none';
-        return;
-      }
       if (this._config.minimize_if_cannot_cool) {
         this.style.display = '';
         this.renderMinimized(title, currentTemp);
+        return;
+      }
+      if (this._config.hide_if_cannot_cool !== false) {
+        this.style.display = 'none';
         return;
       }
     }

@@ -226,8 +226,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       if (climateId && this._hass.states[climateId] && !seenClimates.has(climateId)) {
         seenClimates.add(climateId);
         const cState = this._hass.states[climateId];
-        let name = cState.attributes.friendly_name || climateId;
-        name = name.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+        const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || climateId, cState);
         const { heatingRate, coolingRate } = getRates(climateId, cState);
         zones.push({
           id: climateId,
@@ -252,8 +251,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         if (!seenClimates.has(eid)) {
           seenClimates.add(eid);
           const cState = this._hass.states[eid];
-          let name = cState.attributes.friendly_name || eid;
-          name = name.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || eid, cState);
           const { heatingRate, coolingRate } = getRates(eid, cState);
           zones.push({
             id: eid,

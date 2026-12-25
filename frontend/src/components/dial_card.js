@@ -1143,9 +1143,17 @@ class MultizoneThermostatDialCard extends HTMLElement {
       return;
     }
 
-    let displayTitle = this._config.title || climateState.attributes.friendly_name || climateEntity;
-    if (displayTitle) {
-      displayTitle = displayTitle.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+    let displayTitle;
+    if (this._config.title) {
+      displayTitle = String(this._config.title)
+        .replace(/^Virtual Thermostats VT /i, '')
+        .replace(/^Heating Zones(?: Zone)? /i, '');
+      const dupMatch = displayTitle.match(/^(?:Zona|Zone)\s+(.+?)\s+(?:Zona|Zone)\s+(.+)$/i);
+      if (dupMatch && dupMatch[1].trim().toLowerCase() === dupMatch[2].trim().toLowerCase()) {
+        displayTitle = dupMatch[1].trim();
+      }
+    } else {
+      displayTitle = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || climateEntity, climateState);
     }
 
     const canCool = (climateState.attributes.can_cool !== false);
@@ -1155,13 +1163,13 @@ class MultizoneThermostatDialCard extends HTMLElement {
 
     // Conditional visibility in summer mode if room cannot cool
     if (isSummer && !canCool) {
-      if (this._config.hide_if_cannot_cool) {
-        this.style.display = 'none';
-        return;
-      }
       if (this._config.minimize_if_cannot_cool) {
         this.style.display = '';
         this.renderMinimizedView(displayTitle, curTempVal);
+        return;
+      }
+      if (this._config.hide_if_cannot_cool !== false) {
+        this.style.display = 'none';
         return;
       }
     }
@@ -1618,21 +1626,35 @@ class MultizoneThermostatCardEditor extends HTMLElement {
     // Summer Non-Cooling Visibility Options
     const summerRow = document.createElement('div');
     summerRow.className = 'form-row';
+    const hideChecked = (this._config.hide_if_cannot_cool !== false) && !this._config.minimize_if_cannot_cool;
+    const minChecked = Boolean(this._config.minimize_if_cannot_cool);
     summerRow.innerHTML = `
       <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 8px;">
-        <input type="checkbox" id="chk-hide-non-cooling" ${this._config.hide_if_cannot_cool ? 'checked' : ''}>
+        <input type="checkbox" id="chk-hide-non-cooling" ${hideChecked ? 'checked' : ''}>
         <span>${getTranslation(this._hass, 'hide_non_cooling') || 'Nascondi card in modalità Raffrescamento se non climatizzata'}</span>
       </label>
       <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-        <input type="checkbox" id="chk-min-non-cooling" ${this._config.minimize_if_cannot_cool ? 'checked' : ''}>
+        <input type="checkbox" id="chk-min-non-cooling" ${minChecked ? 'checked' : ''}>
         <span>${getTranslation(this._hass, 'minimize_non_cooling') || 'Minimizza card in modalità Raffrescamento se non climatizzata'}</span>
       </label>
     `;
-    summerRow.querySelector('#chk-hide-non-cooling').addEventListener('change', (e) => {
-      this._updateConfig('hide_if_cannot_cool', e.target.checked);
+    const chkHide = summerRow.querySelector('#chk-hide-non-cooling');
+    const chkMin = summerRow.querySelector('#chk-min-non-cooling');
+    chkHide.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        if (chkMin) chkMin.checked = false;
+        this._updateConfigFields({ hide_if_cannot_cool: true, minimize_if_cannot_cool: false });
+      } else {
+        this._updateConfigFields({ hide_if_cannot_cool: false });
+      }
     });
-    summerRow.querySelector('#chk-min-non-cooling').addEventListener('change', (e) => {
-      this._updateConfig('minimize_if_cannot_cool', e.target.checked);
+    chkMin.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        if (chkHide) chkHide.checked = false;
+        this._updateConfigFields({ minimize_if_cannot_cool: true, hide_if_cannot_cool: false });
+      } else {
+        this._updateConfigFields({ minimize_if_cannot_cool: false });
+      }
     });
     container.appendChild(summerRow);
 
@@ -1643,8 +1665,12 @@ class MultizoneThermostatCardEditor extends HTMLElement {
   }
 
   _updateConfig(key, value) {
+    this._updateConfigFields({ [key]: value });
+  }
+
+  _updateConfigFields(updates) {
     if (!this._config) return;
-    const newConfig = { ...this._config, [key]: value };
+    const newConfig = { ...this._config, ...updates };
     const event = new CustomEvent('config-changed', {
       detail: { config: newConfig },
       bubbles: true,
