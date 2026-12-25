@@ -6,6 +6,7 @@ Hydronic Demand Decoupling).
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
 import time
 from typing import Any
@@ -145,23 +146,33 @@ class SplitZoneManager:
             _LOGGER.warning("Ignoring manual split override: split_entity matches zone_id '%s'", climate_id)
             return
 
+        was_manual_on = self._local_split_manual_on.get(climate_id, False)
+        was_active = self._split_active_states.get(climate_id, False)
         self._local_split_manual_on[climate_id] = bool(state)
         self._split_active_states[climate_id] = bool(state)
         if not state:
-            # When manually turned off, turn off split immediately and sync command cache
+            # When manually turned off, turn off split only if needed and sync command cache
             if split_conf:
                 split_entity = split_conf["split_entity_id"]
+                st = self.hass.states.get(split_entity) if (self.hass and self.hass.states) else None
+                st_state = getattr(st, "state", None) if st is not None else None
+                already_off = isinstance(st_state, str) and st_state == HVAC_MODE_OFF
                 self._last_split_commands[climate_id] = {"mode": HVAC_MODE_OFF, "target": None}
                 self._last_command_timestamps[climate_id] = time.monotonic()
                 self._failsafe_tripped.discard(climate_id)
-                self.hass.async_create_task(
-                    self.hass.services.async_call(
-                        "climate",
-                        "set_hvac_mode",
-                        {"entity_id": split_entity, "hvac_mode": HVAC_MODE_OFF},
-                        blocking=False,
+                if not already_off and (
+                    was_manual_on
+                    or was_active
+                    or (isinstance(st_state, str) and st_state not in ("", "unavailable", "unknown"))
+                ):
+                    self.hass.async_create_task(
+                        self.hass.services.async_call(
+                            "climate",
+                            "set_hvac_mode",
+                            {"entity_id": split_entity, "hvac_mode": HVAC_MODE_OFF},
+                            blocking=False,
+                        )
                     )
-                )
 
     def reset_all_local_manual_overrides(self) -> None:
         """Reset all local manual split overrides when master heating is activated."""
@@ -450,7 +461,7 @@ class SplitZoneManager:
             else:
                 self._solar_run_start_timestamps.pop(climate_id, None)
                 self._split_active_states[climate_id] = False
-                return (HVAC_MODE_OFF, target_temp, False)
+                return (HVAC_MODE_OFF, None, False)
 
         # Winter / Heating Mode Evaluation (do not enter heating when zone is explicitly OFF/fan_only/dry)
         if zone_hvac_mode != HVAC_MODE_HEAT and not is_local_manual:
@@ -550,7 +561,7 @@ class SplitZoneManager:
         else:
             self._solar_run_start_timestamps.pop(climate_id, None)
             self._split_active_states[climate_id] = False
-            return (HVAC_MODE_OFF, target_temp, False)
+            return (HVAC_MODE_OFF, None, False)
 
     async def async_sync_split(
         self, climate_id: str, desired_mode: str, desired_target: float | None
@@ -571,32 +582,28 @@ class SplitZoneManager:
         now = time.monotonic()
         last_ts = self._last_command_timestamps.get(climate_id, 0.0)
 
-        # Verify against real HA entity state when available (prevents stale OFF cache leaving split ON)
-        real_mode_mismatch = False
-        if isinstance(st_state, str) and st_state not in ("", "unavailable", "unknown"):
-            real_mode_mismatch = st_state != desired_mode
+        has_real_state = isinstance(st_state, str) and st_state not in ("", "unavailable", "unknown")
+        real_mode_matches = has_real_state and (st_state == desired_mode)
+        real_mode_mismatch = has_real_state and (st_state != desired_mode)
 
-        # De-duplicate: check if identical command was sent recently AND matches real HA state
-        mode_changed = (last_cmd.get("mode") != desired_mode) or real_mode_mismatch
-        temp_changed = False
-        if desired_target is not None:
-            last_target = last_cmd.get("target")
-            if last_target is None or abs(desired_target - last_target) >= TEMPERATURE_DEADBAND:
-                temp_changed = True
+        if desired_mode == HVAC_MODE_OFF:
+            if real_mode_matches:
+                self._failsafe_tripped.discard(climate_id)
+                self._last_split_commands[climate_id] = {"mode": HVAC_MODE_OFF, "target": None}
+                return
 
-        if not mode_changed and not temp_changed:
-            return
+            if last_cmd.get("mode") == HVAC_MODE_OFF:
+                if not real_mode_mismatch:
+                    return
+                if (now - last_ts) < COMMAND_MIN_INTERVAL_SEC:
+                    _LOGGER.debug(
+                        "[%s] Suppressing duplicate OFF command: %.1fs since last update",
+                        climate_id,
+                        now - last_ts,
+                    )
+                    return
 
-        if not mode_changed and (now - last_ts) < COMMAND_MIN_INTERVAL_SEC:
-            _LOGGER.debug(
-                "[%s] Suppressing split command spam: %.1fs since last update",
-                climate_id,
-                now - last_ts,
-            )
-            return
-
-        try:
-            if desired_mode == HVAC_MODE_OFF:
+            try:
                 _LOGGER.info("[%s] Setting split %s to OFF", climate_id, split_entity)
                 await self.hass.services.async_call(
                     "climate",
@@ -604,30 +611,85 @@ class SplitZoneManager:
                     {ATTR_ENTITY_ID: split_entity, "hvac_mode": HVAC_MODE_OFF},
                     blocking=False,
                 )
-            else:
-                _LOGGER.info(
-                    "[%s] Setting split %s to %s with setpoint %.1f°C",
-                    climate_id,
-                    split_entity,
-                    desired_mode,
-                    desired_target or 21.0,
-                )
+                self._failsafe_tripped.discard(climate_id)
+                self._last_split_commands[climate_id] = {"mode": HVAC_MODE_OFF, "target": None}
+                self._last_command_timestamps[climate_id] = now
+            except Exception as err:
+                _LOGGER.warning("[%s] Failed to send command to split %s: %s", climate_id, split_entity, err)
+            return
+
+        out_target: float | None = None
+        attrs = getattr(st, "attributes", None) if st is not None else None
+        if desired_target is not None:
+            raw_out = from_celsius(desired_target, self.hass)
+            step_val: float | None = None
+            if isinstance(attrs, Mapping):
+                raw_step = attrs.get("target_temp_step")
+                if isinstance(raw_step, (int, float)) and not isinstance(raw_step, bool) and raw_step > 0:
+                    step_val = float(raw_step)
+            out_target = round(round(raw_out / step_val) * step_val, 1) if step_val is not None else round(raw_out, 1)
+
+        current_split_target: float | None = None
+        if isinstance(attrs, Mapping):
+            raw_cur_t = attrs.get(ATTR_TEMPERATURE)
+            if isinstance(raw_cur_t, (int, float)) and not isinstance(raw_cur_t, bool):
+                current_split_target = float(raw_cur_t)
+
+        real_temp_matches = (
+            out_target is not None
+            and current_split_target is not None
+            and abs(current_split_target - out_target) < 0.05
+        )
+
+        temp_changed = False
+        if desired_target is not None:
+            last_target = last_cmd.get("target")
+            if last_target is None or abs(desired_target - last_target) >= TEMPERATURE_DEADBAND:
+                temp_changed = True
+
+        if real_mode_matches and (desired_target is None or real_temp_matches):
+            self._last_split_commands[climate_id] = {"mode": desired_mode, "target": desired_target}
+            return
+
+        if last_cmd.get("mode") == desired_mode and (now - last_ts) < COMMAND_MIN_INTERVAL_SEC:
+            _LOGGER.debug(
+                "[%s] Suppressing split command spam: %.1fs since last update",
+                climate_id,
+                now - last_ts,
+            )
+            return
+
+        need_mode_call = real_mode_mismatch if has_real_state else (last_cmd.get("mode") != desired_mode)
+        need_temp_call = (desired_target is not None) and (not real_temp_matches) and (need_mode_call or temp_changed)
+
+        if not need_mode_call and not need_temp_call:
+            self._last_split_commands[climate_id] = {"mode": desired_mode, "target": desired_target}
+            return
+
+        try:
+            _LOGGER.info(
+                "[%s] Setting split %s to %s with setpoint %.1f°C (send_mode=%s, send_temp=%s)",
+                climate_id,
+                split_entity,
+                desired_mode,
+                desired_target or 21.0,
+                need_mode_call,
+                need_temp_call,
+            )
+            if need_mode_call:
                 await self.hass.services.async_call(
                     "climate",
                     "set_hvac_mode",
                     {ATTR_ENTITY_ID: split_entity, "hvac_mode": desired_mode},
                     blocking=False,
                 )
-                if desired_target is not None:
-                    out_target = round(from_celsius(desired_target, self.hass), 1)
-                    await self.hass.services.async_call(
-                        "climate",
-                        "set_temperature",
-                        {ATTR_ENTITY_ID: split_entity, ATTR_TEMPERATURE: out_target},
-                        blocking=False,
-                    )
-            if desired_mode == HVAC_MODE_OFF:
-                self._failsafe_tripped.discard(climate_id)
+            if need_temp_call:
+                await self.hass.services.async_call(
+                    "climate",
+                    "set_temperature",
+                    {ATTR_ENTITY_ID: split_entity, ATTR_TEMPERATURE: out_target},
+                    blocking=False,
+                )
             self._last_split_commands[climate_id] = {
                 "mode": desired_mode,
                 "target": desired_target,
