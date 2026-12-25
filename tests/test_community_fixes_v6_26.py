@@ -1,4 +1,4 @@
-"""Regression tests for community-reported issues (#62, #64) and competitor-inspired improvements (master)."""
+"""Regression tests for community-reported issues (#62, #64) and competitor-inspired improvements (beta)."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -46,10 +46,10 @@ def _make_zone_controller(window_open_sensor: bool = False, pre_window_bypass: b
         else None
     )
     entry = MagicMock()
-    entry.entry_id = "community_fixes_entry"
+    entry.entry_id = "community_fixes_entry_beta"
     entry.version = 1
     entry.domain = DOMAIN
-    entry.title = "Community Fixes Test"
+    entry.title = "Community Fixes Test Beta"
     entry.data = {
         CONF_ZONES: [
             {
@@ -152,7 +152,7 @@ def test_thermal_observer_sensorless_fast_draft_triggers_lockout():
         assert obs.is_draft_lockout_active is True
 
         # During 40-min lockout, cooling drops are ignored
-        t[0] = 3500.0  # still < 1300 + 2400 = 3700
+        t[0] = 3500.0
         obs.update(20.00, is_heating=False)
         assert obs.cooling_rate == 0.0
 
@@ -175,7 +175,7 @@ def test_thermal_observer_asymmetric_outlier_rejection_and_sample_persistence():
         # Record 3 clean quiet samples: 0.25, 0.28, 0.24 C/hr
         cur_t = 21.0
         for rate in (0.25, 0.28, 0.24):
-            drop = rate * 1.0  # 1h window
+            drop = rate * 1.0
             t[0] += 3600.0
             cur_t -= drop
             obs.update(cur_t, is_heating=False)
@@ -218,7 +218,6 @@ def test_thermal_observer_post_shutdown_inertia_excluded_and_storage_sanitized()
         obs.update(20.5, is_heating=False, demand=0.0)
         t[0] = 2000.0
         obs.update(20.8, is_heating=False, demand=0.0)  # peak +0.3 C
-        # Still inside inertia window, cooling_rate must stay 0.0
         assert obs.cooling_rate == 0.0
         assert obs.last_inertia_event_id == 0
 
@@ -229,11 +228,19 @@ def test_thermal_observer_post_shutdown_inertia_excluded_and_storage_sanitized()
         assert obs.last_inertia_sample == pytest.approx(0.3, rel=1e-3)
         assert obs.cooling_rate == 0.0
 
-    # Legacy corrupted cooling_rate (e.g. 8.5 C/hr = 0.12 h per 1 C) self-heals on load_state
+    # Legacy corrupted cooling_rate self-heals on load_state
     obs2 = ThermalObserver("climate.living")
-    obs2.load_state({"heating_rate": 1.2, "cooling_rate": 8.5, "thermal_inertia": 0.2})
+    obs2.load_state(
+        {
+            "heating_rate": 1.2,
+            "cooling_rate": 8.5,
+            "active_cooling_rate": 1.4,
+            "thermal_inertia": 0.2,
+        }
+    )
     assert obs2.heating_rate == pytest.approx(1.2)
     assert obs2.cooling_rate == 0.0
+    assert obs2.active_cooling_rate == pytest.approx(1.4)
     assert obs2.thermal_inertia == pytest.approx(0.2)
 
 
@@ -268,17 +275,17 @@ def test_pwm_engine_no_intra_cycle_double_switch_and_continuous_on():
     with patch("time.monotonic", side_effect=lambda: t[0]):
         pwm = PWMEngine(pwm_interval=900.0, min_on=300.0, min_off=300.0)
 
-        # Continuous ON at >= 95% (prevents forced 5-min off pulse when rooms demand 96%)
+        # Continuous ON at >= 95%
         assert pwm.calculate(96.0) is True
         t[0] = 2500.0
         assert pwm.calculate(96.0) is True
 
-        # Start fresh moderate cycle at 60% (time_on = 540s, time_off = 360s)
+        # Start fresh moderate cycle at 60%
         pwm2 = PWMEngine(pwm_interval=900.0, min_on=180.0, min_off=180.0)
         t[0] = 3000.0
         assert pwm2.calculate(60.0) is True
 
-        # At +360s, demand dips to 30% (time_on=270s < 360s) -> transitions to OFF phase
+        # At +360s, demand dips to 30% -> transitions to OFF phase
         t[0] = 3360.0
         assert pwm2.calculate(30.0) is False
 
@@ -301,8 +308,8 @@ async def test_demand_sensor_exposes_live_pid_breakdown_attributes():
     t = [1000.0]
     with patch("time.monotonic", side_effect=lambda: t[0]):
         hass, entry, coord, zc, cid = _make_zone_controller()
-        zc.get_autotuner(cid).seed_learned_pid(kp=50.0, ki=0.2, kd=0.0)
-        zc._apply_tuner_pid_to_controller(cid)
+        zc.get_autotuner(cid, mode="heat").seed_learned_pid(kp=50.0, ki=0.2, kd=0.0)
+        zc._apply_tuner_pid_to_controller(cid, mode="heat")
 
         st1 = SimpleNamespace(state="heat", attributes={"current_temperature": 19.5, "temperature": 20.0})
         await zc.async_update_zone(cid, st1)
@@ -315,6 +322,7 @@ async def test_demand_sensor_exposes_live_pid_breakdown_attributes():
         sensor = DemandSensor(hass, entry.entry_id, "Living", cid, coord)
         attrs = sensor.extra_state_attributes
         assert attrs["control_mode"] == "smart_pid"
+        assert attrs["active_track"] == "heat"
         assert attrs["p_term"] == pytest.approx(25.0)
         assert attrs["i_term"] == pytest.approx(6.0)
         assert attrs["d_term"] == pytest.approx(0.0)
@@ -333,7 +341,7 @@ async def test_demand_sensor_exposes_live_pid_breakdown_attributes():
 
 def test_weekly_ema_guardrail_reverts_on_degradation_and_confirms_when_stable():
     t0 = 1_700_000_000.0
-    tuner = PassiveAutotuneObserver("climate.living", required_cycles=3)
+    tuner = PassiveAutotuneObserver("climate.living", required_cycles=3, mode="heat")
     _complete_cycles(tuner, base_wall=t0)
     kp0, ki0, kd0 = tuner.kp, tuner.ki, tuner.kd
 
@@ -357,11 +365,11 @@ def test_weekly_ema_guardrail_reverts_on_degradation_and_confirms_when_stable():
 
     # Persist & reload pending check cleanly
     saved = tuner.dump_state()
-    reloaded = PassiveAutotuneObserver("climate.living", required_cycles=3)
+    reloaded = PassiveAutotuneObserver("climate.living", required_cycles=3, mode="heat")
     reloaded.load_state(saved)
     assert reloaded.last_weekly_guardrail_status == "monitoring"
 
-    # Two degraded overshoots (0.55 C, 0.65 C -> mean 0.60 C vs baseline 0.11 C) -> AUTO-REVERT!
+    # Two degraded overshoots -> AUTO-REVERT!
     assert reloaded.record_overshoot(0.55) is False
     assert reloaded.record_overshoot(0.65) is True
     assert reloaded.last_weekly_guardrail_status == "reverted"
@@ -371,7 +379,7 @@ def test_weekly_ema_guardrail_reverts_on_degradation_and_confirms_when_stable():
     assert reloaded.kd == pytest.approx(kd0)
 
     # Second scenario: stable overshoots confirm the update
-    tuner2 = PassiveAutotuneObserver("climate.living2", required_cycles=3)
+    tuner2 = PassiveAutotuneObserver("climate.living2", required_cycles=3, mode="heat")
     _complete_cycles(tuner2, base_wall=t0)
     tuner2.record_overshoot(0.15)
     for day_idx in range(1, 4):
@@ -394,6 +402,6 @@ def test_weekly_ema_guardrail_reverts_on_degradation_and_confirms_when_stable():
 
 def test_autotune_sensor_exposes_guardrail_status():
     hass, entry, coord, zc, cid = _make_zone_controller()
-    zc.get_autotuner(cid).last_weekly_guardrail_status = "monitoring"
+    zc.get_autotuner(cid, mode="heat").last_weekly_guardrail_status = "monitoring"
     sensor = AutotuneSensor(hass, entry.entry_id, "Living", cid, coord)
     assert sensor.extra_state_attributes["weekly_guardrail_status"] == "monitoring"

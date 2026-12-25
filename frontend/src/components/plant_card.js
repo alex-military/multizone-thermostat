@@ -28,7 +28,11 @@ class MultizoneThermostatPlantCard extends HTMLElement {
   render() {
     const style = document.createElement('style');
     style.textContent = `
+      :host {
+        display: block;
+      }
       ha-card {
+        display: block;
         background: var(--ha-card-background, var(--card-background-color, rgba(30, 41, 59, 0.7)));
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
@@ -100,6 +104,11 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         background: rgba(239, 68, 68, 0.15);
         color: #f87171;
         border: 1px solid rgba(239, 68, 68, 0.3);
+      }
+      .status-neutral {
+        background: rgba(148, 163, 184, 0.15);
+        color: #94a3b8;
+        border: 1px solid rgba(148, 163, 184, 0.3);
       }
       .status-dot {
         width: 8px;
@@ -198,6 +207,25 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         align-items: center;
         gap: 8px;
       }
+      .plant-charts-btn {
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.38);
+        color: #7dd3fc;
+        border-radius: 9999px;
+        padding: 6px 13px;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.18s ease;
+      }
+      .plant-charts-btn:hover {
+        background: rgba(56, 189, 248, 0.28);
+        color: #ffffff;
+        transform: translateY(-1px);
+      }
     `;
 
     const t = (k) => getTranslation(this._hass, k);
@@ -213,9 +241,15 @@ class MultizoneThermostatPlantCard extends HTMLElement {
             <div class="subtitle-text" id="plant-sub">${t('plant_health_sub')}</div>
           </div>
         </div>
-        <div class="status-badge status-optimal" id="health-badge">
-          <span class="status-dot"></span>
-          <span id="health-text">${t('optimal')}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="plant-charts-btn" id="plant-charts-btn">
+            <ha-icon icon="mdi:chart-areaspline" style="--mdc-icon-size: 16px;"></ha-icon>
+            <span id="plant-charts-label">${t('tel_open_charts_btn')}</span>
+          </button>
+          <div class="status-badge status-optimal" id="health-badge">
+            <span class="status-dot"></span>
+            <span id="health-text">${t('optimal')}</span>
+          </div>
         </div>
       </div>
 
@@ -251,24 +285,24 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         </div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(75px, 1fr)); gap: 10px;">
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_pressure')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-pressure-label">${t('ot_pressure')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-pressure-val">-- bar</div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_flow_temp')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-flow-label">${t('ot_flow_temp')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-flow-val">--°C</div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_return_temp')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-return-label">${t('ot_return_temp')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-return-val">--°C</div>
             <div style="font-size: 10px; font-weight: 600;" id="ot-condense-eval"></div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_modulation')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-mod-label">${t('ot_modulation')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-mod-val">--%</div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_flame_status')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-flame-label">${t('ot_flame_status')}</div>
             <div style="font-size: 14px; font-weight: 700;" id="ot-flame-val">${t('ot_flame_off')}</div>
           </div>
         </div>
@@ -285,6 +319,14 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
     this.shadowRoot.appendChild(style);
     this.shadowRoot.appendChild(card);
+    const chartsBtn = this.shadowRoot.getElementById('plant-charts-btn');
+    if (chartsBtn) {
+      chartsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        try { sessionStorage.setItem('mz_telemetry_target', 'plant'); } catch (err) {}
+        navigateOrFallbackModal(this, 'telemetria', () => openMzStandaloneModal('telemetry', this._hass));
+      });
+    }
     this._rendered = true;
   }
 
@@ -294,6 +336,27 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
     try {
       const t = (k) => getTranslation(this._hass, k);
+      const labelMap = {
+        'plant-charts-label': 'tel_open_charts_btn',
+        'plant-title': 'plant_health_title',
+        'plant-sub': 'plant_health_sub',
+        'cycles-label': 'cycles_label',
+        'cycles-unit': 'cycles_unit',
+        'runtime-label': 'runtime_24h',
+        'runtime-unit': 'hours',
+        'runtime-sub': 'runtime_sub',
+        'ot-telemetry-title': 'ot_telemetry',
+        'ot-pressure-label': 'ot_pressure',
+        'ot-flow-label': 'ot_flow_temp',
+        'ot-return-label': 'ot_return_temp',
+        'ot-mod-label': 'ot_modulation',
+        'ot-flame-label': 'ot_flame_status',
+        'alert-title-text': 'all_circuits_ok',
+      };
+      for (const [elId, tKey] of Object.entries(labelMap)) {
+        const lblEl = this.shadowRoot.getElementById(elId);
+        if (lblEl) lblEl.innerText = t(tKey);
+      }
       let healthEntity = this._config.health_entity;
       let cyclesEntity = this._config.cycles_entity;
       let runtimeEntity = this._config.runtime_entity;
@@ -331,47 +394,74 @@ class MultizoneThermostatPlantCard extends HTMLElement {
       const alertBox = this.shadowRoot.getElementById('alert-box');
       const alertDesc = this.shadowRoot.getElementById('alert-desc');
 
-      const statusVal = healthState ? healthState.state : "Optimal";
+      const isHealthUnavailable = !healthState || ['unavailable', 'unknown'].includes(healthState.state);
+      const statusVal = isHealthUnavailable ? null : healthState.state;
       const isCritical = statusVal === "Critical" || statusVal === "Critico";
       const isWarning = statusVal === "Warning" || statusVal === "Attenzione";
       const isOptimal = statusVal === "Optimal" || statusVal === "Ottimale";
       if (healthBadge && healthText) {
-        if (isCritical) {
+        if (isHealthUnavailable) {
+          healthText.innerText = "--";
+          healthBadge.className = "status-badge status-neutral";
+        } else if (isCritical) {
           healthText.innerText = t('critical');
           healthBadge.className = "status-badge status-critical";
         } else if (isWarning) {
           healthText.innerText = t('warning');
           healthBadge.className = "status-badge status-warning";
-        } else {
+        } else if (isOptimal) {
           healthText.innerText = t('optimal');
           healthBadge.className = "status-badge status-optimal";
+        } else {
+          healthText.innerText = statusVal;
+          healthBadge.className = "status-badge status-neutral";
         }
       }
 
-      if (cyclesVal && cyclesState) {
-        const c = parseFloat(cyclesState.state) || 0;
-        cyclesVal.innerText = c.toFixed(1);
-        if (cyclesSub) {
-          if (c <= 3.5) {
-            cyclesSub.innerText = t('wear_low');
-            cyclesSub.style.color = "#34d399";
-          } else if (c <= 5.0) {
-            cyclesSub.innerText = t('wear_moderate');
-            cyclesSub.style.color = "#fbbf24";
+      if (cyclesVal) {
+        if (cyclesState && !['unavailable', 'unknown'].includes(cyclesState.state)) {
+          const c = parseFloat(cyclesState.state);
+          if (!isNaN(c)) {
+            cyclesVal.innerText = c.toFixed(1);
+            if (cyclesSub) {
+              if (c <= 3.5) {
+                cyclesSub.innerText = t('wear_low');
+                cyclesSub.style.color = "#34d399";
+              } else if (c <= 5.0) {
+                cyclesSub.innerText = t('wear_moderate');
+                cyclesSub.style.color = "#fbbf24";
+              } else {
+                cyclesSub.innerText = t('wear_high');
+                cyclesSub.style.color = "#f87171";
+              }
+            }
           } else {
-            cyclesSub.innerText = t('wear_high');
-            cyclesSub.style.color = "#f87171";
+            cyclesVal.innerText = "--";
+            if (cyclesSub) {
+              cyclesSub.innerText = "--";
+              cyclesSub.style.color = "#94a3b8";
+            }
+          }
+        } else {
+          cyclesVal.innerText = "--";
+          if (cyclesSub) {
+            cyclesSub.innerText = "--";
+            cyclesSub.style.color = "#94a3b8";
           }
         }
       }
 
-      if (runtimeVal && runtimeState) {
-        const r = parseFloat(runtimeState.state) || 0;
-        runtimeVal.innerText = r.toFixed(1);
+      if (runtimeVal) {
+        if (runtimeState && !['unavailable', 'unknown'].includes(runtimeState.state)) {
+          const r = parseFloat(runtimeState.state);
+          runtimeVal.innerText = !isNaN(r) ? r.toFixed(1) : "--";
+        } else {
+          runtimeVal.innerText = "--";
+        }
       }
 
       if (alertBox && alertDesc) {
-        const hasAnomaly = anomalyState ? anomalyState.state === "on" : !isOptimal;
+        const hasAnomaly = anomalyState ? anomalyState.state === "on" : (!isHealthUnavailable && !isOptimal);
         if (hasAnomaly && healthState && healthState.attributes && healthState.attributes.anomalies && healthState.attributes.anomalies.length > 0) {
           alertBox.className = "alert-box alert-err";
           const items = healthState.attributes.anomalies.map(a => `• <b>${escapeHtml(a.zone)}</b>: ${escapeHtml(a.description)}`).join('<br>');
@@ -414,7 +504,8 @@ class MultizoneThermostatPlantCard extends HTMLElement {
                           (ot.flow_temp !== undefined && ot.flow_temp !== null ? ot.flow_temp : ot.water_flow_temperature);
           if (flowVal !== null && flowVal !== undefined && flowVal !== "") {
             const num = parseFloat(flowVal);
-            const displayVal = !isNaN(num) ? (Number.isInteger(num) ? num : num.toFixed(1)) : flowVal;
+            const conv = !isNaN(num) ? celsiusToDisplay(num, this._hass) : NaN;
+            const displayVal = !isNaN(conv) ? (Number.isInteger(conv) ? conv : conv.toFixed(1)) : escapeHtml(flowVal);
             otFlow.innerText = `${displayVal}${getTempUnit(this._hass)}`;
           } else {
             otFlow.innerText = '--' + getTempUnit(this._hass);
@@ -423,7 +514,10 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
         if (otReturn) {
           if (ot.return_temperature !== null && ot.return_temperature !== undefined) {
-            otReturn.innerText = `${ot.return_temperature}${getTempUnit(this._hass)}`;
+            const rNum = parseFloat(ot.return_temperature);
+            const rConv = !isNaN(rNum) ? celsiusToDisplay(rNum, this._hass) : NaN;
+            const rDisplay = !isNaN(rConv) ? (Number.isInteger(rConv) ? rConv : rConv.toFixed(1)) : ot.return_temperature;
+            otReturn.innerText = `${rDisplay}${getTempUnit(this._hass)}`;
             if (otCondense) {
               if (ot.condensing_optimal) {
                 otCondense.innerText = t('ot_condensing_ok');

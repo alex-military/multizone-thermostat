@@ -4,24 +4,47 @@ from datetime import timedelta
 import logging
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+try:
+    from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+except ImportError:
+    from homeassistant.components.sensor import SensorEntity, SensorStateClass
+
+    class SensorDeviceClass:  # type: ignore[no-redef]
+        """Fallback SensorDeviceClass for minimal test stubs."""
+
+        DURATION = "duration"
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.const import PERCENTAGE
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
 
-from .const import DOMAIN, CONF_ZONES, CONF_ZONE_NAME, make_zone_entity_id, make_via_device_kwargs
+from .const import (
+    DOMAIN,
+    CONF_ZONES,
+    CONF_ZONE_NAME,
+    CONF_ZONE_TEMP_SENSOR,
+    CONF_ZONE_HUMIDITY_SENSOR,
+    CONF_ZONE_WINDOW_SENSOR,
+    from_celsius,
+    get_zone_role,
+    is_diagnostic_zone,
+    make_zone_entity_id,
+    make_via_device_kwargs,
+    make_zone_device_info,
+    to_celsius,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def _tracked_zone_entities(coordinator: Any, climate_id: str) -> list[str]:
-    """Return deduplicated entity IDs to track for a zone (canonical and renamed alias)."""
+def _tracked_zone_entities(coordinator: Any, climate_id: str, include_diag_temp: bool = False) -> list[str]:
+    """Return deduplicated entity IDs to track for a zone (including renamed IDs and diag sensors)."""
     tracked: list[str] = []
     if isinstance(climate_id, str) and climate_id:
         tracked.append(climate_id)
@@ -30,7 +53,30 @@ def _tracked_zone_entities(coordinator: Any, climate_id: str) -> list[str]:
         resolved = get_real(climate_id)
         if isinstance(resolved, str) and resolved and resolved not in tracked:
             tracked.append(resolved)
+    if include_diag_temp and coordinator is not None:
+        zm = getattr(coordinator, "zone_manager", None)
+        zone_conf = zm.get_zone(climate_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if isinstance(zone_conf, dict) and is_diagnostic_zone(zone_conf):
+            t_sensor = zone_conf.get(CONF_ZONE_TEMP_SENSOR) or zone_conf.get("temp_sensor")
+            if isinstance(t_sensor, str) and t_sensor and t_sensor not in tracked:
+                tracked.append(t_sensor)
     return tracked
+
+
+def _is_fahrenheit_system(hass: Any) -> bool:
+    """Return True if Home Assistant is configured to display Fahrenheit temperatures."""
+    cfg = getattr(hass, "config", None)
+    units = getattr(cfg, "units", None) if cfg is not None else None
+    temp_unit = getattr(units, "temperature_unit", None) if units is not None else None
+    if temp_unit is None:
+        return False
+    return str(temp_unit).strip().lower() in (
+        "°f",
+        "f",
+        "fahrenheit",
+        str(getattr(UnitOfTemperature, "FAHRENHEIT", "°F")).lower(),
+    )
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -39,9 +85,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up demand and diagnostic sensors for each virtual thermostat and plant."""
     coordinator = hass.data[DOMAIN][config_entry.entry_id]["coordinator"]
-    zones = coordinator.zones
-    if not zones:
-        return
+    zones = getattr(coordinator, "zones", None) or []
 
     entities: list[SensorEntity] = []
 
@@ -55,6 +99,11 @@ async def async_setup_entry(
     for zone in zones:
         climate_entity_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
         name = zone.get(CONF_ZONE_NAME, climate_entity_id.split(".")[-1].replace("_", " ").title())
+        if is_diagnostic_zone(zone):
+            entities.append(CoolingRateSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+            entities.append(MultizoneZoneEnergyClassSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+            entities.append(MultizoneZoneRetentionTimeSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+            continue
         entities.append(DemandSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
         entities.append(AutotuneSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
         entities.append(HeatingRateSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
@@ -71,6 +120,7 @@ class DemandSensor(SensorEntity):
     """Sensor that reports the PID heating demand (0-100%)."""
 
     _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:heating-coil"
@@ -84,17 +134,11 @@ class DemandSensor(SensorEntity):
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_demand_{climate_entity_id}"
         
         master_dev_id = getattr(coordinator, "master_device_id", None)
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_virtual_thermostats")},
-            name="Multizone Brain",
-            manufacturer="Custom Integration",
-            model="Multizone Brain",
-            **make_via_device_kwargs(entry_id, master_dev_id),
-        )
+        self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)
 
     @property
     def name(self) -> str:
-        return f"{self._name} Demand"
+        return "Demand"
 
     @property
     def native_value(self) -> float:
@@ -107,11 +151,16 @@ class DemandSensor(SensorEntity):
         """Return live PID breakdown and zone control telemetry."""
         zc = getattr(self._coordinator, "zone_controller", None)
         getter = getattr(zc, "get_zone_demand_attributes", None)
+        attrs: dict[str, Any] = {}
         if callable(getter):
-            attrs = getter(self._climate_entity_id)
-            if isinstance(attrs, dict):
-                return attrs
-        return {}
+            raw_attrs = getter(self._climate_entity_id)
+            if isinstance(raw_attrs, dict):
+                attrs = dict(raw_attrs)
+        zm = getattr(self._coordinator, "zone_manager", None)
+        zone_conf = zm.get_zone(self._climate_entity_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if isinstance(zone_conf, dict):
+            attrs["zone_role"] = get_zone_role(zone_conf)
+        return attrs
 
     async def async_added_to_hass(self) -> None:
         """Listen to updates from the climate entity."""
@@ -134,6 +183,7 @@ class AutotuneSensor(SensorEntity):
     """Sensor that reports the Autotuning progress and parameters."""
 
     _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:brain"
 
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
@@ -144,53 +194,77 @@ class AutotuneSensor(SensorEntity):
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_autotune_{climate_entity_id}"
         
         master_dev_id = getattr(coordinator, "master_device_id", None)
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_virtual_thermostats")},
-            name="Multizone Brain",
-            manufacturer="Custom Integration",
-            model="Multizone Brain",
-            **make_via_device_kwargs(entry_id, master_dev_id),
-        )
+        self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)
 
     @property
     def name(self) -> str:
-        return f"{self._name} Autotuning"
+        return "Autotuning"
 
     @property
     def native_value(self) -> str:
-        """Return the current autotuner state."""
-        tuner = self._coordinator.zone_controller.get_autotuner(self._climate_entity_id)
+        """Return the current autotuner state for the active season."""
+        zc = getattr(self._coordinator, "zone_controller", None)
+        if not zc:
+            return "unknown"
+        season = getattr(self._coordinator, "master_hvac_mode", "heat") or "heat"
+        season_mode = "cool" if str(season).lower() == "cool" else "heat"
+        tuner = zc.get_autotuner(self._climate_entity_id, mode=season_mode)
         if not tuner:
             return "unknown"
+        season_label = "Freddo" if season_mode == "cool" else "Caldo"
         overrides = getattr(tuner, "manual_overrides", None)
         if overrides:
-            return "Smart PID + Manual" if tuner.state == tuner.STATE_COMPLETED else "Manual Override"
+            if tuner.state == tuner.STATE_COMPLETED:
+                return f"Smart PID Attivo ({season_label}) + Manual"
+            return f"Manual Override ({season_label})"
         if tuner.state == tuner.STATE_COMPLETED:
-            return "Smart PID Active"
-        return f"Learning ({len(tuner.completed_cycles)}/{tuner.required_cycles})"
+            return f"Smart PID Attivo ({season_label})"
+        return f"Apprendimento {season_label} ({len(tuner.completed_cycles)}/{tuner.required_cycles})"
 
     @property
     def extra_state_attributes(self):
-        """Return computed PID parameters and manual/weekly metadata."""
-        tuner = self._coordinator.zone_controller.get_autotuner(self._climate_entity_id)
-        if not tuner:
+        """Return detailed dual-track heat and cool PID & autotuner parameters."""
+        zc = getattr(self._coordinator, "zone_controller", None)
+        if not zc:
             return {}
-        overrides = getattr(tuner, "manual_overrides", {}) or {}
-        completed = tuner.state == tuner.STATE_COMPLETED
-        kp_val = round(tuner.kp, 2) if (completed or "Kp" in overrides) else 0.0
-        ki_val = round(tuner.ki, 4) if (completed or "Ki" in overrides) else 0.0
-        kd_val = round(tuner.kd, 2) if (completed or "Kd" in overrides) else 0.0
-        return {
-            "Kp": kp_val,
-            "Ki": ki_val,
-            "Kd": kd_val,
-            "learned_kp": round(getattr(tuner, "_learned_kp", 0.0), 2),
-            "learned_ki": round(getattr(tuner, "_learned_ki", 0.0), 4),
-            "learned_kd": round(getattr(tuner, "_learned_kd", 0.0), 2),
+        season = getattr(self._coordinator, "master_hvac_mode", "heat") or "heat"
+        season_mode = "cool" if str(season).lower() == "cool" else "heat"
+        tuner_heat = zc.get_autotuner(self._climate_entity_id, mode="heat")
+        tuner_cool = zc.get_autotuner(self._climate_entity_id, mode="cool")
+
+        active_tuner = tuner_cool if season_mode == "cool" else tuner_heat
+        overrides = (active_tuner.manual_overrides or {}) if active_tuner else {}
+        completed = bool(active_tuner and active_tuner.state == active_tuner.STATE_COMPLETED)
+        kp_active = round(active_tuner.kp, 2) if active_tuner and (completed or "Kp" in overrides) else 0.0
+        ki_active = round(active_tuner.ki, 4) if active_tuner and (completed or "Ki" in overrides) else 0.0
+        kd_active = round(active_tuner.kd, 2) if active_tuner and (completed or "Kd" in overrides) else 0.0
+
+        heat_overrides = (tuner_heat.manual_overrides or {}) if tuner_heat else {}
+        cool_overrides = (tuner_cool.manual_overrides or {}) if tuner_cool else {}
+
+        attrs = {
+            "active_season": season_mode,
+            "Kp": kp_active,
+            "Ki": ki_active,
+            "Kd": kd_active,
+            "learned_kp": round(active_tuner._learned_kp, 2) if active_tuner else 0.0,
+            "learned_ki": round(active_tuner._learned_ki, 4) if active_tuner else 0.0,
+            "learned_kd": round(active_tuner._learned_kd, 2) if active_tuner else 0.0,
             "manual_overrides": sorted(overrides.keys()),
-            "weekly_candidates_count": len(getattr(tuner, "weekly_candidates", [])),
-            "weekly_guardrail_status": getattr(tuner, "last_weekly_guardrail_status", "idle"),
+            "weekly_candidates_count": len(active_tuner.weekly_candidates) if active_tuner else 0,
+            "weekly_guardrail_status": getattr(active_tuner, "last_weekly_guardrail_status", "idle") if active_tuner else "idle",
+            "heat_status": tuner_heat.state if tuner_heat else "unknown",
+            "heat_cycles": f"{len(tuner_heat.completed_cycles)}/{tuner_heat.required_cycles}" if tuner_heat else "0/3",
+            "heat_kp": round(tuner_heat.kp, 2) if tuner_heat and (tuner_heat.state == tuner_heat.STATE_COMPLETED or "Kp" in heat_overrides) else 0.0,
+            "heat_ki": round(tuner_heat.ki, 4) if tuner_heat and (tuner_heat.state == tuner_heat.STATE_COMPLETED or "Ki" in heat_overrides) else 0.0,
+            "heat_kd": round(tuner_heat.kd, 2) if tuner_heat and (tuner_heat.state == tuner_heat.STATE_COMPLETED or "Kd" in heat_overrides) else 0.0,
+            "cool_status": tuner_cool.state if tuner_cool else "unknown",
+            "cool_cycles": f"{len(tuner_cool.completed_cycles)}/{tuner_cool.required_cycles}" if tuner_cool else "0/3",
+            "cool_kp": round(tuner_cool.kp, 2) if tuner_cool and (tuner_cool.state == tuner_cool.STATE_COMPLETED or "Kp" in cool_overrides) else 0.0,
+            "cool_ki": round(tuner_cool.ki, 4) if tuner_cool and (tuner_cool.state == tuner_cool.STATE_COMPLETED or "Ki" in cool_overrides) else 0.0,
+            "cool_kd": round(tuner_cool.kd, 2) if tuner_cool and (tuner_cool.state == tuner_cool.STATE_COMPLETED or "Kd" in cool_overrides) else 0.0,
         }
+        return attrs
 
     async def async_added_to_hass(self) -> None:
         """Listen to updates."""
@@ -207,9 +281,9 @@ class AutotuneSensor(SensorEntity):
             self.async_on_remove(
                 lambda: self._coordinator.unregister_pid_listener(self._on_pid_change)
             )
-        
+
     @callback
-    def _on_pid_change(self):
+    def _on_pid_change(self) -> None:
         self.async_write_ha_state()
 
     @callback
@@ -220,6 +294,7 @@ class ThermalSensorBase(SensorEntity):
     """Base class for thermal model sensors."""
 
     _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
@@ -229,20 +304,14 @@ class ThermalSensorBase(SensorEntity):
         self._coordinator = coordinator
         
         master_dev_id = getattr(coordinator, "master_device_id", None)
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_virtual_thermostats")},
-            name="Multizone Brain",
-            manufacturer="Custom Integration",
-            model="Multizone Brain",
-            **make_via_device_kwargs(entry_id, master_dev_id),
-        )
+        self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
             async_track_state_change_event(
                 self.hass,
-                _tracked_zone_entities(self._coordinator, self._climate_entity_id),
+                _tracked_zone_entities(self._coordinator, self._climate_entity_id, include_diag_temp=True),
                 self._async_on_climate_change,
             )
         )
@@ -252,7 +321,7 @@ class ThermalSensorBase(SensorEntity):
         self.async_write_ha_state()
 
 class HeatingRateSensor(ThermalSensorBase):
-    """Sensor that reports the Heating Rate (°C/hr)."""
+    """Sensor that reports the Heating Rate (°C/hr or °F/hr)."""
     _attr_icon = "mdi:thermometer-chevron-up"
     
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
@@ -261,19 +330,23 @@ class HeatingRateSensor(ThermalSensorBase):
     
     @property
     def name(self) -> str:
-        return f"{self._name} Heating Rate"
+        return "Heating Rate"
         
     @property
     def native_value(self) -> float:
-        model = self._coordinator.zone_controller.get_thermal_model(self._climate_entity_id)
-        return round(model.heating_rate, 2) if model else 0.0
+        zc = getattr(self._coordinator, "zone_controller", None)
+        model = zc.get_thermal_model(self._climate_entity_id) if zc else None
+        if not model:
+            return 0.0
+        val = model.heating_rate * (1.8 if _is_fahrenheit_system(self.hass) else 1.0)
+        return round(val, 2)
 
     @property
     def native_unit_of_measurement(self) -> str:
-        return "°C/hr"
+        return "°F/hr" if _is_fahrenheit_system(self.hass) else "°C/hr"
 
 class CoolingRateSensor(ThermalSensorBase):
-    """Sensor that reports the Cooling Rate (°C/hr)."""
+    """Sensor that reports the Cooling Rate (°C/hr or °F/hr)."""
     _attr_icon = "mdi:thermometer-chevron-down"
     
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
@@ -282,19 +355,23 @@ class CoolingRateSensor(ThermalSensorBase):
     
     @property
     def name(self) -> str:
-        return f"{self._name} Cooling Rate"
+        return "Cooling Rate"
         
     @property
     def native_value(self) -> float:
-        model = self._coordinator.zone_controller.get_thermal_model(self._climate_entity_id)
-        return round(model.cooling_rate, 2) if model else 0.0
+        zc = getattr(self._coordinator, "zone_controller", None)
+        model = zc.get_thermal_model(self._climate_entity_id) if zc else None
+        if not model:
+            return 0.0
+        val = model.cooling_rate * (1.8 if _is_fahrenheit_system(self.hass) else 1.0)
+        return round(val, 2)
 
     @property
     def native_unit_of_measurement(self) -> str:
-        return "°C/hr"
+        return "°F/hr" if _is_fahrenheit_system(self.hass) else "°C/hr"
 
 class ThermalInertiaSensor(ThermalSensorBase):
-    """Sensor that reports the Thermal Inertia (°C)."""
+    """Sensor that reports the Thermal Inertia (°C or °F delta)."""
     _attr_icon = "mdi:waves"
     
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
@@ -303,16 +380,20 @@ class ThermalInertiaSensor(ThermalSensorBase):
     
     @property
     def name(self) -> str:
-        return f"{self._name} Thermal Inertia"
+        return "Thermal Inertia"
         
     @property
     def native_value(self) -> float:
-        model = self._coordinator.zone_controller.get_thermal_model(self._climate_entity_id)
-        return round(model.thermal_inertia, 2) if model else 0.0
+        zc = getattr(self._coordinator, "zone_controller", None)
+        model = zc.get_thermal_model(self._climate_entity_id) if zc else None
+        if not model:
+            return 0.0
+        val = model.thermal_inertia * (1.8 if _is_fahrenheit_system(self.hass) else 1.0)
+        return round(val, 2)
 
     @property
     def native_unit_of_measurement(self) -> str:
-        return "°C"
+        return "°F" if _is_fahrenheit_system(self.hass) else "°C"
 
 
 class MultizonePlantHealthSensor(SensorEntity):
@@ -372,7 +453,7 @@ class MultizonePlantHealthSensor(SensorEntity):
 
 
 class MultizoneMasterDemandSensor(SensorEntity):
-    """Aggregated demand actually sent to the boiler (what the plant 'sees')."""
+    """Aggregated demand actually sent to the plant (what the boiler/HP 'sees')."""
 
     _attr_has_entity_name = True
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -397,17 +478,22 @@ class MultizoneMasterDemandSensor(SensorEntity):
         if agg is not None:
             return agg
         master_on = bool(self._coordinator.get_master_state())
-        frost_emergency = any(
-            self._coordinator.is_zone_in_frost_emergency(cid)
-            for cid in list(getattr(self._coordinator, "_climate_callbacks", {}).keys())
-        ) if hasattr(self._coordinator, "is_zone_in_frost_emergency") else False
-        if (master_on or frost_emergency) and hasattr(self._coordinator, "demand_aggregator"):
-            calc = getattr(self._coordinator.demand_aggregator, "calculate", None)
-            if callable(calc):
-                return calc(
+        try:
+            frost_emergency = any(
+                self._coordinator.is_zone_in_frost_emergency(cid)
+                for cid in list(getattr(self._coordinator, "_climate_callbacks", {}).keys())
+            )
+        except AttributeError:
+            frost_emergency = False
+        dem_agg = getattr(self._coordinator, "demand_aggregator", None)
+        if (master_on or frost_emergency) and dem_agg is not None:
+            try:
+                return dem_agg.calculate(
                     is_dhw_active=bool(getattr(self._coordinator, "is_dhw_active", False)),
                     frost_emergency=frost_emergency,
                 )
+            except AttributeError:
+                pass
         return None
 
     @property
@@ -419,10 +505,85 @@ class MultizoneMasterDemandSensor(SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         agg = self._aggregate()
         backend = getattr(self._coordinator, "boiler_backend", None)
+        hp_backend = getattr(self._coordinator, "heat_pump_backend", None)
+        raw_boiler_mode = getattr(self._coordinator, "boiler_mode", None)
+        boiler_mode = str(raw_boiler_mode).lower() if isinstance(raw_boiler_mode, str) else ""
+
+        enable_hp = getattr(self._coordinator, "enable_heat_pump", False) is True
+        enable_gas = getattr(self._coordinator, "enable_gas_heater", False) is True
+
+        if enable_hp and hp_backend is not None:
+            boiler_type = "heat_pump"
+        elif boiler_mode == "opentherm" or getattr(backend, "is_modulating", False) is True or isinstance(getattr(self._coordinator, "opentherm_entity", None), str):
+            boiler_type = "opentherm"
+        elif boiler_mode in ("central", "centralized") or (backend is not None and type(backend).__name__ == "CentralizedBoilerBackend"):
+            boiler_type = "centralized"
+        else:
+            boiler_type = "relay"
+
+        boiler_active = bool(agg is not None and getattr(agg, "demand", 0.0) > 0.0)
+        if boiler_type == "relay" and backend is not None and isinstance(getattr(backend, "_last_known_boiler_on", None), bool):
+            boiler_active = bool(backend._last_known_boiler_on)
+        elif boiler_type == "heat_pump" and hp_backend is not None and isinstance(getattr(hp_backend, "_last_state_on", None), bool):
+            boiler_active = bool(hp_backend._last_state_on)
+
         attrs: dict[str, Any] = {
             "master_on": self._coordinator.get_master_state(),
-            "boiler_status": getattr(backend, "status_reason", None),
+            "master_hvac_mode": getattr(self._coordinator, "master_hvac_mode", "heat"),
+            "boiler_type": boiler_type,
+            "boiler_active": boiler_active,
+            "boiler_status": getattr(self._coordinator, "boiler_status_reason", None) or getattr(backend, "status_reason", None),
         }
+        if enable_hp and enable_gas:
+            attrs["is_bivalent"] = True
+
+        plant_diag = getattr(self._coordinator, "plant_diagnostics", None)
+        ot_fn = getattr(plant_diag, "get_opentherm_diagnostics", None)
+        if callable(ot_fn):
+            try:
+                ot = ot_fn()
+                if isinstance(ot, dict) and ot.get("enabled"):
+                    if "flame_active" in ot and isinstance(ot["flame_active"], bool):
+                        attrs["boiler_active"] = ot["flame_active"]
+                        attrs["flame_active"] = ot["flame_active"]
+                    for src_k, dst_k in (
+                        ("flow_temperature", "flow_temp"),
+                        ("return_temperature", "return_temp"),
+                        ("modulation_level", "modulation_level"),
+                        ("water_pressure", "water_pressure"),
+                        ("condensing_optimal", "condensing_optimal"),
+                    ):
+                        if ot.get(src_k) is not None:
+                            attrs[dst_k] = ot[src_k]
+            except (KeyError, AttributeError, TypeError, ValueError):
+                pass
+
+        w_id = getattr(self._coordinator, "weather_sensor_id", None) or getattr(self._coordinator, "weather_sensor", None)
+        if isinstance(w_id, str) and w_id not in ("", "none") and self.hass is not None and hasattr(self.hass, "states"):
+            w_st = self.hass.states.get(w_id)
+            if w_st is not None and getattr(w_st, "state", None) not in ("unavailable", "unknown", None):
+                try:
+                    w_attrs = getattr(w_st, "attributes", None) or {}
+                    raw_out = w_attrs.get("temperature") if w_id.startswith("weather.") else w_st.state
+                    if raw_out is not None:
+                        w_unit = (w_attrs.get("temperature_unit") or w_attrs.get("unit_of_measurement")) if hasattr(w_attrs, "get") else None
+                        c_out = to_celsius(float(raw_out), w_unit, self.hass)
+                        attrs["outdoor_temp"] = round(from_celsius(c_out, hass=self.hass), 1)
+                except (ValueError, TypeError):
+                    pass
+
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            try:
+                if hasattr(energy_mgr, "is_solar_boost_active") and callable(energy_mgr.is_solar_boost_active):
+                    attrs["solar_boost_active"] = bool(energy_mgr.is_solar_boost_active())
+                soc_fn = getattr(energy_mgr, "get_battery_soc", None)
+                soc_val = soc_fn() if callable(soc_fn) else getattr(energy_mgr, "_last_battery_soc", None)
+                if isinstance(soc_val, (int, float)) and not isinstance(soc_val, bool):
+                    attrs["battery_soc"] = round(float(soc_val), 1)
+            except (AttributeError, TypeError, ValueError):
+                pass
+
         if agg is not None:
             attrs.update({
                 "peak_zone": agg.peak_zone,
@@ -450,12 +611,14 @@ class MultizoneMasterDemandSensor(SensorEntity):
             async_track_time_interval(self.hass, self._update_state, timedelta(seconds=15))
         )
         agg = getattr(self._coordinator, "demand_aggregator", None)
-        if agg and hasattr(agg, "register_on_demand_changed"):
-            agg.register_on_demand_changed(self._on_demand_changed)
-            if hasattr(agg, "unregister_on_demand_changed"):
+        if agg is not None:
+            try:
+                agg.register_on_demand_changed(self._on_demand_changed)
                 self.async_on_remove(
                     lambda: agg.unregister_on_demand_changed(self._on_demand_changed)
                 )
+            except AttributeError:
+                pass
 
 
 class MultizoneBoilerCyclesSensor(SensorEntity):
@@ -496,10 +659,13 @@ class MultizoneBoilerCyclesSensor(SensorEntity):
         )
 
 
+_SENSOR_DURATION_CLASS = getattr(SensorDeviceClass, "DURATION", "duration")
+
 class MultizoneBoilerDailyRuntimeSensor(SensorEntity):
     """Sensor reporting total boiler running hours in the past 24 hours."""
 
     _attr_has_entity_name = True
+    _attr_device_class = _SENSOR_DURATION_CLASS
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "h"
     _attr_icon = "mdi:timer-sand"
@@ -538,6 +704,7 @@ class MultizoneZoneEnergyClassSensor(ThermalSensorBase):
     """Sensor reporting the theoretical energy efficiency class of a zone."""
 
     _attr_icon = "mdi:home-lightning-bolt-outline"
+    _attr_translation_key = "energy_class"
 
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
@@ -546,7 +713,7 @@ class MultizoneZoneEnergyClassSensor(ThermalSensorBase):
 
     @property
     def name(self) -> str:
-        return f"{self._name} Classe Energetica"
+        return "Energy Class"
 
     @property
     def native_value(self) -> str:
@@ -557,18 +724,40 @@ class MultizoneZoneEnergyClassSensor(ThermalSensorBase):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        thermal = self._coordinator.zone_controller.get_thermal_model(self._climate_entity_id)
-        return {
+        zc = getattr(self._coordinator, "zone_controller", None)
+        thermal = zc.get_thermal_model(self._climate_entity_id) if zc else None
+        zm = getattr(self._coordinator, "zone_manager", None)
+        zone_conf = zm.get_zone(self._climate_entity_id) if zm and callable(getattr(zm, "get_zone", None)) else None
+        if not isinstance(zone_conf, dict):
+            zone_conf = next(
+                (
+                    z for z in (getattr(self._coordinator, "zones", []) or [])
+                    if isinstance(z, dict)
+                    and (z.get("climate_id") == self._climate_entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == self._climate_entity_id)
+                ),
+                None,
+            )
+        attrs: dict[str, Any] = {
+            "zone_id": self._climate_entity_id,
+            "zone_name": self._name,
+            "zone_role": get_zone_role(zone_conf),
             "cooling_rate": round(thermal.cooling_rate, 3) if thermal else 0.0,
             "heating_rate": round(thermal.heating_rate, 3) if thermal else 0.0,
             "thermal_inertia": round(thermal.thermal_inertia, 2) if thermal else 0.0,
+            "k_loss": round(float(getattr(thermal, "k_loss", 0.0) or 0.0), 4) if thermal else 0.0,
         }
+        if isinstance(zone_conf, dict):
+            attrs["temp_sensor"] = zone_conf.get(CONF_ZONE_TEMP_SENSOR)
+            attrs["humidity_sensor"] = zone_conf.get(CONF_ZONE_HUMIDITY_SENSOR)
+            attrs["window_sensor"] = zone_conf.get(CONF_ZONE_WINDOW_SENSOR)
+        return attrs
 
 
 class MultizoneZoneRetentionTimeSensor(ThermalSensorBase):
     """Sensor reporting hours required for the zone to lose 1°C."""
 
     _attr_icon = "mdi:clock-fast"
+    _attr_device_class = _SENSOR_DURATION_CLASS
     _attr_native_unit_of_measurement = "h"
 
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
@@ -577,7 +766,7 @@ class MultizoneZoneRetentionTimeSensor(ThermalSensorBase):
 
     @property
     def name(self) -> str:
-        return f"{self._name} Thermal Retention Time"
+        return "Thermal Retention Time"
 
     @property
     def native_value(self) -> float | None:
@@ -599,7 +788,7 @@ class MultizoneZoneRadiatorSizingSensor(ThermalSensorBase):
 
     @property
     def name(self) -> str:
-        return f"{self._name} Radiator Sizing"
+        return "Radiator Sizing"
 
     @property
     def native_value(self) -> str:
@@ -610,7 +799,8 @@ class MultizoneZoneRadiatorSizingSensor(ThermalSensorBase):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        thermal = self._coordinator.zone_controller.get_thermal_model(self._climate_entity_id)
+        zc = getattr(self._coordinator, "zone_controller", None)
+        thermal = zc.get_thermal_model(self._climate_entity_id) if zc else None
         if thermal and thermal.cooling_rate > 0.01:
             ratio = round(thermal.heating_rate / thermal.cooling_rate, 2)
         else:

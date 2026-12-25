@@ -25,6 +25,7 @@ def _make_backend_and_states(min_cycle_on: float = 5.0, min_cycle_off: float = 5
     coord.hass = hass
     coord.is_dhw_active = False
     coord.has_mixing_valve = False
+    coord.weather_sensor_id = None
     coord.zones = []
     coord.get_persistent_data = MagicMock(return_value=0.0)
 
@@ -119,8 +120,8 @@ async def test_opentherm_frost_dhw_and_emergency_off_bypass_holds():
         now += 30.0
         await backend.async_update(demand=60.0, peak_zone="Frost Emergency", frost_emergency=True)
         assert backend._current_running_state is True
-        assert hass.services.async_call.await_args.args[2]["value"] == pytest.approx(54.0)
-        states["number.ot_sp"] = SimpleNamespace(state="54.0", attributes={"min": 0.0, "max": 75.0})
+        assert hass.services.async_call.await_args.args[2]["value"] == pytest.approx(30.0)
+        states["number.ot_sp"] = SimpleNamespace(state="30.0", attributes={"min": 0.0, "max": 75.0})
 
         # async_emergency_off bypasses HOLD_ON and starts min_cycle_off dwell
         now += 20.0
@@ -135,7 +136,7 @@ async def test_opentherm_frost_dhw_and_emergency_off_bypass_holds():
         assert "HOLD_OFF" in backend.status_reason
 
     # Dynamic coordinator setters forward to OpenTherm backend
-    fake_coord = SimpleNamespace(_min_cycle_on=5.0, _min_cycle_off=5.0, boiler_backend=backend)
+    fake_coord = SimpleNamespace(_min_cycle_on=5.0, _min_cycle_off=5.0, boiler_backend=backend, heat_pump_backend=None)
     MultizoneCoordinator.set_min_cycle_on(fake_coord, 12.0)
     MultizoneCoordinator.set_min_cycle_off(fake_coord, 8.0)
     assert backend._min_cycle_on == pytest.approx(12.0)

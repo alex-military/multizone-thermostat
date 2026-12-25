@@ -40,6 +40,9 @@ flowchart TD
 | **Watchdog / Sonda Stantia / Guasto (`stale_sensor`, `sensor_fault`)** | Batteria scarica o assenza aggiornamenti (`> sensor_timeout_min` default `240 min`, stale `> 6h`, o valori/picchi implausibili). | **Fallback istantaneo (`safety_fallback_active`)**: regola tramite sonda interna TRV, riporta `trv_sensor_selects` sul sensore locale e riporta TRV `demand_driven` a `standard`. |
 | **Batteria Bassa / Cicli Brevi / Pressione & Errori Caldaia** | Batteria TRV/sonda `<= 10%` (`low_battery`), caldaia `> 5` cicli/ora (`short_cycling`), pressione OpenTherm `< 0.8 bar` (`boiler_low_pressure`) o codice guasto OEM (`boiler_fault`). | Aggiorna lo stato salute impianto (`Optimal` / `Warning` / `Critical`) e i badge diagnostici. |
 
+> [!NOTE]
+> **Zone Solo Diagnostiche (`diagnostic_only`)** <span class="badge-beta">BETA</span>: Le stanze configurate con `zone_role: diagnostic_only` eseguono passivamente `ThermalObserver` (`cooling_rate`, `k_loss` di Newton, Classe Energetica e Tempo di Ritenzione Termica) e monitorano lo stato della sonda (`unavailable`/timeout, plausibilità e `low_battery` su `temp_sensor`), escludendo controlli attuatore e falsi allarmi `ghost_heating`.
+
 ---
 
 ## 2. Protezioni Meccaniche & Sicurezza della Centrale

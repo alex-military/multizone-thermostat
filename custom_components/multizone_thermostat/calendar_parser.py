@@ -49,6 +49,8 @@ def parse_calendar_event(title: str) -> dict[str, Any]:
             val = float(first_part_lower)
             if math.isfinite(val) and 5.0 <= val <= 35.0:
                 result["global_temperature"] = val
+            else:
+                _LOGGER.warning("Ignoring out-of-range calendar global temperature: %s", first_part)
         except ValueError:
             # Only accept valid global presets so ordinary calendar events are ignored
             if first_part_lower in GLOBAL_PRESETS:
@@ -84,9 +86,9 @@ def parse_calendar_event(title: str) -> dict[str, Any]:
                 override.mode = ZONE_MODE_PRIMARY
             else:
                 try:
-                    tval = float(cmd)
-                    if math.isfinite(tval) and 5.0 <= tval <= 35.0:
-                        override.temperature = tval
+                    val = float(cmd)
+                    if math.isfinite(val) and 5.0 <= val <= 35.0:
+                        override.temperature = val
                     else:
                         _LOGGER.warning("Out-of-range calendar temperature for zone %s: %s", zone_name, cmd)
                 except ValueError:

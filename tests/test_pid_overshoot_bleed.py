@@ -1,11 +1,13 @@
-"""Regression tests for PID overshoot integral bleed and Scheduler save toast (master)."""
+"""Regression tests for PID overshoot integral bleed and Scheduler save toast (beta)."""
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from custom_components.multizone_thermostat.pid import PID
+from custom_components.multizone_thermostat.pid_wrapper import MultizonePID
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WWW_DIR = ROOT_DIR / "custom_components" / "multizone_thermostat" / "www"
@@ -65,6 +67,22 @@ def test_overshoot_bleed_is_dt_invariant():
     pid_60s.calc(20.6, 20.0, input_time=60.0, last_input_time=0.0)
 
     assert pid_10s.integral == pytest.approx(pid_60s.integral, rel=1e-6)
+
+
+def test_cooling_mode_overshoot_bleed():
+    """Cooling mode (current=23.4 < target=24.0) mirrors error and bleeds positive integral."""
+    wrapper = MultizonePID(kp=20.0, ki=0.0, kd=0.0, out_min=0.0, out_max=100.0, action="cool")
+    with patch("time.monotonic", return_value=1000.0):
+        wrapper.update_sensor_timestamp()
+        wrapper.calc(24.0, 24.0)
+    wrapper._pid.integral = 60.0
+
+    with patch("time.monotonic", return_value=1120.0):
+        wrapper.update_sensor_timestamp()
+        demand = wrapper.calc(23.4, 24.0)
+
+    assert wrapper._pid.integral < 20.0
+    assert demand == pytest.approx(0.0)
 
 
 def test_scheduler_card_bundles_include_save_toast_feedback():

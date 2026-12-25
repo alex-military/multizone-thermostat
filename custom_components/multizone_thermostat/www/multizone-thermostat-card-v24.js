@@ -56,9 +56,40 @@ window.customCards.push({
   description: "Navigation button card displaying active schedule profile and linking to the Scheduler view.",
   preview: true,
 });
+window.customCards.push({
+  type: "multizone-thermostat-health-summary-card",
+  name: "Multizone Thermostat Health Summary Button",
+  description: "Navigation button card displaying system health/anomaly status and linking to Diagnostics view.",
+  preview: true,
+});
+window.customCards.push({
+  type: "multizone-thermostat-nav-card",
+  name: "Multizone Thermostat Navigation Card",
+  description: "Navigation button card with icon, title, subtitle and badge linking to views.",
+  preview: true,
+});
+window.customCards.push({
+  type: "multizone-thermostat-responsive-grid",
+  name: "Multizone Thermostat Responsive Grid",
+  description: "Responsive auto-fitting grid container for multizone cards.",
+  preview: true,
+});
 
 const TRANSLATIONS = {
   it: {
+    active_zones: "Zone attive",
+    standby_idle: "In attesa / Standby",
+    cool_mode: "Raffrescamento",
+    fault_detected: "Allarme",
+    target_temp: "Temperatura Target",
+    sched_delete: "Elimina",
+    preset: "Preset",
+    sched_smart_return: "Smart Return",
+    valve_label: "Valvola",
+    heat_source_gas: "Gas",
+    heat_priority: "Priorità Calore",
+    heat_source_electric: "Elettrico",
+    heat_source_dual: "Gas + Elettrico",
     enabled: "Abilitata",
     heating: "Riscaldamento",
     heating_active: "Riscaldamento Attivo",
@@ -94,6 +125,12 @@ const TRANSLATIONS = {
     preset_sleep: "Notte",
     preset_away: "Fuori Casa",
     preset_card_title: "Preset Globale",
+    master_mode_heat: "Caldo",
+    master_mode_cool: "Freddo",
+    cooling_active: "In Raffrescamento",
+    hide_non_cooling: "Nascondi se non climatizzata (Estate)",
+    minimize_non_cooling: "Minimizza se non climatizzata (Estate)",
+    winter_only: "Solo Inverno",
     edit_preset: "Entità Preset (Opzionale)",
     // Diagnostic translations
     plant_health_title: "Salute Impianto & Caldaia",
@@ -149,8 +186,6 @@ sched_nav_title: "Programmazione",
     sched_baseline: "Baseline fuori fascia",
     sched_activate_btn: "Attiva Profilo / Scadenza",
     sched_smart_return_btn: "Pianifica Rientro (Smart Return)",
-    sched_save_ok: "✅ Programmazione salvata",
-    sched_save_err: "❌ Errore nel salvataggio della programmazione",
     sched_reset_overrides: "Ripristina tutte le deroghe",
     sched_override_until: "Deroga fino alle",
     sched_restore: "Ripristina",
@@ -217,10 +252,6 @@ sched_nav_title: "Programmazione",
     sched_zone_exceptions_label: "Eccezioni per Singole Zone (Opzionale):",
     sched_zone_exceptions_desc: "Personalizza o escludi specifiche stanze mantenendo il resto dell'impianto sul Preset Generale:",
     sched_follow_general: "Segui Preset Generale",
-    sched_no_change_baseline: "⏸️ Nessuna modifica / Baseline",
-    sched_delete_slot: "Elimina Fascia",
-    btn_cancel: "Annulla",
-    sched_save_slot: "💾 Salva Fascia",
     sched_err_start_before_end: "L'orario di inizio deve precedere quello di fine!",
     sched_err_select_day: "Seleziona almeno un giorno della settimana!",
     day_mon_short: "Lun",
@@ -229,9 +260,108 @@ sched_nav_title: "Programmazione",
     day_thu_short: "Gio",
     day_fri_short: "Ven",
     day_sat_short: "Sab",
-    day_sun_short: "Dom"
+    day_sun_short: "Dom",
+    prio_hybrid: "Ibrido",
+    prio_hybrid_title: "Ibrido (Split solo se surplus solare)",
+    prio_combined: "Combinato",
+    prio_combined_title: "Combinato (Caldaia + Split insieme)",
+    prio_electric: "Elettrico",
+    prio_electric_title: "Solo Elettrico (Blocca Caldaia)",
+    electric_cooling: "Raffrescamento Elettrico",
+    toggle_season_title: "Commuta Riscaldamento / Raffrescamento",
+    central_plant: "Impianto Centrale",
+    heating_label: "Riscaldamento",
+    cooling_label: "Raffrescamento",
+    boiler_label: "Caldaia",
+    hp_label: "PDC",
+    boiler_hp_label: "Caldaia + PDC",
+    boiler_or_hp_label: "Caldaia / PDC",
+    split_electric_label: "Split Elettrico",
+    state_off_upper: "SPENTO",
+    state_standby_upper: "STANDBY (ACCESO)",
+    sched_nav_title: "Programmazione",
+    diag_nav_title: "Diagnostica",
+    system_ok: "Sistema OK",
+    sched_modal_title: "Programmazione Fasce Orarie",
+    diag_modal_title: "Diagnostica & Impianto",
+    close_btn: "Chiudi",
+    split_master_locked_title: "Gestito da Impianto Master (Controllo manuale disabilitato)",
+    split_cool_on_title: "Accendi Split Climatizzazione",
+    split_heat_on_title: "Accendi Split Riscaldamento",
+    cooling_subtext: "In Raffrescamento",
+    heating_subtext: "Riscaldamento",
+    cooling_valve: "Raffrescamento",
+    sched_cancel_expiry: "Annulla scadenza",
+    sched_cancel_sr: "Annulla Smart Return",
+    sched_return_at: "Rientro ore",
+    sched_no_zones: "Nessuna zona termostato configurata.",
+    sched_copy_room_title: "Copia/Incolla programmazione stanza",
+    sched_confirm_clear_override: "Rimuovere l'override manuale temporaneo per questa stanza?",
+    sched_copied_alert: "Programmazione stanza copiata! Clicca di nuovo 📋 su un'altra stanza per incollare.",
+    sched_preset_sync_note: "Valori di riferimento sincronizzati dai Preset Standard dell'impianto",
+    sched_plant_mode: "Modalità Impianto:",
+    sched_cool_mode_label: "❄️ Raffrescamento (Cool)",
+    sched_heat_mode_label: "🔥 Riscaldamento (Heat)",
+    btn_cancel: "Annulla",
+    btn_save: "Salva",
+    sched_no_change_baseline: "⏸️ Nessuna modifica / Baseline",
+    sched_save_slot: "💾 Salva Fascia",
+    sched_save_ok: "✅ Programmazione salvata",
+    sched_save_err: "❌ Errore nel salvataggio della programmazione",
+    sched_permanent: "Permanente (Nessuna scadenza)",
+    sched_arrival_label: "Orario di Rientro Previsto:",
+    sched_plan_return: "Pianifica Rientro",
+    tel_open_charts_btn: "Grafici & Telemetria",
+    tel_zone_charts_btn: "Grafici",
+    tel_back_diag: "Torna a Diagnostica",
+    tel_copy_snapshot: "Copia Snapshot Supporto",
+    tel_copied: "Copiato!",
+    tel_title: "Grafici & Telemetria Impianto",
+    zone_role_diagnostic: "Solo Diagnostica",
+    zone_role_independent: "Indipendente",
+    tel_sub: "Motore grafico SVG nativo con autodiscovery — adattivo per impianto, attuatore e modalità",
+    tel_dhw_band: "ACS Attiva",
+    tel_ot_chart: "Bus OpenTherm: Mandata, Ritorno & Modulazione",
+    tel_outdoor: "Temp. Esterna",
+    tel_waiting_history: "In attesa dati storici dal Recorder...",
+    tel_ot_dt_chart: "Salto Termico Caldaia (ΔT) & Master Demand",
+    tel_solar_boost: "Boost Solare",
+    tel_hp_chart: "Pompa di Calore & Esterna",
+    tel_generator_on: "Generatore ON/OFF",
+    tel_hp_sec_chart: "Batteria SoC & Cicli Orari",
+    tel_central_chart: "Impianto Centralizzato (Demand)",
+    tel_relay_chart: "Caldaia a Relè (PWM Anti-Chattering)",
+    tel_cycles_chart: "Cicli Orari & Ore di Funzionamento",
+    tel_zone_contrib_chart: "Contributo Zone vs Master Demand",
+    tel_kpi_backend: "Tipo Generatore",
+    tel_kpi_plant_title: "Centrale Termica Live",
+    tel_kpi_zone_title: "Diagnostica PID & Stanza Live",
+    tel_window_open: "Finestra Aperta",
+    tel_temp_demand_chart: "Temperatura, Setpoint & Attuatore",
+    tel_phys_chart: "Modello Termico Fisico (7 Giorni)",
+    tel_heat_rate: "Velocità Salita",
+    tel_cool_rate: "Dispersione / Raffresc.",
+    tel_inertia: "Inerzia Termica",
+    tel_hyst_chart: "Errore ΔT vs Banda Isteresi & Demand",
+    tel_hyst_banner: "Fase Isteresi (±0.3 °C) — Visualizzazione Errore/Demand al posto di P/I/D",
+    tel_pid_chart: "Scomposizione Termini PID Live",
+    tel_energy_ret: "Classe / Ritenzione",
+    tel_pid_balance: "Bilancio Live Termini Output"
   },
   en: {
+    active_zones: "Active Zones",
+    standby_idle: "Standby / Idle",
+    cool_mode: "Cooling",
+    fault_detected: "Alert",
+    target_temp: "Target Temperature",
+    sched_delete: "Delete",
+    preset: "Preset",
+    sched_smart_return: "Smart Return",
+    valve_label: "Valve",
+    heat_source_gas: "Gas",
+    heat_priority: "Heat Priority",
+    heat_source_electric: "Electric",
+    heat_source_dual: "Gas + Electric",
     enabled: "Enabled",
     heating: "Heating",
     heating_active: "Active Heating",
@@ -263,6 +393,12 @@ sched_nav_title: "Programmazione",
     preset_sleep: "Sleep",
     preset_away: "Away",
     preset_card_title: "Global Preset",
+    master_mode_heat: "Heat",
+    master_mode_cool: "Cool",
+    cooling_active: "Cooling",
+    hide_non_cooling: "Hide non-cooled room in summer",
+    minimize_non_cooling: "Minimize non-cooled room in summer",
+    winter_only: "Winter only",
     edit_preset: "Preset Entity (Optional)",
     // Diagnostic translations
     plant_health_title: "Plant Health & Boiler",
@@ -322,8 +458,6 @@ sched_nav_title: "Schedule",
     sched_baseline: "Gap Baseline",
     sched_activate_btn: "Activate Profile / Expiry",
     sched_smart_return_btn: "Smart Return Planner",
-    sched_save_ok: "✅ Schedule saved",
-    sched_save_err: "❌ Failed to save schedule",
     sched_reset_overrides: "Reset all overrides",
     sched_override_until: "Override until",
     sched_restore: "Restore",
@@ -390,10 +524,6 @@ sched_nav_title: "Schedule",
     sched_zone_exceptions_label: "Per-Zone Exceptions (Optional):",
     sched_zone_exceptions_desc: "Customize or exclude specific rooms while keeping the rest of the system on the General Preset:",
     sched_follow_general: "Follow General Preset",
-    sched_no_change_baseline: "⏸️ No change / Baseline",
-    sched_delete_slot: "Delete Slot",
-    btn_cancel: "Cancel",
-    sched_save_slot: "💾 Save Slot",
     sched_err_start_before_end: "Start time must be earlier than end time!",
     sched_err_select_day: "Please select at least one day of the week!",
     day_mon_short: "Mon",
@@ -402,9 +532,108 @@ sched_nav_title: "Schedule",
     day_thu_short: "Thu",
     day_fri_short: "Fri",
     day_sat_short: "Sat",
-    day_sun_short: "Sun"
+    day_sun_short: "Sun",
+    prio_hybrid: "Hybrid",
+    prio_hybrid_title: "Hybrid (Split on solar surplus only)",
+    prio_combined: "Combined",
+    prio_combined_title: "Combined (Boiler + Split together)",
+    prio_electric: "Electric",
+    prio_electric_title: "Electric Only (Lock Boiler)",
+    electric_cooling: "Electric Cooling",
+    toggle_season_title: "Switch Heating / Cooling",
+    central_plant: "Central Plant",
+    heating_label: "Heating",
+    cooling_label: "Cooling",
+    boiler_label: "Boiler",
+    hp_label: "HP",
+    boiler_hp_label: "Boiler + HP",
+    boiler_or_hp_label: "Boiler / HP",
+    split_electric_label: "Electric Split",
+    state_off_upper: "OFF",
+    state_standby_upper: "STANDBY (ON)",
+    sched_nav_title: "Scheduling",
+    diag_nav_title: "Diagnostics",
+    system_ok: "System OK",
+    sched_modal_title: "Weekly Schedule",
+    diag_modal_title: "Plant & Diagnostics",
+    close_btn: "Close",
+    split_master_locked_title: "Managed by Master Plant (Manual control disabled)",
+    split_cool_on_title: "Turn ON Split Cooling",
+    split_heat_on_title: "Turn ON Split Heating",
+    cooling_subtext: "Cooling",
+    heating_subtext: "Heating",
+    cooling_valve: "Cooling",
+    sched_cancel_expiry: "Cancel expiration",
+    sched_cancel_sr: "Cancel Smart Return",
+    sched_return_at: "Return at",
+    sched_no_zones: "No thermostat zones configured.",
+    sched_copy_room_title: "Copy/Paste room schedule",
+    sched_confirm_clear_override: "Remove temporary manual override for this room?",
+    sched_copied_alert: "Room schedule copied! Click 📋 again on another room to paste.",
+    sched_preset_sync_note: "Reference values synced from Plant Standard Presets",
+    sched_plant_mode: "Plant Mode:",
+    sched_cool_mode_label: "❄️ Cooling (Cool)",
+    sched_heat_mode_label: "🔥 Heating (Heat)",
+    btn_cancel: "Cancel",
+    btn_save: "Save",
+    sched_no_change_baseline: "⏸️ No change / Baseline",
+    sched_save_slot: "💾 Save Slot",
+    sched_save_ok: "✅ Schedule saved",
+    sched_save_err: "❌ Failed to save schedule",
+    sched_permanent: "Permanent (No expiration)",
+    sched_arrival_label: "Expected Arrival Time:",
+    sched_plan_return: "Plan Return",
+    tel_open_charts_btn: "Charts & Telemetry",
+    tel_zone_charts_btn: "Charts",
+    tel_back_diag: "Back to Diagnostics",
+    tel_copy_snapshot: "Copy Support Snapshot",
+    tel_copied: "Copied!",
+    tel_title: "Plant & Zone Telemetry Charts",
+    zone_role_diagnostic: "Diagnostic Only",
+    zone_role_independent: "Independent",
+    tel_sub: "Auto-discovered native SVG chart engine — adapts to control mode, actuator & boiler backend",
+    tel_dhw_band: "DHW Active",
+    tel_ot_chart: "OpenTherm Bus: Flow, Return & Modulation",
+    tel_outdoor: "Outdoor Temp",
+    tel_waiting_history: "Waiting for Recorder history data...",
+    tel_ot_dt_chart: "Boiler Delta (ΔT) & Master Demand",
+    tel_solar_boost: "Solar Boost",
+    tel_hp_chart: "Heat Pump Demand & Outdoor",
+    tel_generator_on: "Generator ON/OFF",
+    tel_hp_sec_chart: "Battery SoC & Hourly Cycles",
+    tel_central_chart: "Centralized Plant Demand",
+    tel_relay_chart: "Relay Boiler (Anti-Chattering PWM)",
+    tel_cycles_chart: "Hourly Cycles & Cumulative Runtime",
+    tel_zone_contrib_chart: "Zone Demands vs Master Demand",
+    tel_kpi_backend: "Generator Backend",
+    tel_kpi_plant_title: "Live Central Plant",
+    tel_kpi_zone_title: "Live PID & Zone Diagnostics",
+    tel_window_open: "Window Open",
+    tel_temp_demand_chart: "Temperature, Setpoint & Actuator",
+    tel_phys_chart: "Physical Thermal Model (7 Days)",
+    tel_heat_rate: "Heating Rate",
+    tel_cool_rate: "Cooling / Loss Rate",
+    tel_inertia: "Thermal Inertia",
+    tel_hyst_chart: "Error ΔT vs Hysteresis Band & Demand",
+    tel_hyst_banner: "Hysteresis Phase (±0.3 °C) — Showing Error/Demand instead of P/I/D",
+    tel_pid_chart: "Live PID Terms Breakdown",
+    tel_energy_ret: "Class / Retention",
+    tel_pid_balance: "Live Output Terms Balance"
   },
   ru: {
+    active_zones: "Активные зоны",
+    standby_idle: "Ожидание",
+    cool_mode: "Охлаждение",
+    fault_detected: "Тревога",
+    target_temp: "Целевая температура",
+    sched_delete: "Удалить",
+    preset: "Пресет",
+    sched_smart_return: "Умное возвращение",
+    valve_label: "Клапан",
+    heat_source_gas: "Газ",
+    heat_priority: "Приоритет тепла",
+    heat_source_electric: "Электро",
+    heat_source_dual: "Газ + Электро",
     enabled: "Включено",
     heating: "Отопление",
     heating_active: "Активный нагрев",
@@ -436,6 +665,12 @@ sched_nav_title: "Schedule",
     preset_sleep: "Сон",
     preset_away: "Вне дома",
     preset_card_title: "Глобальный пресет",
+    master_mode_heat: "Отопление",
+    master_mode_cool: "Охлаждение",
+    cooling_active: "Охлаждение",
+    hide_non_cooling: "Скрыть неохлаждаемые комнаты летом",
+    minimize_non_cooling: "Свернуть неохлаждаемые комнаты летом",
+    winter_only: "Только зимой",
     edit_preset: "Сущность пресета",
     // Diagnostic translations
     plant_health_title: "Здоровье системы и котла",
@@ -495,8 +730,6 @@ sched_nav_title: "Расписание",
     sched_baseline: "Базовый уровень вне интервалов",
     sched_activate_btn: "Активировать профиль / Срок",
     sched_smart_return_btn: "Умное возвращение (Smart Return)",
-    sched_save_ok: "✅ Расписание сохранено",
-    sched_save_err: "❌ Ошибка сохранения расписания",
     sched_reset_overrides: "Сбросить все переопределения",
     sched_override_until: "Переопределение до",
     sched_restore: "Сбросить",
@@ -563,10 +796,6 @@ sched_nav_title: "Расписание",
     sched_zone_exceptions_label: "Исключения для отдельных зон (необязательно):",
     sched_zone_exceptions_desc: "Настройте или исключите отдельные комнаты, оставив остальные на общем пресете:",
     sched_follow_general: "Следовать общему пресету",
-    sched_no_change_baseline: "⏸️ Без изменений / База",
-    sched_delete_slot: "Удалить интервал",
-    btn_cancel: "Отмена",
-    sched_save_slot: "💾 Сохранить интервал",
     sched_err_start_before_end: "Время начала должно быть раньше времени окончания!",
     sched_err_select_day: "Выберите хотя бы один день недели!",
     day_mon_short: "Пн",
@@ -575,9 +804,108 @@ sched_nav_title: "Расписание",
     day_thu_short: "Чт",
     day_fri_short: "Пт",
     day_sat_short: "Сб",
-    day_sun_short: "Вс"
+    day_sun_short: "Вс",
+    prio_hybrid: "Гибрид",
+    prio_hybrid_title: "Гибрид (Сплит только при избытке солнца)",
+    prio_combined: "Комби",
+    prio_combined_title: "Комбинированный (Котёл + Сплит вместе)",
+    prio_electric: "Электро",
+    prio_electric_title: "Только электро (Блокировать котёл)",
+    electric_cooling: "Электроохлаждение",
+    toggle_season_title: "Переключить Нагрев / Охлаждение",
+    central_plant: "Котельная",
+    heating_label: "Отопление",
+    cooling_label: "Охлаждение",
+    boiler_label: "Котёл",
+    hp_label: "ТН",
+    boiler_hp_label: "Котёл + ТН",
+    boiler_or_hp_label: "Котёл / ТН",
+    split_electric_label: "Электро-сплит",
+    state_off_upper: "ВЫКЛ",
+    state_standby_upper: "ОЖИДАНИЕ (ВКЛ)",
+    sched_nav_title: "Расписание",
+    diag_nav_title: "Диагностика",
+    system_ok: "Система ОК",
+    sched_modal_title: "Недельное расписание",
+    diag_modal_title: "Диагностика системы",
+    close_btn: "Закрыть",
+    split_master_locked_title: "Управляется главным контроллером (Ручное управление отключено)",
+    split_cool_on_title: "Включить сплит на охлаждение",
+    split_heat_on_title: "Включить сплит на обогрев",
+    cooling_subtext: "Охлаждение",
+    heating_subtext: "Отопление",
+    cooling_valve: "Охлаждение",
+    sched_cancel_expiry: "Отменить срок",
+    sched_cancel_sr: "Отменить Smart Return",
+    sched_return_at: "Возврат в",
+    sched_no_zones: "Зоны термостата не настроены.",
+    sched_copy_room_title: "Копировать/Вставить расписание комнаты",
+    sched_confirm_clear_override: "Удалить временное ручное переопределение для этой комнаты?",
+    sched_copied_alert: "Расписание скопировано! Нажмите 📋 на другой комнате для вставки.",
+    sched_preset_sync_note: "Эталонные значения синхронизированы с пресетами системы",
+    sched_plant_mode: "Режим системы:",
+    sched_cool_mode_label: "❄️ Охлаждение (Cool)",
+    sched_heat_mode_label: "🔥 Нагрев (Heat)",
+    btn_cancel: "Отмена",
+    btn_save: "Сохранить",
+    sched_no_change_baseline: "⏸️ Без изменений / База",
+    sched_save_slot: "💾 Сохранить слот",
+    sched_save_ok: "✅ Расписание сохранено",
+    sched_save_err: "❌ Ошибка сохранения расписания",
+    sched_permanent: "Постоянно (Без срока)",
+    sched_arrival_label: "Ожидаемое время возврата:",
+    sched_plan_return: "Запланировать возврат",
+    tel_open_charts_btn: "Графики и телеметрия",
+    tel_zone_charts_btn: "Графики",
+    tel_back_diag: "Назад к диагностике",
+    tel_copy_snapshot: "Копировать снимок отладки",
+    tel_copied: "Скопировано!",
+    tel_title: "Графики и телеметрия системы",
+    zone_role_diagnostic: "Только диагностика",
+    zone_role_independent: "Независимая",
+    tel_sub: "Встроенный SVG-движок с автообнаружением — адаптируется к зоне, приводу и типу котла",
+    tel_dhw_band: "ГВС активно",
+    tel_ot_chart: "Шина OpenTherm: подача, обратка и модуляция",
+    tel_outdoor: "Наружная темп.",
+    tel_waiting_history: "Ожидание данных истории Recorder...",
+    tel_ot_dt_chart: "Перепад котла (ΔT) и общий запрос",
+    tel_solar_boost: "Солнечный буст",
+    tel_hp_chart: "Тепловой насос и наружная темп.",
+    tel_generator_on: "Генератор ВКЛ/ВЫКЛ",
+    tel_hp_sec_chart: "Заряд АКБ и циклы в час",
+    tel_central_chart: "Центральное отопление (запрос)",
+    tel_relay_chart: "Релейный котёл (ШИМ антидребезг)",
+    tel_cycles_chart: "Циклы в час и наработка 24ч",
+    tel_zone_contrib_chart: "Вклад зон в Master Demand",
+    tel_kpi_backend: "Тип генератора",
+    tel_kpi_plant_title: "Котельная (Live)",
+    tel_kpi_zone_title: "Диагностика PID и зоны (Live)",
+    tel_window_open: "Окно открыто",
+    tel_temp_demand_chart: "Температура, уставка и привод",
+    tel_phys_chart: "Физическая модель помещения (7 дней)",
+    tel_heat_rate: "Скорость нагрева",
+    tel_cool_rate: "Скорость остывания",
+    tel_inertia: "Тепловая инерция",
+    tel_hyst_chart: "Ошибка ΔT и зона гистерезиса",
+    tel_hyst_banner: "Режим гистерезиса (±0.3 °C) — график ошибки/запроса вместо P/I/D",
+    tel_pid_chart: "Составляющие PID в реальном времени",
+    tel_energy_ret: "Класс / Удержание",
+    tel_pid_balance: "Баланс составляющих выхода"
   },
   fr: {
+    active_zones: "Zones actives",
+    standby_idle: "Veille / Inactif",
+    cool_mode: "Climatisation",
+    fault_detected: "Alerte",
+    target_temp: "Température cible",
+    sched_delete: "Supprimer",
+    preset: "Préréglage",
+    sched_smart_return: "Retour intelligent",
+    valve_label: "Vanne",
+    heat_source_gas: "Gaz",
+    heat_priority: "Priorité Chaleur",
+    heat_source_electric: "Électrique",
+    heat_source_dual: "Gaz + Électrique",
     enabled: "Activé",
     heating: "Chauffage",
     heating_active: "Chauffage Actif",
@@ -609,6 +937,12 @@ sched_nav_title: "Расписание",
     preset_sleep: "Nuit",
     preset_away: "Absent",
     preset_card_title: "Préréglage Global",
+    master_mode_heat: "Chaud",
+    master_mode_cool: "Froid",
+    cooling_active: "Refroidissement",
+    hide_non_cooling: "Masquer les pièces non climatisées en été",
+    minimize_non_cooling: "Réduire les pièces non climatisées en été",
+    winter_only: "Hiver uniquement",
     edit_preset: "Entité Préréglage",
     plant_health_title: "Santé de l'installation et Chaudière",
     plant_health_sub: "Supervision hydraulique et usure des relais",
@@ -667,8 +1001,6 @@ sched_nav_title: "Programmation",
     sched_baseline: "Ligne de base hors créneau",
     sched_activate_btn: "Activer Profil / Expiration",
     sched_smart_return_btn: "Retour Intelligent (Smart Return)",
-    sched_save_ok: "✅ Programmation enregistrée",
-    sched_save_err: "❌ Échec de l'enregistrement de la programmation",
     sched_reset_overrides: "Réinitialiser toutes les dérogations",
     sched_override_until: "Dérogation jusqu'à",
     sched_restore: "Rétablir",
@@ -735,10 +1067,6 @@ sched_nav_title: "Programmation",
     sched_zone_exceptions_label: "Exceptions par zone (optionnel) :",
     sched_zone_exceptions_desc: "Personnalisez ou excluez des pièces spécifiques tout en gardant le reste sur le préréglage général :",
     sched_follow_general: "Suivre le préréglage général",
-    sched_no_change_baseline: "⏸️ Aucun changement / Base",
-    sched_delete_slot: "Supprimer le créneau",
-    btn_cancel: "Annuler",
-    sched_save_slot: "💾 Enregistrer",
     sched_err_start_before_end: "L'heure de début doit précéder l'heure de fin !",
     sched_err_select_day: "Veuillez sélectionner au moins un jour de la semaine !",
     day_mon_short: "Lun",
@@ -747,9 +1075,108 @@ sched_nav_title: "Programmation",
     day_thu_short: "Jeu",
     day_fri_short: "Ven",
     day_sat_short: "Sam",
-    day_sun_short: "Dim"
+    day_sun_short: "Dim",
+    prio_hybrid: "Hybride",
+    prio_hybrid_title: "Hybride (Split sur surplus solaire uniquement)",
+    prio_combined: "Combiné",
+    prio_combined_title: "Combiné (Chaudière + Split ensemble)",
+    prio_electric: "Électrique",
+    prio_electric_title: "Électrique seul (Bloquer chaudière)",
+    electric_cooling: "Refroidissement électrique",
+    toggle_season_title: "Basculer Chauffage / Climatisation",
+    central_plant: "Centrale Thermique",
+    heating_label: "Chauffage",
+    cooling_label: "Climatisation",
+    boiler_label: "Chaudière",
+    hp_label: "PAC",
+    boiler_hp_label: "Chaudière + PAC",
+    boiler_or_hp_label: "Chaudière / PAC",
+    split_electric_label: "Split Électrique",
+    state_off_upper: "ARRÊT",
+    state_standby_upper: "VEILLE (ACTIF)",
+    sched_nav_title: "Programmation",
+    diag_nav_title: "Diagnostic",
+    system_ok: "Système OK",
+    sched_modal_title: "Programmation Hebdomadaire",
+    diag_modal_title: "Diagnostic & Installation",
+    close_btn: "Fermer",
+    split_master_locked_title: "Géré par le système Master (Contrôle manuel désactivé)",
+    split_cool_on_title: "Allumer Split Climatisation",
+    split_heat_on_title: "Allumer Split Chauffage",
+    cooling_subtext: "Climatisation",
+    heating_subtext: "Chauffage",
+    cooling_valve: "Climatisation",
+    sched_cancel_expiry: "Annuler expiration",
+    sched_cancel_sr: "Annuler Smart Return",
+    sched_return_at: "Retour à",
+    sched_no_zones: "Aucune zone configurée.",
+    sched_copy_room_title: "Copier/Coller programmation pièce",
+    sched_confirm_clear_override: "Supprimer la dérogation manuelle temporaire pour cette pièce ?",
+    sched_copied_alert: "Programmation copiée ! Cliquez sur 📋 sur une autre pièce pour coller.",
+    sched_preset_sync_note: "Valeurs de référence synchronisées avec les préréglages système",
+    sched_plant_mode: "Mode Système :",
+    sched_cool_mode_label: "❄️ Climatisation (Cool)",
+    sched_heat_mode_label: "🔥 Chauffage (Heat)",
+    btn_cancel: "Annuler",
+    btn_save: "Enregistrer",
+    sched_no_change_baseline: "⏸️ Aucun changement / Base",
+    sched_save_slot: "💾 Enregistrer créneau",
+    sched_save_ok: "✅ Programmation enregistrée",
+    sched_save_err: "❌ Échec de l'enregistrement de la programmation",
+    sched_permanent: "Permanent (Sans expiration)",
+    sched_arrival_label: "Heure de retour prévue :",
+    sched_plan_return: "Planifier le retour",
+    tel_open_charts_btn: "Graphiques & Télémétrie",
+    tel_zone_charts_btn: "Graphiques",
+    tel_back_diag: "Retour au Diagnostic",
+    tel_copy_snapshot: "Copier le Snapshot Support",
+    tel_copied: "Copié !",
+    tel_title: "Graphiques & Télémétrie Système",
+    zone_role_diagnostic: "Diagnostic seul",
+    zone_role_independent: "Indépendante",
+    tel_sub: "Moteur SVG natif auto-découvert — s'adapte au mode, à l'actionneur et au générateur",
+    tel_dhw_band: "ECS Active",
+    tel_ot_chart: "Bus OpenTherm : Départ, Retour & Modulation",
+    tel_outdoor: "Temp. Extérieure",
+    tel_waiting_history: "En attente de l'historique Recorder...",
+    tel_ot_dt_chart: "Delta Chaudière (ΔT) & Demande Globale",
+    tel_solar_boost: "Boost Solaire",
+    tel_hp_chart: "Pompe à Chaleur & Extérieur",
+    tel_generator_on: "Générateur ON/OFF",
+    tel_hp_sec_chart: "Batterie SoC & Cycles/h",
+    tel_central_chart: "Chauffage Central Collectif",
+    tel_relay_chart: "Chaudière Relais (PWM Anti-Chattering)",
+    tel_cycles_chart: "Cycles/h & Durée Cumulée",
+    tel_zone_contrib_chart: "Contribution Zones vs Master Demand",
+    tel_kpi_backend: "Type de Générateur",
+    tel_kpi_plant_title: "Chaufferie en Direct",
+    tel_kpi_zone_title: "Diagnostic PID & Pièce Live",
+    tel_window_open: "Fenêtre Ouverte",
+    tel_temp_demand_chart: "Température, Consigne & Actionneur",
+    tel_phys_chart: "Modèle Thermique Physique (7 Jours)",
+    tel_heat_rate: "Vitesse de Chauffe",
+    tel_cool_rate: "Déperdition / Refroid.",
+    tel_inertia: "Inertie Thermique",
+    tel_hyst_chart: "Erreur ΔT vs Hystérésis & Demande",
+    tel_hyst_banner: "Phase Hystérésis (±0.3 °C) — Erreur/Demande affichée au lieu de P/I/D",
+    tel_pid_chart: "Décomposition Live des Termes PID",
+    tel_energy_ret: "Classe / Rétention",
+    tel_pid_balance: "Balance Live des Termes PID"
   },
   de: {
+    active_zones: "Aktive Zonen",
+    standby_idle: "Standby / Inaktiv",
+    cool_mode: "Kühlen",
+    fault_detected: "Alarm",
+    target_temp: "Zieltemperatur",
+    sched_delete: "Löschen",
+    preset: "Voreinstellung",
+    sched_smart_return: "Smart Return",
+    valve_label: "Ventil",
+    heat_source_gas: "Gas",
+    heat_priority: "Wärmepriorität",
+    heat_source_electric: "Elektrisch",
+    heat_source_dual: "Gas + Elektrisch",
     enabled: "Aktiviert",
     heating: "Heizen",
     heating_active: "Heizung Aktiv",
@@ -781,6 +1208,12 @@ sched_nav_title: "Programmation",
     preset_sleep: "Nacht",
     preset_away: "Abwesend",
     preset_card_title: "Globales Preset",
+    master_mode_heat: "Heizen",
+    master_mode_cool: "Kühlen",
+    cooling_active: "Kühlen aktiv",
+    hide_non_cooling: "Nicht gekühlte Räume im Sommer ausblenden",
+    minimize_non_cooling: "Nicht gekühlte Räume im Sommer minimieren",
+    winter_only: "Nur Winter",
     edit_preset: "Preset-Entität",
     plant_health_title: "Anlagenzustand & Kessel",
     plant_health_sub: "Hydrauliküberwachung und Relaisverschleiß",
@@ -839,15 +1272,13 @@ sched_nav_title: "Zeitplan",
     sched_baseline: "Basiswert außerhalb",
     sched_activate_btn: "Profil aktivieren / Ablauf",
     sched_smart_return_btn: "Intelligente Rückkehr (Smart Return)",
-    sched_duplicate: "Profil duplizieren",
-    sched_save_ok: "✅ Zeitplan gespeichert",
-    sched_save_err: "❌ Fehler beim Speichern des Zeitplans",
     sched_reset_overrides: "Alle Übersteuerungen zurücksetzen",
     sched_override_until: "Übersteuerung bis",
     sched_restore: "Zurücksetzen",
     sched_explicit_off: "Explizit AUS",
     sched_turn_on: "Einschalten",
     sched_editor_profile: "Profil bearbeiten",
+    sched_duplicate: "Profil duplizieren",
     sched_bg_edit_notice: "Hintergrundbearbeitung (beeinflusst aktives Profil nicht)",
     sched_new_block: "+ Neuer Zeitblock",
     sched_brush: "24h Pinsel",
@@ -907,10 +1338,6 @@ sched_nav_title: "Zeitplan",
     sched_zone_exceptions_label: "Ausnahmen pro Zone (Optional):",
     sched_zone_exceptions_desc: "Einzelne Räume anpassen oder ausschließen, während der Rest dem allgemeinen Preset folgt:",
     sched_follow_general: "Allgemeinem Preset folgen",
-    sched_no_change_baseline: "⏸️ Keine Änderung / Basis",
-    sched_delete_slot: "Zeitfenster löschen",
-    btn_cancel: "Abbrechen",
-    sched_save_slot: "💾 Speichern",
     sched_err_start_before_end: "Die Startzeit muss vor der Endzeit liegen!",
     sched_err_select_day: "Bitte wählen Sie mindestens einen Wochentag aus!",
     day_mon_short: "Mo",
@@ -919,9 +1346,108 @@ sched_nav_title: "Zeitplan",
     day_thu_short: "Do",
     day_fri_short: "Fr",
     day_sat_short: "Sa",
-    day_sun_short: "So"
+    day_sun_short: "So",
+    prio_hybrid: "Hybrid",
+    prio_hybrid_title: "Hybrid (Split nur bei Solarüberschuss)",
+    prio_combined: "Kombiniert",
+    prio_combined_title: "Kombiniert (Kessel + Split zusammen)",
+    prio_electric: "Elektrisch",
+    prio_electric_title: "Nur Elektrisch (Kessel sperren)",
+    electric_cooling: "Elektrische Kühlung",
+    toggle_season_title: "Heizen / Kühlen umschalten",
+    central_plant: "Heizzentrale",
+    heating_label: "Heizen",
+    cooling_label: "Kühlen",
+    boiler_label: "Kessel",
+    hp_label: "WP",
+    boiler_hp_label: "Kessel + WP",
+    boiler_or_hp_label: "Kessel / WP",
+    split_electric_label: "Elektro-Split",
+    state_off_upper: "AUS",
+    state_standby_upper: "BEREITSCHAFT (EIN)",
+    sched_nav_title: "Zeitplan",
+    diag_nav_title: "Diagnose",
+    system_ok: "System OK",
+    sched_modal_title: "Wochenzeitplan",
+    diag_modal_title: "Anlage & Diagnose",
+    close_btn: "Schließen",
+    split_master_locked_title: "Von Master-Anlage gesteuert (Manuelle Steuerung deaktiviert)",
+    split_cool_on_title: "Split Kühlung einschalten",
+    split_heat_on_title: "Split Heizen einschalten",
+    cooling_subtext: "Kühlen",
+    heating_subtext: "Heizen",
+    cooling_valve: "Kühlen",
+    sched_cancel_expiry: "Ablauf abbrechen",
+    sched_cancel_sr: "Smart Return abbrechen",
+    sched_return_at: "Rückkehr um",
+    sched_no_zones: "Keine Thermostat-Zonen konfiguriert.",
+    sched_copy_room_title: "Raumzeitplan kopieren/einfügen",
+    sched_confirm_clear_override: "Temporäre manuelle Übersteuerung für diesen Raum entfernen?",
+    sched_copied_alert: "Raumzeitplan kopiert! Klicken Sie auf 📋 in einem anderen Raum zum Einfügen.",
+    sched_preset_sync_note: "Referenzwerte mit Standard-Voreinstellungen synchronisiert",
+    sched_plant_mode: "Anlagenmodus:",
+    sched_cool_mode_label: "❄️ Kühlen (Cool)",
+    sched_heat_mode_label: "🔥 Heizen (Heat)",
+    btn_cancel: "Abbrechen",
+    btn_save: "Speichern",
+    sched_no_change_baseline: "⏸️ Keine Änderung / Basis",
+    sched_save_slot: "💾 Zeitfenster speichern",
+    sched_save_ok: "✅ Zeitplan gespeichert",
+    sched_save_err: "❌ Fehler beim Speichern des Zeitplans",
+    sched_permanent: "Dauerhaft (Kein Ablauf)",
+    sched_arrival_label: "Erwartete Rückkehrzeit:",
+    sched_plan_return: "Rückkehr planen",
+    tel_open_charts_btn: "Diagramme & Telemetrie",
+    tel_zone_charts_btn: "Diagramme",
+    tel_back_diag: "Zurück zur Diagnose",
+    tel_copy_snapshot: "Support-Snapshot kopieren",
+    tel_copied: "Kopiert!",
+    tel_title: "Anlagen- & Raum-Telemetriediagramme",
+    zone_role_diagnostic: "Nur Diagnose",
+    zone_role_independent: "Unabhängig",
+    tel_sub: "Auto-Discovery SVG-Engine — passt sich Regelung, Aktor und Wärmeerzeuger an",
+    tel_dhw_band: "Warmwasser aktiv",
+    tel_ot_chart: "OpenTherm-Bus: Vorlauf, Rücklauf & Modulation",
+    tel_outdoor: "Außentemperatur",
+    tel_waiting_history: "Warte auf Recorder-Verlaufsdaten...",
+    tel_ot_dt_chart: "Kessel-Spreizung (ΔT) & Master-Bedarf",
+    tel_solar_boost: "Solar-Boost",
+    tel_hp_chart: "Wärmepumpe & Außentemperatur",
+    tel_generator_on: "Erzeuger EIN/AUS",
+    tel_hp_sec_chart: "Batterie-SoC & Zyklen/h",
+    tel_central_chart: "Zentralheizung (Bedarf)",
+    tel_relay_chart: "Relais-Kessel (Anti-Chattering PWM)",
+    tel_cycles_chart: "Zyklen/h & Laufzeit 24h",
+    tel_zone_contrib_chart: "Zonenbeiträge vs. Master-Bedarf",
+    tel_kpi_backend: "Wärmeerzeuger",
+    tel_kpi_plant_title: "Zentrale Anlage Live",
+    tel_kpi_zone_title: "Live-PID & Raumdiagnose",
+    tel_window_open: "Fenster offen",
+    tel_temp_demand_chart: "Temperatur, Sollwert & Aktor",
+    tel_phys_chart: "Thermisches Raummodell (7 Tage)",
+    tel_heat_rate: "Aufheizrate",
+    tel_cool_rate: "Abkühlrate",
+    tel_inertia: "Wärmeträgheit",
+    tel_hyst_chart: "Fehler ΔT vs. Hysterese & Bedarf",
+    tel_hyst_banner: "Hysterese-Phase (±0.3 °C) — Fehler/Bedarf statt P/I/D",
+    tel_pid_chart: "Live-Aufschlüsselung der PID-Anteile",
+    tel_energy_ret: "Klasse / Speicherung",
+    tel_pid_balance: "Live-Verteilung der PID-Anteile"
   },
   es: {
+    active_zones: "Zonas activas",
+    standby_idle: "En espera",
+    cool_mode: "Refrigeración",
+    fault_detected: "Alerta",
+    target_temp: "Temperatura objetivo",
+    sched_delete: "Eliminar",
+    preset: "Preajuste",
+    sched_smart_return: "Retorno inteligente",
+    valve_label: "Válvula",
+    heat_source_gas: "Gas",
+    heat_priority: "Prioridad de Calor",
+    heat_source_electric: "Eléctrico",
+    heat_source_dual: "Gas + Eléctrico",
     enabled: "Activado",
     heating: "Calefacción",
     heating_active: "Calefacción Activa",
@@ -953,6 +1479,12 @@ sched_nav_title: "Zeitplan",
     preset_sleep: "Noche",
     preset_away: "Ausente",
     preset_card_title: "Preajuste Global",
+    master_mode_heat: "Calor",
+    master_mode_cool: "Frío",
+    cooling_active: "Refrigerando",
+    hide_non_cooling: "Ocultar habitaciones no climatizadas en verano",
+    minimize_non_cooling: "Minimizar habitaciones no climatizadas en verano",
+    winter_only: "Solo invierno",
     edit_preset: "Entidad de Preajuste",
     plant_health_title: "Salud de la Planta y Caldera",
     plant_health_sub: "Supervisión hidráulica y desgaste de relés",
@@ -1011,8 +1543,6 @@ sched_nav_title: "Programación",
     sched_baseline: "Línea base fuera de bloque",
     sched_activate_btn: "Activar Perfil / Caducidad",
     sched_smart_return_btn: "Retorno Inteligente (Smart Return)",
-    sched_save_ok: "✅ Programación guardada",
-    sched_save_err: "❌ Error al guardar la programación",
     sched_reset_overrides: "Restablecer todas las anulaciones",
     sched_override_until: "Anulación hasta",
     sched_restore: "Restablecer",
@@ -1079,10 +1609,6 @@ sched_nav_title: "Programación",
     sched_zone_exceptions_label: "Excepciones por zona (opcional):",
     sched_zone_exceptions_desc: "Personaliza o excluye habitaciones manteniendo el resto en el preajuste general:",
     sched_follow_general: "Seguir preajuste general",
-    sched_no_change_baseline: "⏸️ Sin cambios / Base",
-    sched_delete_slot: "Eliminar franja",
-    btn_cancel: "Cancelar",
-    sched_save_slot: "💾 Guardar franja",
     sched_err_start_before_end: "¡La hora de inicio debe ser anterior a la hora de fin!",
     sched_err_select_day: "¡Selecciona al menos un día de la semana!",
     day_mon_short: "Lun",
@@ -1091,12 +1617,99 @@ sched_nav_title: "Programación",
     day_thu_short: "Jue",
     day_fri_short: "Vie",
     day_sat_short: "Sáb",
-    day_sun_short: "Dom"
+    day_sun_short: "Dom",
+    prio_hybrid: "Híbrido",
+    prio_hybrid_title: "Híbrido (Split solo con excedente solar)",
+    prio_combined: "Combinado",
+    prio_combined_title: "Combinado (Caldera + Split juntos)",
+    prio_electric: "Eléctrico",
+    prio_electric_title: "Solo Eléctrico (Bloquear Caldera)",
+    electric_cooling: "Refrigeración Eléctrica",
+    toggle_season_title: "Cambiar Calefacción / Refrigeración",
+    central_plant: "Planta Central",
+    heating_label: "Calefacción",
+    cooling_label: "Refrigeración",
+    boiler_label: "Caldera",
+    hp_label: "BC",
+    boiler_hp_label: "Caldera + BC",
+    boiler_or_hp_label: "Caldera / BC",
+    split_electric_label: "Split Eléctrico",
+    state_off_upper: "APAGADO",
+    state_standby_upper: "EN ESPERA (ACTIVO)",
+    sched_nav_title: "Programación",
+    diag_nav_title: "Diagnóstico",
+    system_ok: "Sistema OK",
+    sched_modal_title: "Programación Semanal",
+    diag_modal_title: "Diagnóstico y Planta",
+    close_btn: "Cerrar",
+    split_master_locked_title: "Gestionado por Planta Master (Control manual desactivado)",
+    split_cool_on_title: "Encender Split Refrigeración",
+    split_heat_on_title: "Encender Split Calefacción",
+    cooling_subtext: "Refrigeración",
+    heating_subtext: "Calefacción",
+    cooling_valve: "Refrigeración",
+    sched_cancel_expiry: "Cancelar caducidad",
+    sched_cancel_sr: "Cancelar Smart Return",
+    sched_return_at: "Regreso a las",
+    sched_no_zones: "No hay zonas configuradas.",
+    sched_copy_room_title: "Copiar/Pegar programación de habitación",
+    sched_confirm_clear_override: "¿Eliminar la anulación manual temporal de esta habitación?",
+    sched_copied_alert: "¡Programación copiada! Pulsa 📋 en otra habitación para pegar.",
+    sched_preset_sync_note: "Valores de referencia sincronizados con los preajustes de planta",
+    sched_plant_mode: "Modo de Planta:",
+    sched_cool_mode_label: "❄️ Refrigeración (Cool)",
+    sched_heat_mode_label: "🔥 Calefacción (Heat)",
+    btn_cancel: "Cancelar",
+    btn_save: "Guardar",
+    sched_no_change_baseline: "⏸️ Sin cambios / Base",
+    sched_save_slot: "💾 Guardar Franja",
+    sched_save_ok: "✅ Programación guardada",
+    sched_save_err: "❌ Error al guardar la programación",
+    sched_permanent: "Permanente (Sin caducidad)",
+    sched_arrival_label: "Hora prevista de llegada:",
+    sched_plan_return: "Planificar Regreso",
+    tel_open_charts_btn: "Gráficos y Telemetría",
+    tel_zone_charts_btn: "Gráficos",
+    tel_back_diag: "Volver a Diagnóstico",
+    tel_copy_snapshot: "Copiar Snapshot de Soporte",
+    tel_copied: "¡Copiado!",
+    tel_title: "Gráficos y Telemetría de Planta",
+    zone_role_diagnostic: "Solo Diagnóstico",
+    zone_role_independent: "Independiente",
+    tel_sub: "Motor SVG nativo con autodescubrimiento — adaptable a modo, actuador y generador",
+    tel_dhw_band: "ACS Activa",
+    tel_ot_chart: "Bus OpenTherm: Impulsión, Retorno y Modulación",
+    tel_outdoor: "Temp. Exterior",
+    tel_waiting_history: "Esperando datos históricos del Recorder...",
+    tel_ot_dt_chart: "Salto Térmico (ΔT) y Demanda Maestra",
+    tel_solar_boost: "Boost Solar",
+    tel_hp_chart: "Bomba de Calor y Exterior",
+    tel_generator_on: "Generador ON/OFF",
+    tel_hp_sec_chart: "Batería SoC y Ciclos/h",
+    tel_central_chart: "Planta Centralizada (Demanda)",
+    tel_relay_chart: "Caldera de Relé (PWM Anti-Chattering)",
+    tel_cycles_chart: "Ciclos/h y Horas Acumuladas",
+    tel_zone_contrib_chart: "Contribución de Zonas vs Master Demand",
+    tel_kpi_backend: "Tipo de Generador",
+    tel_kpi_plant_title: "Planta Central en Vivo",
+    tel_kpi_zone_title: "Diagnóstico PID y Zona en Vivo",
+    tel_window_open: "Ventana Abierta",
+    tel_temp_demand_chart: "Temperatura, Consigna y Actuador",
+    tel_phys_chart: "Modelo Térmico Físico (7 Días)",
+    tel_heat_rate: "Tasa de Calentamiento",
+    tel_cool_rate: "Pérdida / Enfriamiento",
+    tel_inertia: "Inercia Térmica",
+    tel_hyst_chart: "Error ΔT vs Histéresis y Demanda",
+    tel_hyst_banner: "Fase Histéresis (±0.3 °C) — Mostrando Error/Demanda en lugar de P/I/D",
+    tel_pid_chart: "Desglose Live de Términos PID",
+    tel_energy_ret: "Clase / Retención",
+    tel_pid_balance: "Balance Live de Términos PID"
   }
 };
 
 function getTranslation(hass, key) {
-  const lang = hass && hass.language ? hass.language.split('-')[0] : 'en';
+  const rawLang = (hass && (hass.language || (hass.locale && hass.locale.language))) || 'en';
+  const lang = String(rawLang).split('-')[0].toLowerCase();
   const translations = TRANSLATIONS[lang] || TRANSLATIONS['en'];
   return translations[key] || TRANSLATIONS['en'][key] || key;
 }
@@ -1156,12 +1769,15 @@ function isZoneEntityMatch(id, slug) {
     }
   }
 
+  // Legacy patterns where entity ends with _<cleanSlug> or _zona_<cleanSlug>
+  // e.g. ciclo_di_lavoro_zona_salotto or modalita_zona_salotto
   if (objId.endsWith('_' + cleanSlug) || objId.endsWith('_zona_' + cleanSlug) || objId.endsWith('_zone_' + cleanSlug)) {
     return true;
   }
 
   return false;
 }
+
 // Helper function to check whether an auxiliary switch/select should never be treated as zone mode
 function _isAuxiliaryZoneEntity(entityId, stateObj) {
   if (!entityId) return false;
@@ -1190,33 +1806,43 @@ function autoDiscoverSwitch(hass, climateId) {
   // Fallback: check if the entityId contains the climate device name AND is a zone_mode entity
   const rawName = climateId.split('.')[1] || "";
   const slug = rawName.replace(/^multizone_thermostat_/, "");
+  const cleanSlug = slug.replace(/^zona_/, "");
+  const isSlugMatch = (id) => isZoneEntityMatch(id, cleanSlug);
+
+  let legacySlugSwitchFallback = "";
   for (const entityId of Object.keys(hass.states)) {
     const stateObj = hass.states[entityId];
     if (_isAuxiliaryZoneEntity(entityId, stateObj)) continue;
+    if (!isSlugMatch(entityId)) continue;
     if (entityId.startsWith("select.") &&
-        (entityId.includes(slug) || (rawName && entityId.includes(rawName))) &&
-        (entityId.includes("mode") || entityId.includes("zone"))) {
+        (entityId.includes("mode") || entityId.includes("zone") || entityId.includes("modalita"))) {
       return entityId;
     }
+    if (entityId.startsWith("switch.") &&
+        (entityId.includes("mode") || entityId.includes("modalita") || entityId.includes("bypass")) &&
+        !legacySlugSwitchFallback) {
+      legacySlugSwitchFallback = entityId;
+    }
   }
+  if (legacySlugSwitchFallback) return legacySlugSwitchFallback;
 
   return "";
 }
 
 // Helper function to auto-discover the master switch entity
 function findMasterEntity(hass) {
-  if (!hass) return null;
+  if (!hass || !hass.states) return null;
   
   // Search for switch with multizone_type: master attribute
   const found = Object.keys(hass.states).find(key => {
     const state = hass.states[key];
-    return state.attributes && state.attributes.multizone_type === "master";
+    return state && state.attributes && state.attributes.multizone_type === "master";
   });
   if (found) return found;
 
   // Fallback to name search
   return Object.keys(hass.states).find(key => {
-    return key.startsWith('switch.') && key.includes('heating_master');
+    return key.startsWith('switch.') && (key.includes('heating_master') || key.includes('master_control'));
   }) || null;
 }
 
@@ -1224,14 +1850,14 @@ function findMasterEntity(hass) {
 function findBoilerEntity(hass) {
   if (!hass || !hass.states) return null;
 
-  // 1. boiler_switch attribute exposed by the master switch
+  // 1. Check master switch attribute boiler_switch
   const masterId = findMasterEntity(hass);
   if (masterId && hass.states[masterId] && hass.states[masterId].attributes) {
     const bSwitch = hass.states[masterId].attributes.boiler_switch;
     if (bSwitch && hass.states[bSwitch]) return bSwitch;
   }
 
-  // 2. boiler_entity_id attribute exposed by the zone climate entities
+  // 2. Check climate entity attributes for boiler_entity_id
   for (const key of Object.keys(hass.states)) {
     if (key.startsWith('climate.')) {
       const attrs = hass.states[key].attributes || {};
@@ -1241,15 +1867,15 @@ function findBoilerEntity(hass) {
     }
   }
 
-  // 3. Fallback: name search
-  return Object.keys(hass.states).find(key =>
-    key.startsWith('switch.') && (key.includes('boiler') || key.includes('caldaia'))
-  ) || null;
+  // 3. Fallback name search
+  return Object.keys(hass.states).find(key => {
+    return key.startsWith('switch.') && (key.includes('boiler') || key.includes('caldaia'));
+  }) || null;
 }
 
 // Helper function to auto-discover the preset select entity
 function findPresetEntity(hass) {
-  if (!hass) return null;
+  if (!hass || !hass.states) return null;
   
   // Robust method: find the select entity that has our specific global presets
   const found = Object.keys(hass.states).find(key => {
@@ -1257,9 +1883,9 @@ function findPresetEntity(hass) {
     const state = hass.states[key];
     if (state && state.attributes && state.attributes.options) {
       const opts = state.attributes.options;
-        if (opts.includes('manual') && opts.includes('comfort') && opts.includes('sleep')) {
-          return true;
-        }
+      if (opts.includes('manual') && opts.includes('comfort') && opts.includes('sleep')) {
+        return true;
+      }
     }
     return false;
   });
@@ -1272,12 +1898,68 @@ function findPresetEntity(hass) {
 }
 
 
+// Helper function to auto-discover Heat Source Priority entity (select)
+function findHeatSourcePriorityEntity(hass) {
+  if (!hass || !hass.states) return null;
+  const found = Object.keys(hass.states).find(key => {
+    return key.startsWith('select.') && key.includes('heat_source_priority');
+  });
+  if (found) return found;
+
+  return Object.keys(hass.states).find(key => {
+    if (!key.startsWith('select.')) return false;
+    const st = hass.states[key];
+    if (st && st.attributes && Array.isArray(st.attributes.options)) {
+      const opts = st.attributes.options;
+      return opts.includes('auto') && opts.includes('hybrid') && opts.includes('combined');
+    }
+    return false;
+  }) || null;
+}
+
+// Helper function to auto-discover Master Operation Mode entity (select)
+function findMasterOperationModeEntity(hass) {
+  if (!hass || !hass.states) return null;
+  // 1. Exact match on select name
+  const found = Object.keys(hass.states).find(key => {
+    return key.startsWith('select.') && (key.includes('master_operation_mode') || key.includes('master_hvac_mode'));
+  });
+  if (found) return found;
+
+  // 2. Select with options ['heat', 'cool']
+  return Object.keys(hass.states).find(key => {
+    if (!key.startsWith('select.')) return false;
+    const st = hass.states[key];
+    if (st && st.attributes && Array.isArray(st.attributes.options)) {
+      const opts = st.attributes.options;
+      return opts.includes('heat') && opts.includes('cool') && opts.length === 2;
+    }
+    return false;
+  }) || null;
+}
+
+// Helper function to get current master HVAC mode ('heat' or 'cool')
+function getMasterHVACMode(hass) {
+  if (!hass || !hass.states) return 'heat';
+  const opSelect = findMasterOperationModeEntity(hass);
+  if (opSelect && hass.states[opSelect]) {
+    const s = hass.states[opSelect].state;
+    if (s === 'heat' || s === 'cool') return s;
+  }
+  const masterSwitch = findMasterEntity(hass);
+  if (masterSwitch && hass.states[masterSwitch]) {
+    const attrs = hass.states[masterSwitch].attributes || {};
+    if (attrs.master_hvac_mode) return attrs.master_hvac_mode;
+  }
+  return 'heat';
+}
+
 /* ==================== BUTTON CARD CLASS ==================== */
 class MultizoneThermostatButtonCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this.renderStructure();
+    this._rendered = false;
   }
 
   set hass(hass) {
@@ -1337,21 +2019,37 @@ class MultizoneThermostatButtonCard extends HTMLElement {
       return;
     }
 
-    if (!this._rendered) {
-      this.renderStructure();
-    }
-
     const currentTemp = climateState.attributes.current_temperature;
     const targetTemp = climateState.attributes.temperature;
     const hvacMode = climateState.state;
     const hvacAction = climateState.attributes.hvac_action;
+    const canCool = (climateState.attributes.can_cool !== false);
+    const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
+    const isSummer = (masterMode === 'cool');
+    const title = this._config.title || climateState.attributes.friendly_name || getTranslation(this._hass, 'thermostat');
+
+    // Conditional visibility in summer mode if room cannot cool
+    if (isSummer && !canCool) {
+      if (this._config.hide_if_cannot_cool) {
+        this.style.display = 'none';
+        return;
+      }
+      if (this._config.minimize_if_cannot_cool) {
+        this.style.display = '';
+        this.renderMinimized(title, currentTemp);
+        return;
+      }
+    }
+    this.style.display = '';
+
+    if (!this._rendered) {
+      this.renderStructure();
+    }
     
     // Use temporary switch state if toggled locally to avoid flickering
     const actualSwitchState = this._tempSwitchState !== undefined 
       ? this._tempSwitchState 
       : (switchState ? switchState.state : "primary");
-
-    const title = this._config.title || climateState.attributes.friendly_name || getTranslation(this._hass, 'thermostat');
 
     // Update title
     this.shadowRoot.querySelector('.title').textContent = title;
@@ -1379,14 +2077,33 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     if (disabledMsgBox) {
       disabledMsgBox.innerHTML = `<ha-icon icon="mdi:alert-circle-outline" style="margin-right: 6px;"></ha-icon>${getTranslation(this._hass, 'bypass_msg')}`;
     }
+    // Update HVAC mode buttons
+    const btnHeat = this.shadowRoot.querySelector('#btn-hvac-heat');
+    const btnCool = this.shadowRoot.querySelector('#btn-hvac-cool');
+    const btnOff = this.shadowRoot.querySelector('#btn-hvac-off');
+    if (btnHeat) btnHeat.className = (hvacMode === 'heat') ? 'hvac-mode-btn active heat' : 'hvac-mode-btn';
+    if (btnCool) {
+      if (!canCool) {
+        btnCool.style.display = 'none';
+      } else {
+        btnCool.style.display = '';
+        btnCool.className = (hvacMode === 'cool') ? 'hvac-mode-btn active cool' : 'hvac-mode-btn';
+      }
+    }
+    if (btnOff) btnOff.className = (hvacMode === 'off') ? 'hvac-mode-btn active off' : 'hvac-mode-btn';
+
+    const isCooling = (hvacAction === 'cooling' || hvacMode === 'cool');
+    const isHeating = (hvacAction === 'heating');
+
     if (actualSwitchState !== "bypass" && actualSwitchState !== "off") {
       controlsArea.classList.remove('disabled');
       wrapper.classList.remove('disabled');
       if (disabledOverlay) disabledOverlay.style.display = 'none';
-      if (hvacAction === 'heating') {
+      controlsArea.classList.remove('heating', 'cooling');
+      if (isCooling) {
+        controlsArea.classList.add('cooling');
+      } else if (isHeating) {
         controlsArea.classList.add('heating');
-      } else {
-        controlsArea.classList.remove('heating');
       }
     } else {
       controlsArea.classList.add('disabled');
@@ -1397,7 +2114,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     // Update temperatures
     const tempCurrentEl = this.shadowRoot.querySelector('.temp-current');
     if (tempCurrentEl) {
-      const curStr = currentTemp !== undefined ? `${currentTemp}${getTempUnit(this._hass)}` : '--' + getTempUnit(this._hass);
+      const curStr = (currentTemp !== undefined && currentTemp !== null) ? `${currentTemp}${getTempUnit(this._hass)}` : '--' + getTempUnit(this._hass);
       tempCurrentEl.innerHTML = `<span class="temp-current-val">${curStr}</span>`;
     }
     const step = this.getStep(climateState);
@@ -1411,10 +2128,11 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     
     const tempTargetEl = this.shadowRoot.querySelector('.temp-target');
     if (tempTargetEl) {
-      if (hvacAction === 'heating') {
+      tempTargetEl.classList.remove('heating', 'cooling');
+      if (isCooling) {
+        tempTargetEl.classList.add('cooling');
+      } else if (isHeating) {
         tempTargetEl.classList.add('heating');
-      } else {
-        tempTargetEl.classList.remove('heating');
       }
     }
 
@@ -1422,12 +2140,51 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     badge.className = 'status-badge';
     if (actualSwitchState === "bypass" || actualSwitchState === "off") {
       badge.innerHTML = "";
+    } else if (isCooling) {
+      badge.style.color = '#38bdf8';
+      badge.innerHTML = `<ha-icon icon="mdi:snowflake" style="margin-right: 4px; --mdc-icon-size: 16px;"></ha-icon>${getTranslation(this._hass, 'cooling_active') || 'In Raffrescamento'}`;
     } else if (actualSwitchState === "secondary") {
       badge.style.color = '#607d8b';
       badge.innerHTML = `<ha-icon icon="mdi:link-variant" style="margin-right: 4px; --mdc-icon-size: 16px;"></ha-icon>${getTranslation(this._hass, 'secondary')}`;
     } else {
       badge.style.color = 'var(--primary-color, #03a9f4)';
       badge.innerHTML = `<ha-icon icon="mdi:star-circle-outline" style="margin-right: 4px; --mdc-icon-size: 16px;"></ha-icon>${getTranslation(this._hass, 'primary')}`;
+    }
+
+    const sourceBadge = this.shadowRoot.querySelector('.heat-source-badge');
+    if (sourceBadge) {
+      let heatSource = climateState.attributes.active_heating_source;
+      const isHeatingActive = (hvacAction === 'heating' || Boolean(climateState.attributes.split_active));
+      if (!heatSource && isHeatingActive) {
+        const splitActive = Boolean(climateState.attributes.split_active);
+        const hydronicSuppressed = Boolean(climateState.attributes.split_hydronic_suppressed);
+        if (splitActive && !hydronicSuppressed) {
+          heatSource = "dual";
+        } else if (splitActive) {
+          heatSource = "electric";
+        } else if (hvacAction === 'heating') {
+          heatSource = "gas";
+        } else {
+          heatSource = "none";
+        }
+      }
+
+      if (isHeatingActive && actualSwitchState !== "bypass" && actualSwitchState !== "off" && heatSource && heatSource !== "none") {
+        sourceBadge.style.display = "inline-flex";
+        sourceBadge.className = "heat-source-badge";
+        if (heatSource === "electric") {
+          sourceBadge.classList.add("badge-source-electric");
+          sourceBadge.innerHTML = `<ha-icon icon="mdi:lightning-bolt" style="--mdc-icon-size: 14px; color: #38bdf8;"></ha-icon><span>${getTranslation(this._hass, 'heat_source_electric')}</span>`;
+        } else if (heatSource === "dual") {
+          sourceBadge.classList.add("badge-source-dual");
+          sourceBadge.innerHTML = `<ha-icon icon="mdi:fire" style="--mdc-icon-size: 14px; color: #fb923c;"></ha-icon><ha-icon icon="mdi:lightning-bolt" style="--mdc-icon-size: 14px; color: #38bdf8;"></ha-icon><span>${getTranslation(this._hass, 'heat_source_dual')}</span>`;
+        } else {
+          sourceBadge.classList.add("badge-source-gas");
+          sourceBadge.innerHTML = `<ha-icon icon="mdi:fire" style="--mdc-icon-size: 14px; color: #fb923c;"></ha-icon><span>${getTranslation(this._hass, 'heat_source_gas')}</span>`;
+        }
+      } else {
+        sourceBadge.style.display = "none";
+      }
     }
   }
 
@@ -1439,6 +2196,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
 
     style.textContent = `
       ha-card {
+        display: block;
         padding: 16px;
         position: relative;
         overflow: hidden;
@@ -1606,6 +2364,63 @@ class MultizoneThermostatButtonCard extends HTMLElement {
         0% { text-shadow: 0 0 10px rgba(255, 152, 0, 0.5), 0 0 20px rgba(255, 152, 0, 0.3); }
         100% { text-shadow: 0 0 15px rgba(255, 111, 0, 0.9), 0 0 30px rgba(255, 111, 0, 0.6); }
       }
+      .thermostat-body.cooling .temp-display::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 440px;
+        height: 440px;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(56, 189, 248, 0.35) 0%, rgba(56, 189, 248, 0.15) 30%, rgba(56, 189, 248, 0.02) 75%, transparent 100%);
+        z-index: -1;
+        pointer-events: none;
+        animation: pulse-halo-cool 2s infinite alternate;
+      }
+      @keyframes pulse-halo-cool {
+        0% { opacity: 0.8; transform: translate(-50%, -50%) scale(0.95); }
+        100% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+      }
+      .temp-target.cooling .temp-target-val {
+        color: #38bdf8;
+        text-shadow: 0 0 10px rgba(56, 189, 248, 0.5), 0 0 20px rgba(56, 189, 248, 0.3);
+        animation: pulse-glow-cool 1.5s infinite alternate;
+      }
+      @keyframes pulse-glow-cool {
+        0% { text-shadow: 0 0 10px rgba(56, 189, 248, 0.5), 0 0 20px rgba(56, 189, 248, 0.3); }
+        100% { text-shadow: 0 0 15px rgba(14, 165, 233, 0.9), 0 0 30px rgba(14, 165, 233, 0.6); }
+      }
+      .header-controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .hvac-mode-bar {
+        display: flex;
+        align-items: center;
+        background: var(--secondary-background-color, rgba(255, 255, 255, 0.05));
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .hvac-mode-btn {
+        background: transparent;
+        border: none;
+        color: var(--secondary-text-color, #94a3b8);
+        padding: 4px 7px;
+        cursor: pointer;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.2s, color 0.2s;
+      }
+      .hvac-mode-btn:hover { color: var(--primary-text-color, #ffffff); background: rgba(255, 255, 255, 0.08); }
+      .hvac-mode-btn.active.heat { background-color: rgba(249, 115, 22, 0.25); color: #fb923c; }
+      .hvac-mode-btn.active.cool { background-color: rgba(56, 189, 248, 0.25); color: #38bdf8; }
+      .hvac-mode-btn.active.off { background-color: rgba(255, 255, 255, 0.15); color: #ffffff; }
+      .hvac-mode-btn ha-icon { --mdc-icon-size: 16px; }
       .temp-current {
         font-size: 14px;
         color: var(--secondary-text-color);
@@ -1615,6 +2430,8 @@ class MultizoneThermostatButtonCard extends HTMLElement {
       .status-bar {
         display: flex;
         justify-content: center;
+        align-items: center;
+        gap: 8px;
         margin-bottom: 16px;
       }
       .status-badge {
@@ -1623,6 +2440,32 @@ class MultizoneThermostatButtonCard extends HTMLElement {
         font-size: 14px;
         font-weight: 400;
         color: var(--secondary-text-color);
+      }
+      .heat-source-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+      }
+      .badge-source-gas {
+        background: rgba(249, 115, 22, 0.15);
+        color: #fb923c;
+        border: 1px solid rgba(249, 115, 22, 0.35);
+      }
+      .badge-source-electric {
+        background: rgba(56, 189, 248, 0.15);
+        color: #38bdf8;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+      }
+      .badge-source-dual {
+        background: linear-gradient(135deg, rgba(249, 115, 22, 0.2), rgba(56, 189, 248, 0.2));
+        color: #fcd34d;
+        border: 1px solid rgba(251, 191, 36, 0.4);
       }
       .status-badge.heating { color: rgb(255, 111, 0); }
       .status-badge.idle { color: rgb(0, 150, 136); }
@@ -1642,10 +2485,12 @@ class MultizoneThermostatButtonCard extends HTMLElement {
       <div class="wrapper" id="wrapper">
         <div class="header">
           <div class="title">Termostato</div>
-          <div class="segmented-control" id="zone-modes-container">
-            <button class="seg-btn primary" id="seg-primary"><ha-icon icon="mdi:star-circle-outline"></ha-icon></button>
-            <button class="seg-btn secondary" id="seg-secondary"><ha-icon icon="mdi:link-variant"></ha-icon></button>
-            <button class="seg-btn bypass" id="seg-bypass"><ha-icon icon="mdi:cancel"></ha-icon></button>
+          <div class="header-controls">
+            <div class="segmented-control" id="zone-modes-container">
+              <button class="seg-btn primary" id="seg-primary"><ha-icon icon="mdi:star-circle-outline"></ha-icon></button>
+              <button class="seg-btn secondary" id="seg-secondary"><ha-icon icon="mdi:link-variant"></ha-icon></button>
+              <button class="seg-btn bypass" id="seg-bypass"><ha-icon icon="mdi:cancel"></ha-icon></button>
+            </div>
           </div>
         </div>
 
@@ -1669,14 +2514,24 @@ class MultizoneThermostatButtonCard extends HTMLElement {
 
           <div class="status-bar">
             <div class="status-badge"></div>
+            <div class="heat-source-badge" style="display: none;"></div>
           </div>
 
-
+          <div class="bottom-hvac-row" style="display: flex; justify-content: center; margin-top: 6px;">
+            <div class="hvac-mode-bar" id="hvac-mode-bar">
+              <button type="button" class="hvac-mode-btn" id="btn-hvac-heat" title="Caldo"><ha-icon icon="mdi:fire"></ha-icon></button>
+              <button type="button" class="hvac-mode-btn" id="btn-hvac-cool" title="Freddo"><ha-icon icon="mdi:snowflake"></ha-icon></button>
+              <button type="button" class="hvac-mode-btn" id="btn-hvac-off" title="Spento"><ha-icon icon="mdi:power"></ha-icon></button>
+            </div>
+          </div>
         </div>
       </div>
     `;
 
     // Hook events
+    card.querySelector('#btn-hvac-heat').addEventListener('click', () => this.setHvacMode("heat"));
+    card.querySelector('#btn-hvac-cool').addEventListener('click', () => this.setHvacMode("cool"));
+    card.querySelector('#btn-hvac-off').addEventListener('click', () => this.setHvacMode("off"));
     card.querySelector('#seg-primary').addEventListener('click', () => this.setZoneMode("primary"));
     card.querySelector('#seg-secondary').addEventListener('click', () => this.setZoneMode("secondary"));
     card.querySelector('#seg-bypass').addEventListener('click', () => this.setZoneMode("bypass"));
@@ -1689,6 +2544,87 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     this.shadowRoot.appendChild(style);
     this.shadowRoot.appendChild(card);
     this._rendered = true;
+  }
+
+  toggleLocalSplit() {
+    if (!this._hass || !this._config) return;
+    const climateEntity = this._config.entity;
+    const climateState = this._hass.states[climateEntity];
+    if (!climateState) return;
+    const splitEntity = climateState.attributes.split_climate_entity;
+    if (!splitEntity) return;
+
+    const masterEntity = typeof findMasterEntity === 'function' ? findMasterEntity(this._hass) : null;
+    const isMasterOn = Boolean(masterEntity && this._hass.states[masterEntity] && this._hass.states[masterEntity].state === 'on');
+    if (isMasterOn) {
+      // Guard: when master is active, individual manual split override is disabled
+      return;
+    }
+
+    const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
+    const splitState = this._hass.states[splitEntity];
+    const isSplitOn = (splitState && splitState.state !== 'off') || Boolean(climateState.attributes.split_active) || Boolean(climateState.attributes.split_manual_on);
+    const targetHvac = isSplitOn ? 'off' : (masterMode === 'cool' ? 'cool' : 'heat');
+
+    // Turn both the virtual thermostat zone and the split entity to target HVAC mode
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: climateEntity,
+      hvac_mode: targetHvac
+    });
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: splitEntity,
+      hvac_mode: targetHvac
+    });
+  }
+
+  setHvacMode(mode) {
+    if (!this._hass) return;
+    const climateEntity = this._config.entity;
+    if (!climateEntity) return;
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: climateEntity,
+      hvac_mode: mode
+    });
+  }
+
+  renderMinimized(title, currentTemp) {
+    const curStr = (currentTemp !== undefined && currentTemp !== null) ? `${currentTemp}${getTempUnit(this._hass)}` : '--' + getTempUnit(this._hass);
+    this.shadowRoot.innerHTML = `
+      <style>
+        ha-card {
+          padding: 12px 16px;
+          border-radius: var(--ha-card-border-radius, 14px);
+          background: rgba(30, 41, 59, 0.6);
+          border: 1px dashed rgba(255, 255, 255, 0.12);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          color: #94a3b8;
+          font-size: 12px;
+          box-sizing: border-box;
+        }
+        .min-left { display: flex; align-items: center; gap: 8px; }
+        .min-tag {
+          font-size: 10px;
+          text-transform: uppercase;
+          background: rgba(148, 163, 184, 0.15);
+          color: #94a3b8;
+          padding: 2px 6px;
+          border-radius: 4px;
+          font-weight: 700;
+        }
+        .min-temp { font-size: 14px; font-weight: 700; color: #cbd5e1; }
+      </style>
+      <ha-card>
+        <div class="min-left">
+          <ha-icon icon="mdi:snowflake-off" style="--mdc-icon-size: 18px; color: #64748b;"></ha-icon>
+          <span style="font-weight: 600;">${escapeHtml(title)}</span>
+          <span class="min-tag">${getTranslation(this._hass, 'winter_only') || 'Solo Inverno'}</span>
+        </div>
+        <div class="min-temp">${curStr}</div>
+      </ha-card>
+    `;
+    this._rendered = false;
   }
 
   setZoneMode(mode) {
@@ -1798,8 +2734,6 @@ class MultizoneThermostatDialCard extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this._rendered = false;
-    this._childCard = null;
-    this._helpers = null;
     this._isDragging = false;
     this._dragTargetTemp = undefined;
     this._minTemp = 10;
@@ -1811,13 +2745,29 @@ class MultizoneThermostatDialCard extends HTMLElement {
     this._isStandby = false;
     this._isOff = false;
     this._switchEntity = null;
+    this._switchTimeout = null;
+  }
+
+  formatTemperature(val) {
+    if (typeof val !== 'number' || isNaN(val)) return '--';
+    return val.toFixed(1).replace('.', ',');
+  }
+
+  updateTargetTempDisplay(val) {
+    const formatted = this.formatTemperature(val);
+    const parts = formatted.split(',');
+    const intPart = parts[0] || '--';
+    const decPart = parts.length > 1 ? ',' + parts[1] : '';
+    const intEl = this.shadowRoot.querySelector('#target-temp-int');
+    const decEl = this.shadowRoot.querySelector('#target-temp-dec');
+    if (intEl) intEl.textContent = intPart;
+    if (decEl) decEl.textContent = decPart;
+    const legacyEl = this.shadowRoot.querySelector('#target-temp');
+    if (legacyEl) legacyEl.textContent = formatted;
   }
 
   set hass(hass) {
     this._hass = hass;
-    if (this._childCard) {
-      this._childCard.hass = hass;
-    }
     if (!this._rendered) {
       this.renderStructure();
     }
@@ -1829,9 +2779,6 @@ class MultizoneThermostatDialCard extends HTMLElement {
       const newStyle = e.detail?.style || 'luxury';
       this._effectiveStyle = newStyle;
       if (this._config) this._config.card_style = newStyle;
-      if (newStyle === 'classic' && !this._helpers) {
-        this.loadHelpers();
-      }
       this.renderStructure();
       this.updateCard();
     };
@@ -1839,8 +2786,18 @@ class MultizoneThermostatDialCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._isDragging = false;
+    if (this._onWindowPointerUp) {
+      window.removeEventListener('pointerup', this._onWindowPointerUp);
+      window.removeEventListener('pointercancel', this._onWindowPointerUp);
+      this._onWindowPointerUp = null;
+    }
     if (this._styleListener) {
       window.removeEventListener('mz-style-changed', this._styleListener);
+    }
+    if (this._switchTimeout) {
+      clearTimeout(this._switchTimeout);
+      this._switchTimeout = null;
     }
   }
 
@@ -1862,10 +2819,6 @@ class MultizoneThermostatDialCard extends HTMLElement {
     this._config = Object.assign({}, config);
     const newStyle = this.getEffectiveStyle();
 
-    if (newStyle === "classic" && !this._helpers) {
-      this.loadHelpers();
-    }
-
     if (!this._rendered || prevStyle !== newStyle) {
       this.renderStructure();
     }
@@ -1883,35 +2836,6 @@ class MultizoneThermostatDialCard extends HTMLElement {
       if (!isNaN(attrStep) && attrStep > 0) return attrStep;
     }
     return 0.5;
-  }
-
-  async loadHelpers() {
-    try {
-      this._helpers = await window.loadCardHelpers();
-      if (this.getEffectiveStyle() === "classic") {
-        this.createChildCard();
-      }
-    } catch (err) {
-      console.error("Errore nel caricamento dei card helpers di Home Assistant:", err);
-    }
-  }
-
-  createChildCard() {
-    if (!this._helpers || !this._config) return;
-    const cardConfig = {
-      type: "thermostat",
-      entity: this._config.entity,
-      name: " ",
-    };
-    this._childCard = this._helpers.createCardElement(cardConfig);
-    if (this._hass) {
-      this._childCard.hass = this._hass;
-    }
-    const body = this.shadowRoot.querySelector('#card-body');
-    if (body) {
-      body.innerHTML = '';
-      body.appendChild(this._childCard);
-    }
   }
 
   getCardSize() {
@@ -1934,24 +2858,24 @@ class MultizoneThermostatDialCard extends HTMLElement {
   renderStructure() {
     const radius = (this._config && this._config.border_radius) ? this._config.border_radius : '20px';
     const isClassic = (this.getEffectiveStyle() === "classic");
-
-    if (isClassic) {
-      this.renderClassicStructure(radius);
-    } else {
-      this.renderLuxuryStructure(radius);
-    }
+    this.renderUnifiedStructure(radius, isClassic);
     this._rendered = true;
   }
 
   renderClassicStructure(radius) {
-    this.shadowRoot.innerHTML = `
-      <style>
-        :host {
-          display: block;
-          box-sizing: border-box;
-        }
+    this.renderUnifiedStructure(radius, true);
+  }
+
+  renderLuxuryStructure(radius) {
+    this.renderUnifiedStructure(radius, false);
+  }
+
+  renderUnifiedStructure(radius, isClassic) {
+    const initStep = this.getStep();
+    const initUnit = this._hass ? getTempUnit(this._hass) : '°C';
+    const cardBgStyle = isClassic ? `
         ha-card {
-          padding: 16px 14px;
+          padding: 16px 16px 14px 16px;
           position: relative;
           overflow: hidden !important;
           border-radius: ${radius} !important;
@@ -1963,106 +2887,63 @@ class MultizoneThermostatDialCard extends HTMLElement {
           transition: all 0.3s ease;
           display: flex;
           flex-direction: column;
-          box-sizing: border-box;
-        }
-        .header {
-          display: flex;
           justify-content: space-between;
-          align-items: center;
-          margin-bottom: 8px;
-          position: relative;
-          z-index: 20;
+          box-sizing: border-box;
+          user-select: none;
+          touch-action: pan-y;
         }
-        .title {
-          font-size: 16px;
-          font-weight: 700;
+        .dial-track {
+          stroke: rgba(255, 255, 255, 0.12);
+          stroke-width: 24;
+          stroke-linecap: round;
+          fill: none;
+        }
+        .step-btn {
+          pointer-events: auto;
+          width: 48px;
+          height: 48px;
+          border-radius: 50%;
+          background: transparent;
+          border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.22));
           color: var(--primary-text-color, #ffffff);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+        .step-btn:hover {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(255, 255, 255, 0.35);
         }
         .segmented-control {
           display: flex;
           align-items: center;
           background: var(--card-background-color, #202b38);
           border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.15));
-          border-radius: 10px;
+          border-radius: 9999px;
           padding: 2px;
           gap: 2px;
+          z-index: 21;
         }
-        .seg-btn {
-          background: transparent;
-          border: none;
-          color: #94a3b8;
-          padding: 5px 9px;
+        .split-pill-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background: var(--card-background-color, #202b38);
+          border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.15));
+          color: var(--secondary-text-color, #94a3b8);
+          padding: 4px 12px;
+          border-radius: 9999px;
+          font-size: 11px;
+          font-weight: 600;
           cursor: pointer;
-          border-radius: 8px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 12px;
           transition: all 0.2s ease;
+          white-space: nowrap;
         }
-        .seg-btn:hover { color: white; background: rgba(255, 255, 255, 0.08); }
-        .seg-btn.active { background-color: #0284c7; color: white; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
-        .seg-btn ha-icon { --mdc-icon-size: 16px; }
-        #card-body { position: relative; width: 100%; }
-        .disabled-overlay {
-          position: absolute;
-          inset: 0;
-          z-index: 30;
-          background: rgba(11, 15, 23, 0.85);
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
-          display: none;
-          align-items: center;
-          justify-content: center;
-          flex-direction: column;
-          gap: 8px;
-          color: #f87171;
-          font-weight: 700;
-          font-size: 13px;
-        }
-      </style>
-      <ha-card id="zone-card">
-        <div class="disabled-overlay" id="disabled-overlay">
-          <ha-icon icon="mdi:close-circle-outline" style="--mdc-icon-size: 32px;"></ha-icon>
-          <span>Zona Esclusa / Bypass</span>
-          <button id="re-enable-btn" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 600; cursor: pointer; margin-top: 4px;">Riattiva</button>
-        </div>
-        <div class="header">
-          <div class="title" id="zone-title">Termostato</div>
-          <div class="segmented-control">
-            <button class="seg-btn active" id="seg-primary" title="Prioritaria"><ha-icon icon="mdi:target"></ha-icon></button>
-            <button class="seg-btn" id="seg-secondary" title="Secondaria"><ha-icon icon="mdi:link-variant"></ha-icon></button>
-            <button class="seg-btn" id="seg-bypass" title="Bypass"><ha-icon icon="mdi:close-circle-outline"></ha-icon></button>
-          </div>
-        </div>
-        <div id="card-body"></div>
-      </ha-card>
-    `;
-
-    this.setupClassicEventListeners();
-    const body = this.shadowRoot.querySelector('#card-body');
-    if (body) {
-      body.innerHTML = '';
-      if (this._childCard) {
-        if (this._hass) this._childCard.hass = this._hass;
-        body.appendChild(this._childCard);
-      } else if (this._helpers) {
-        this.createChildCard();
-      } else {
-        this.loadHelpers();
-      }
-    }
-  }
-
-  renderLuxuryStructure(radius) {
-    this.shadowRoot.innerHTML = `
-      <style>
-        :host {
-          display: block;
-          box-sizing: border-box;
-        }
+    ` : `
         ha-card {
-          padding: 18px 16px 14px 16px;
+          padding: 16px 16px 14px 16px;
           position: relative;
           overflow: hidden !important;
           border-radius: ${radius} !important;
@@ -2093,29 +2974,125 @@ class MultizoneThermostatDialCard extends HTMLElement {
         .idle-aura {
           background: radial-gradient(circle at 50% 120%, rgba(255, 255, 255, 0.06) 0%, rgba(20, 27, 41, 0.92) 75%) !important;
         }
+        .dial-track {
+          stroke: rgba(255, 255, 255, 0.08);
+          stroke-width: 24;
+          stroke-linecap: round;
+          fill: none;
+        }
+        .step-btn {
+          pointer-events: auto;
+          width: 48px;
+          height: 48px;
+          border-radius: 50%;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          color: #ffffff;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        }
+        .step-btn:hover {
+          background: rgba(255, 255, 255, 0.14);
+          border-color: rgba(255, 255, 255, 0.28);
+          transform: scale(1.04);
+        }
+        .segmented-control {
+          display: flex;
+          align-items: center;
+          background: rgba(15, 23, 42, 0.85);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 9999px;
+          padding: 2px;
+          gap: 2px;
+          z-index: 21;
+        }
+        .split-pill-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background: rgba(15, 23, 42, 0.85);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          color: #cbd5e1;
+          padding: 4px 12px;
+          border-radius: 9999px;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+          white-space: nowrap;
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+        }
+    `;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          box-sizing: border-box;
+        }
+        ${cardBgStyle}
         .header {
           display: flex;
           justify-content: space-between;
-          align-items: center;
-          margin-bottom: 2px;
+          align-items: flex-start;
+          min-height: 44px;
+          margin-bottom: 4px;
           position: relative;
           z-index: 20;
         }
         .title-box {
           display: flex;
           flex-direction: column;
-          gap: 3px;
-          max-width: 65%;
+          align-items: flex-start;
+          gap: 4px;
         }
         .title {
           font-size: 16px;
-          font-weight: 800;
-          color: #ffffff;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          letter-spacing: -0.2px;
+          font-weight: 700;
+          color: var(--primary-text-color, #ffffff);
           line-height: 1.2;
+        }
+        .pills-row {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .header-center {
+          position: absolute;
+          left: 50%;
+          top: 4px;
+          transform: translateX(-50%);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          pointer-events: auto;
+          z-index: 22;
+        }
+        .split-pill-btn:hover {
+          color: #ffffff;
+          border-color: rgba(255, 255, 255, 0.25);
+          background: rgba(255, 255, 255, 0.12);
+        }
+        .split-pill-btn.active.heat {
+          background: linear-gradient(135deg, #f97316, #ea580c);
+          border-color: #fb923c;
+          color: #ffffff;
+          box-shadow: 0 2px 10px rgba(249, 115, 22, 0.5);
+        }
+        .split-pill-btn.active.cool {
+          background: linear-gradient(135deg, #38bdf8, #0284c7);
+          border-color: #7dd3fc;
+          color: #ffffff;
+          box-shadow: 0 2px 10px rgba(56, 189, 248, 0.5);
+        }
+        .split-pill-btn ha-icon {
+          --mdc-icon-size: 14px;
         }
         .luxury-pill {
           display: inline-flex;
@@ -2125,19 +3102,8 @@ class MultizoneThermostatDialCard extends HTMLElement {
           border-radius: 9999px;
           font-size: 10px;
           font-weight: 700;
-          letter-spacing: 0.3px;
           text-transform: uppercase;
-          align-self: flex-start;
-        }
-        .pill-cyan {
-          background: rgba(14, 165, 233, 0.15);
-          color: #38bdf8;
-          border: 1px solid rgba(14, 165, 233, 0.35);
-        }
-        .pill-gray {
-          background: rgba(148, 163, 184, 0.12);
-          color: #94a3b8;
-          border: 1px solid rgba(148, 163, 184, 0.25);
+          letter-spacing: 0.4px;
         }
         .pulse-dot {
           width: 5px;
@@ -2146,23 +3112,49 @@ class MultizoneThermostatDialCard extends HTMLElement {
           background: currentColor;
           box-shadow: 0 0 6px currentColor;
         }
-        .segmented-control {
+        .pill-cyan {
+          background: rgba(56, 189, 248, 0.15);
+          color: #38bdf8;
+          border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+        .pill-amber {
+          background: rgba(251, 191, 36, 0.15);
+          color: #fbbf24;
+          border: 1px solid rgba(251, 191, 36, 0.3);
+        }
+        .pill-gray {
+          background: rgba(148, 163, 184, 0.15);
+          color: #94a3b8;
+          border: 1px solid rgba(148, 163, 184, 0.3);
+        }
+        .pill-gas {
+          background: rgba(249, 115, 22, 0.15);
+          color: #fb923c;
+          border: 1px solid rgba(249, 115, 22, 0.35);
+        }
+        .pill-electric {
+          background: rgba(56, 189, 248, 0.15);
+          color: #38bdf8;
+          border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+        .pill-dual {
+          background: linear-gradient(135deg, rgba(249, 115, 22, 0.2), rgba(56, 189, 248, 0.2));
+          color: #fcd34d;
+          border: 1px solid rgba(251, 191, 36, 0.4);
+        }
+        .header-controls {
           display: flex;
           align-items: center;
-          background: rgba(15, 23, 42, 0.85);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          border-radius: 12px;
-          padding: 2px;
-          gap: 2px;
+          gap: 6px;
           z-index: 21;
         }
         .seg-btn {
           background: transparent;
           border: none;
           color: #94a3b8;
-          padding: 5px 9px;
+          padding: 4px 8px;
           cursor: pointer;
-          border-radius: 8px;
+          border-radius: 9999px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -2173,118 +3165,134 @@ class MultizoneThermostatDialCard extends HTMLElement {
         .seg-btn.active { background-color: #0284c7; color: white; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
         .seg-btn ha-icon { --mdc-icon-size: 16px; }
         
-        /* Enlarged Radial Arc Gauge */
+        /* 1-to-1 HA Native Circular Slider & Info Geometry (320x320, r=145, stroke=24) */
         .gauge-container {
           position: relative;
+          width: 100%;
+          max-width: 280px;
+          aspect-ratio: 1 / 1;
+          margin: 2px auto 0 auto;
           display: flex;
-          flex-direction: column;
           align-items: center;
           justify-content: center;
-          margin: 4px auto;
-          width: 100%;
-          max-width: 300px;
           user-select: none;
           touch-action: pan-y;
         }
         .dial-svg {
-          width: 280px;
-          height: 260px;
-          max-width: 100%;
+          width: 100%;
+          height: 100%;
+          display: block;
           touch-action: pan-y;
           overflow: visible;
-        }
-        .dial-track {
-          stroke: rgba(255, 255, 255, 0.07);
-          stroke-width: 13;
-          stroke-linecap: round;
-          fill: none;
+          cursor: pointer;
         }
         .dial-meter {
-          stroke-width: 13;
+          stroke-width: 24;
           stroke-linecap: round;
           fill: none;
-          transition: stroke-dashoffset 0.1s ease, stroke 0.3s ease;
+          transition: stroke-dashoffset 0.12s ease, stroke 0.3s ease;
         }
         .dial-knob {
           fill: #ffffff;
           cursor: grab;
-          filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
+          filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.5));
           transition: transform 0.1s ease;
         }
+        /* Centered Info Block (Matches HA .info) */
         .gauge-center {
           position: absolute;
-          top: 15px;
+          top: 0;
           left: 0;
           right: 0;
-          bottom: 25px;
+          bottom: 0;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
           pointer-events: none;
-        }
-        .target-label {
-          font-size: 11px;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 1.5px;
-          color: #94a3b8;
-          margin-bottom: 2px;
-        }
-        .target-temp-val {
-          font-size: 44px;
-          font-weight: 900;
-          color: #ffffff;
-          display: flex;
-          align-items: baseline;
-          line-height: 1;
-          margin: 2px 0;
-          letter-spacing: -1.5px;
-        }
-        .unit {
-          font-size: 20px;
-          font-weight: 700;
-          color: #94a3b8;
-          margin-left: 2px;
-        }
-        .current-temp-badge {
-          font-size: 13px;
-          font-weight: 700;
-          color: #cbd5e1;
-          background: rgba(15, 23, 42, 0.85);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          padding: 3px 12px;
-          border-radius: 9999px;
-          margin-top: 6px;
-          display: flex;
-          align-items: center;
-          gap: 5px;
+          gap: 6px;
         }
         .dial-sub-text {
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.4px;
-          text-transform: uppercase;
-          margin-top: 8px;
+          font-size: 15px;
+          font-weight: 500;
+          line-height: 1.4;
+          letter-spacing: 0.1px;
+          text-transform: none;
+          margin: 0;
+          text-align: center;
         }
         .heating-text { color: #fb923c; }
         .cooling-text { color: #38bdf8; }
-        .standby-text { color: #cbd5e1; }
-        .off-text { color: #64748b; }
+        .standby-text { color: var(--primary-text-color, #ffffff); }
+        .off-text { color: var(--secondary-text-color, #94a3b8); }
 
-        /* Card Footer Metrics */
-        .bottom-bar {
+        /* HA Native ha-big-number Layout (57px with stacked unit & decimal) */
+        .target-temp-val {
+          font-size: 57px;
+          font-weight: 400;
+          line-height: 1.12;
+          letter-spacing: -0.25px;
+          color: var(--primary-text-color, #ffffff);
+          display: flex;
+          margin: 0;
+          direction: ltr;
+        }
+        .displayed-value {
+          display: inline-flex;
+          flex-direction: row;
+          align-items: flex-end;
+        }
+        .addon {
+          display: flex;
+          flex-direction: column-reverse;
+          padding: 4px 0;
+          margin-left: 2px;
+        }
+        .decimal {
+          font-size: 0.42em;
+          line-height: 1.33;
+          min-height: 1.33em;
+        }
+        .unit {
+          font-size: 0.33em;
+          line-height: 1.15;
+        }
+        .current-temp-badge {
+          font-size: 15px;
+          font-weight: 400;
+          line-height: 1.4;
+          color: var(--primary-text-color, #e2e8f0);
+          background: transparent;
+          border: none;
+          padding: 0;
+          margin: 0;
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          padding-top: 8px;
-          border-top: 1px solid rgba(255, 255, 255, 0.06);
-          position: relative;
-          z-index: 20;
-          font-size: 11px;
-          font-weight: 600;
-          color: #94a3b8;
+          gap: 3px;
         }
+
+        /* Bottom Arc Opening Step Buttons (Matches HA .buttons) */
+        .step-buttons {
+          position: absolute;
+          bottom: 8px;
+          left: 0;
+          right: 0;
+          margin: 0 auto;
+          gap: 24px;
+          display: flex;
+          flex-direction: row;
+          align-items: center;
+          justify-content: center;
+          pointer-events: none;
+        }
+        .step-btn ha-icon {
+          --mdc-icon-size: 24px;
+        }
+        .step-btn:active {
+          transform: scale(0.94);
+          background: rgba(255, 255, 255, 0.2);
+        }
+
         .disabled-overlay {
           position: absolute;
           inset: 0;
@@ -2313,66 +3321,84 @@ class MultizoneThermostatDialCard extends HTMLElement {
         <div class="header">
           <div class="title-box">
             <div class="title" id="zone-title">Termostato</div>
-            <div class="luxury-pill pill-cyan" id="mode-pill">
-              <span class="pulse-dot"></span>
-              <span id="mode-text">Prioritaria</span>
+            <div class="pills-row">
+              <div class="luxury-pill pill-cyan" id="mode-pill">
+                <span class="pulse-dot"></span>
+                <span id="mode-text">Prioritaria</span>
+              </div>
+              <div class="luxury-pill pill-gas" id="heat-source-pill" style="display: none;">
+                <ha-icon id="heat-source-icon" icon="mdi:fire" style="--mdc-icon-size: 13px;"></ha-icon>
+                <span id="heat-source-text">Gas</span>
+              </div>
             </div>
           </div>
 
-          <div class="segmented-control">
-            <button class="seg-btn active" id="seg-primary" title="Prioritaria"><ha-icon icon="mdi:target"></ha-icon></button>
-            <button class="seg-btn" id="seg-secondary" title="Secondaria"><ha-icon icon="mdi:link-variant"></ha-icon></button>
-            <button class="seg-btn" id="seg-bypass" title="Bypass"><ha-icon icon="mdi:close-circle-outline"></ha-icon></button>
+          <div class="header-center">
+            <button class="split-pill-btn" id="btn-split-toggle" style="display: none;" title="Split Locale">
+              <ha-icon id="split-toggle-icon" icon="mdi:fire"></ha-icon>
+              <span id="split-toggle-text">Split</span>
+            </button>
+          </div>
+
+          <div class="header-controls">
+            <div class="segmented-control">
+              <button class="seg-btn active" id="seg-primary" title="Prioritaria"><ha-icon icon="mdi:target"></ha-icon></button>
+              <button class="seg-btn" id="seg-secondary" title="Secondaria"><ha-icon icon="mdi:link-variant"></ha-icon></button>
+              <button class="seg-btn" id="seg-bypass" title="Bypass"><ha-icon icon="mdi:close-circle-outline"></ha-icon></button>
+            </div>
           </div>
         </div>
 
-        <!-- Center Radial Arc Gauge with Drag & Mobile Scroll Guard -->
+        <!-- 1-to-1 HA Native Circular Slider Geometry (320x320, cx=160, cy=160, r=145, stroke=24) -->
         <div class="gauge-container" id="gauge-container">
-          <svg class="dial-svg" id="dial-svg" viewBox="0 0 300 270">
+          <svg class="dial-svg" id="dial-svg" viewBox="0 0 320 320">
             <defs>
               <filter id="heating-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#f97316" flood-opacity="0.8"/>
+                <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#f97316" flood-opacity="0.7"/>
               </filter>
               <filter id="cooling-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#38bdf8" flood-opacity="0.8"/>
+                <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#38bdf8" flood-opacity="0.7"/>
               </filter>
               <filter id="standby-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#e2e8f0" flood-opacity="0.4"/>
+                <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#e2e8f0" flood-opacity="0.35"/>
               </filter>
             </defs>
-            <!-- 270deg background track: cx=150, cy=145, r=115 -->
-            <path class="dial-track" id="dial-track" d="M 68.68 226.32 A 115 115 0 1 1 231.32 226.32"></path>
-            <!-- Active arc (heat = clockwise from left, cool = counter-clockwise from right) -->
-            <path class="dial-meter" id="dial-meter" d="M 68.68 226.32 A 115 115 0 0 1 150 30"></path>
+            <!-- 270deg background track: cx=160, cy=160, r=145, stroke-width=24 -->
+            <path class="dial-track" id="dial-track" d="M 57.47 262.53 A 145 145 0 1 1 262.53 262.53"></path>
+            <!-- Active arc -->
+            <path class="dial-meter" id="dial-meter" d="M 57.47 262.53 A 145 145 0 0 1 160 15"></path>
             <!-- Current temperature marker dot on track -->
-            <circle id="curr-temp-dot" cx="150" cy="30" r="4" fill="#cbd5e1" opacity="0.9"></circle>
-            <!-- Visible Knob -->
-            <circle class="dial-knob" id="dial-knob" cx="150" cy="30" r="12" stroke="#e2e8f0" stroke-width="4"></circle>
-            <!-- Transparent Enlarged Hit Area for Touch (Mobile Scroll Guard) -->
-            <circle id="dial-knob-hit" cx="150" cy="30" r="28" fill="transparent" style="cursor: grab; touch-action: none;"></circle>
+            <circle id="curr-temp-dot" cx="160" cy="15" r="4" fill="#cbd5e1" opacity="0.85"></circle>
+            <!-- Visible Knob inside 24px track -->
+            <circle class="dial-knob" id="dial-knob" cx="160" cy="15" r="9" stroke="#ffffff" stroke-width="3"></circle>
+            <!-- Transparent Enlarged Hit Area for Touch & Click -->
+            <circle id="dial-knob-hit" cx="160" cy="15" r="28" fill="transparent" style="cursor: grab; touch-action: none;"></circle>
           </svg>
 
           <div class="gauge-center">
-            <span class="target-label">Target</span>
+            <div class="dial-sub-text standby-text" id="dial-sub-text">Spento</div>
             <div class="target-temp-val">
-              <span id="target-temp">20.0</span><span class="unit" id="target-temp-unit">${getTempUnit(this._hass)}</span>
+              <span class="displayed-value">
+                <span id="target-temp-int">20</span>
+                <span class="addon">
+                  <span class="decimal" id="target-temp-dec">,0</span>
+                  <span class="unit">${initUnit}</span>
+                </span>
+              </span>
             </div>
             <div class="current-temp-badge">
-              <ha-icon icon="mdi:thermometer" style="--mdc-icon-size: 16px; color: #38bdf8;"></ha-icon>
-              <span id="current-temp">20.0°C</span>
+              <ha-icon icon="mdi:thermometer" style="--mdc-icon-size: 16px; color: ${isClassic ? 'currentColor' : '#38bdf8'};"></ha-icon>
+              <span id="current-temp">20,0 °C</span>
             </div>
-            <div class="dial-sub-text standby-text" id="dial-sub-text">● Standby</div>
           </div>
-        </div>
 
-        <!-- Bottom Bar Telemetry -->
-        <div class="bottom-bar">
-          <div id="humidity-metric" style="display: none; align-items: center; gap: 4px;">
-            <ha-icon icon="mdi:water-percent" style="--mdc-icon-size: 16px; color: #38bdf8;"></ha-icon>
-            <span id="humidity-val">--%</span>
-          </div>
-          <div style="margin-left: auto; display: flex; align-items: center; gap: 6px;">
-            <span id="valve-val">Standby</span>
+          <div class="step-buttons">
+            <button class="step-btn" id="btn-temp-down" title="Diminuisci target (-${initStep}${initUnit})">
+              <ha-icon icon="mdi:minus"></ha-icon>
+            </button>
+            <button class="step-btn" id="btn-temp-up" title="Aumenta target (+${initStep}${initUnit})">
+              <ha-icon icon="mdi:plus"></ha-icon>
+            </button>
           </div>
         </div>
       </ha-card>
@@ -2391,15 +3417,74 @@ class MultizoneThermostatDialCard extends HTMLElement {
     if (segSecondary) segSecondary.addEventListener('click', (e) => { e.stopPropagation(); this.setZoneMode('secondary'); });
     if (segBypass) segBypass.addEventListener('click', (e) => { e.stopPropagation(); this.setZoneMode('bypass'); });
     if (reEnableBtn) reEnableBtn.addEventListener('click', (e) => { e.stopPropagation(); this.setZoneMode('primary'); });
+
+    const btnSplitToggle = this.shadowRoot.querySelector('#btn-split-toggle');
+    if (btnSplitToggle) {
+      btnSplitToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleLocalSplit();
+      });
+    }
+    const btnSplitClassic = this.shadowRoot.querySelector('#btn-split-toggle-classic');
+    if (btnSplitClassic) {
+      btnSplitClassic.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleLocalSplit();
+      });
+    }
   }
 
   setupLuxuryEventListeners() {
     this.setupClassicEventListeners();
 
+    // Step buttons [-] and [+]
+    const btnDown = this.shadowRoot.querySelector('#btn-temp-down');
+    const btnUp = this.shadowRoot.querySelector('#btn-temp-up');
+    if (btnDown) btnDown.addEventListener('click', (e) => { e.stopPropagation(); this.stepTemperature(-this.getStep()); });
+    if (btnUp) btnUp.addEventListener('click', (e) => { e.stopPropagation(); this.stepTemperature(this.getStep()); });
+
+    // Click/tap directly on SVG track
+    const svgDial = this.shadowRoot.querySelector('#dial-svg');
+    if (svgDial) {
+      svgDial.addEventListener('click', (e) => {
+        if (e.target && (e.target.id === 'btn-temp-down' || e.target.id === 'btn-temp-up')) return;
+        this.setTempFromPointer(e);
+      });
+    }
+
     const knobHit = this.shadowRoot.querySelector('#dial-knob-hit');
     if (knobHit) {
       let startX = 0, startY = 0;
       let isPointerDown = false;
+
+      const onWindowPointerUp = (e) => {
+        if (this._onWindowPointerUp) {
+          window.removeEventListener('pointerup', this._onWindowPointerUp);
+          window.removeEventListener('pointercancel', this._onWindowPointerUp);
+          this._onWindowPointerUp = null;
+        }
+        onPointerEnd(e);
+      };
+
+      const onPointerEnd = (e) => {
+        if (this._onWindowPointerUp) {
+          window.removeEventListener('pointerup', this._onWindowPointerUp);
+          window.removeEventListener('pointercancel', this._onWindowPointerUp);
+          this._onWindowPointerUp = null;
+        }
+        if (!isPointerDown && !this._isDragging) return;
+        isPointerDown = false;
+        if (this._isDragging) {
+          this._isDragging = false;
+          try { knobHit.releasePointerCapture(e.pointerId); } catch(err) {}
+          if (this._dragTargetTemp !== undefined && this._hass && this._config.entity) {
+            this._hass.callService("climate", "set_temperature", {
+              entity_id: this._config.entity,
+              temperature: this._dragTargetTemp
+            });
+          }
+        }
+      };
 
       knobHit.addEventListener('pointerdown', (e) => {
         isPointerDown = true;
@@ -2423,6 +3508,9 @@ class MultizoneThermostatDialCard extends HTMLElement {
           if (dist > 5) {
             this._isDragging = true;
             try { knobHit.setPointerCapture(e.pointerId); } catch(err) {}
+            this._onWindowPointerUp = onWindowPointerUp;
+            window.addEventListener('pointerup', onWindowPointerUp);
+            window.addEventListener('pointercancel', onWindowPointerUp);
           }
         }
 
@@ -2432,24 +3520,79 @@ class MultizoneThermostatDialCard extends HTMLElement {
         }
       });
 
-      const onPointerEnd = (e) => {
-        if (!isPointerDown) return;
-        isPointerDown = false;
-        if (this._isDragging) {
-          this._isDragging = false;
-          try { knobHit.releasePointerCapture(e.pointerId); } catch(err) {}
-          if (this._dragTargetTemp !== undefined && this._hass && this._config.entity) {
-            this._hass.callService("climate", "set_temperature", {
-              entity_id: this._config.entity,
-              temperature: this._dragTargetTemp
-            });
-          }
-        }
-      };
-
       knobHit.addEventListener('pointerup', onPointerEnd);
       knobHit.addEventListener('pointercancel', onPointerEnd);
+      knobHit.addEventListener('lostpointercapture', onPointerEnd);
     }
+  }
+
+  stepTemperature(delta) {
+    if (!this._hass || !this._config) return;
+    const climateEntity = this._config.entity;
+    const climateState = this._hass.states[climateEntity];
+    if (!climateState) return;
+
+    const step = this.getStep();
+    const decimals = (step.toString().split('.')[1] || '').length;
+    const effectiveDelta = (delta === 1 || delta === -1) ? delta * step : (delta || step);
+    const minTemp = this._minTemp || 10;
+    const maxTemp = this._maxTemp || 30;
+    const currentTarget = typeof climateState.attributes.temperature === 'number'
+      ? climateState.attributes.temperature
+      : (this._targetTemp || 20.0);
+    const stepped = parseFloat((Math.round((currentTarget + effectiveDelta) / step) * step).toFixed(decimals));
+    const newTarget = Math.min(maxTemp, Math.max(minTemp, stepped));
+
+    this._targetTemp = newTarget;
+    this.updateTargetTempDisplay(newTarget);
+    this.renderDialArc(newTarget);
+
+    this._hass.callService("climate", "set_temperature", {
+      entity_id: climateEntity,
+      temperature: newTarget
+    });
+  }
+
+  setTempFromPointer(e) {
+    if (!this._hass || !this._config) return;
+    const climateEntity = this._config.entity;
+    const svg = this.shadowRoot.querySelector('#dial-svg');
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+    const scaleX = 320 / rect.width;
+    const scaleY = 320 / rect.height;
+    const px = (e.clientX - rect.left) * scaleX;
+    const py = (e.clientY - rect.top) * scaleY;
+    const dx = px - 160.0;
+    const dy = py - 160.0;
+
+    let angle = Math.atan2(dx, -dy) * (180 / Math.PI);
+    if (angle > 135) {
+      if (angle > 157.5) angle = -135;
+      else angle = 135;
+    } else if (angle < -135) {
+      if (angle < -157.5) angle = 135;
+      else angle = -135;
+    }
+
+    const minTemp = this._minTemp || 10;
+    const maxTemp = this._maxTemp || 30;
+    const step = this.getStep();
+    const decimals = (step.toString().split('.')[1] || '').length;
+    const pct = Math.max(0, Math.min(1, (angle + 135) / 270));
+    let temp = minTemp + pct * (maxTemp - minTemp);
+    const stepped = parseFloat((Math.round(temp / step) * step).toFixed(decimals));
+    temp = Math.max(minTemp, Math.min(maxTemp, stepped));
+
+    this._targetTemp = temp;
+    this.renderDialArc(temp);
+    this.updateTargetTempDisplay(temp);
+
+    this._hass.callService("climate", "set_temperature", {
+      entity_id: climateEntity,
+      temperature: temp
+    });
   }
 
   handlePointerDrag(e) {
@@ -2457,13 +3600,13 @@ class MultizoneThermostatDialCard extends HTMLElement {
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    const scaleX = 300 / rect.width;
-    const scaleY = 270 / rect.height;
+    const scaleX = 320 / rect.width;
+    const scaleY = 320 / rect.height;
     const px = (e.clientX - rect.left) * scaleX;
     const py = (e.clientY - rect.top) * scaleY;
 
-    const dx = px - 150.0;
-    const dy = py - 145.0;
+    const dx = px - 160.0;
+    const dy = py - 160.0;
 
     // Clockwise angle where 0 = 12 o'clock (dy < 0)
     let angle = Math.atan2(dx, -dy) * (180 / Math.PI);
@@ -2483,14 +3626,13 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const decimals = (step.toString().split('.')[1] || '').length;
     const pct = Math.max(0, Math.min(1, (angle + 135) / 270));
     let temp = minTemp + pct * (maxTemp - minTemp);
-    temp = parseFloat((Math.round(temp / step) * step).toFixed(decimals));
-    temp = Math.max(minTemp, Math.min(maxTemp, temp));
+    const stepped = parseFloat((Math.round(temp / step) * step).toFixed(decimals));
+    temp = Math.max(minTemp, Math.min(maxTemp, stepped));
 
     this._dragTargetTemp = temp;
     this.renderDialArc(temp);
 
-    const targetEl = this.shadowRoot.querySelector('#target-temp');
-    if (targetEl) targetEl.textContent = temp.toFixed(1);
+    this.updateTargetTempDisplay(temp);
   }
 
   renderDialArc(targetTemp) {
@@ -2502,9 +3644,9 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const alpha = -135.0 + delta;
     const rad = alpha * (Math.PI / 180);
 
-    const cx = 150.0;
-    const cy = 145.0;
-    const r = 115.0;
+    const cx = 160.0;
+    const cy = 160.0;
+    const r = 145.0;
 
     const xt = cx + r * Math.sin(rad);
     const yt = cy - r * Math.cos(rad);
@@ -2537,7 +3679,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
           meter.setAttribute('d', '');
         } else {
           const largeArc = sweepAngle > 180 ? 1 : 0;
-          meter.setAttribute('d', `M 231.32 226.32 A 115 115 0 ${largeArc} 0 ${xt.toFixed(2)} ${yt.toFixed(2)}`);
+          meter.setAttribute('d', `M 262.53 262.53 A 145 145 0 ${largeArc} 0 ${xt.toFixed(2)} ${yt.toFixed(2)}`);
         }
       } else {
         // In heating/standby: sweep clockwise from left (-135deg) to target
@@ -2545,11 +3687,11 @@ class MultizoneThermostatDialCard extends HTMLElement {
           meter.setAttribute('d', '');
         } else {
           const largeArc = delta > 180 ? 1 : 0;
-          meter.setAttribute('d', `M 68.68 226.32 A 115 115 0 ${largeArc} 1 ${xt.toFixed(2)} ${yt.toFixed(2)}`);
+          meter.setAttribute('d', `M 57.47 262.53 A 145 145 0 ${largeArc} 1 ${xt.toFixed(2)} ${yt.toFixed(2)}`);
         }
       }
       meter.setAttribute('stroke', activeColor);
-      meter.style.filter = filterId;
+      meter.style.filter = (this.getEffectiveStyle() === 'classic') ? 'none' : filterId;
     }
 
     if (knob) {
@@ -2578,9 +3720,9 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const alpha = -135.0 + delta;
     const rad = alpha * (Math.PI / 180);
 
-    const cx = 150.0;
-    const cy = 145.0;
-    const r = 115.0;
+    const cx = 160.0;
+    const cy = 160.0;
+    const r = 145.0;
 
     const xc = cx + r * Math.sin(rad);
     const yc = cy - r * Math.cos(rad);
@@ -2590,6 +3732,87 @@ class MultizoneThermostatDialCard extends HTMLElement {
       dot.setAttribute('cx', xc.toFixed(2));
       dot.setAttribute('cy', yc.toFixed(2));
     }
+  }
+
+  toggleLocalSplit() {
+    if (!this._hass || !this._config) return;
+    const climateEntity = this._config.entity;
+    const climateState = this._hass.states[climateEntity];
+    if (!climateState) return;
+    const splitEntity = climateState.attributes.split_climate_entity;
+    if (!splitEntity) return;
+
+    const masterEntity = typeof findMasterEntity === 'function' ? findMasterEntity(this._hass) : null;
+    const isMasterOn = Boolean(masterEntity && this._hass.states[masterEntity] && this._hass.states[masterEntity].state === 'on');
+    if (isMasterOn) {
+      // Guard: when master is active, individual manual split override is disabled
+      return;
+    }
+
+    const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
+    const splitState = this._hass.states[splitEntity];
+    const isSplitOn = (splitState && splitState.state !== 'off') || Boolean(climateState.attributes.split_active) || Boolean(climateState.attributes.split_manual_on);
+    const targetHvac = isSplitOn ? 'off' : (masterMode === 'cool' ? 'cool' : 'heat');
+
+    // Turn both the virtual thermostat zone and the split entity to target HVAC mode
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: climateEntity,
+      hvac_mode: targetHvac
+    });
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: splitEntity,
+      hvac_mode: targetHvac
+    });
+  }
+
+  setHvacMode(mode) {
+    if (!this._hass) return;
+    const climateEntity = this._config.entity;
+    if (!climateEntity) return;
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: climateEntity,
+      hvac_mode: mode
+    });
+  }
+
+  renderMinimizedView(title, currentTemp) {
+    const curStr = (typeof currentTemp === 'number') ? `${this.formatTemperature(currentTemp)} ${getTempUnit(this._hass)}` : '--' + getTempUnit(this._hass);
+    this.shadowRoot.innerHTML = `
+      <style>
+        ha-card {
+          padding: 12px 16px;
+          border-radius: var(--ha-card-border-radius, 14px);
+          background: rgba(30, 41, 59, 0.6);
+          border: 1px dashed rgba(255, 255, 255, 0.12);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          color: #94a3b8;
+          font-size: 12px;
+          box-sizing: border-box;
+        }
+        .min-left { display: flex; align-items: center; gap: 8px; }
+        .min-tag {
+          font-size: 10px;
+          text-transform: uppercase;
+          background: rgba(148, 163, 184, 0.15);
+          color: #94a3b8;
+          padding: 2px 6px;
+          border-radius: 4px;
+          font-weight: 700;
+        }
+        .min-temp { font-size: 14px; font-weight: 700; color: #cbd5e1; }
+      </style>
+      <ha-card>
+        <div class="min-left">
+          <ha-icon icon="mdi:snowflake-off" style="--mdc-icon-size: 18px; color: #64748b;"></ha-icon>
+          <span style="font-weight: 600;">${escapeHtml(title)}</span>
+          <span class="min-tag">${getTranslation(this._hass, 'winter_only') || 'Solo Inverno'}</span>
+        </div>
+        <div class="min-temp">${curStr}</div>
+      </ha-card>
+    `;
+    this._rendered = false;
   }
 
   setZoneMode(mode) {
@@ -2604,6 +3827,12 @@ class MultizoneThermostatDialCard extends HTMLElement {
 
     this._tempSwitchState = mode;
     this.updateCard();
+
+    if (this._switchTimeout) clearTimeout(this._switchTimeout);
+    this._switchTimeout = setTimeout(() => {
+      this._tempSwitchState = undefined;
+      this.updateCard();
+    }, 1000);
 
     if (switchEntity.startsWith('select.')) {
       this._hass.callService("select", "select_option", {
@@ -2645,13 +3874,32 @@ class MultizoneThermostatDialCard extends HTMLElement {
       return;
     }
 
-    if (!this._rendered) {
-      this.renderStructure();
-    }
-
     let displayTitle = this._config.title || climateState.attributes.friendly_name || climateEntity;
     if (displayTitle) {
       displayTitle = displayTitle.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+    }
+
+    const canCool = (climateState.attributes.can_cool !== false);
+    const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
+    const isSummer = (masterMode === 'cool');
+    const curTempVal = typeof climateState.attributes.current_temperature === 'number' ? climateState.attributes.current_temperature : climateState.attributes.temperature;
+
+    // Conditional visibility in summer mode if room cannot cool
+    if (isSummer && !canCool) {
+      if (this._config.hide_if_cannot_cool) {
+        this.style.display = 'none';
+        return;
+      }
+      if (this._config.minimize_if_cannot_cool) {
+        this.style.display = '';
+        this.renderMinimizedView(displayTitle, curTempVal);
+        return;
+      }
+    }
+    this.style.display = '';
+
+    if (!this._rendered) {
+      this.renderStructure();
     }
 
     const titleEl = this.shadowRoot.querySelector('#zone-title');
@@ -2666,6 +3914,83 @@ class MultizoneThermostatDialCard extends HTMLElement {
       actualSwitchState = switchState.state;
     } else if (climateState.attributes && climateState.attributes.zone_mode) {
       actualSwitchState = climateState.attributes.zone_mode;
+    }
+
+    // Local Split Toggle Button (In Header next to Title)
+    const btnSplitToggle = this.shadowRoot.querySelector('#btn-split-toggle');
+    const splitToggleIcon = this.shadowRoot.querySelector('#split-toggle-icon');
+    const splitEntity = climateState.attributes.split_climate_entity;
+
+    const masterEntity = typeof findMasterEntity === 'function' ? findMasterEntity(this._hass) : null;
+    const isMasterOn = Boolean(masterEntity && this._hass.states[masterEntity] && this._hass.states[masterEntity].state === 'on');
+
+    if (btnSplitToggle) {
+      if (!splitEntity) {
+        btnSplitToggle.style.display = 'none';
+      } else {
+        btnSplitToggle.style.display = 'inline-flex';
+        const splitState = this._hass.states[splitEntity];
+        const isSplitOn = (splitState && splitState.state !== 'off') || Boolean(climateState.attributes.split_active) || Boolean(climateState.attributes.split_manual_on);
+        const iconName = isSummer ? 'mdi:snowflake' : 'mdi:fire';
+        if (splitToggleIcon) splitToggleIcon.setAttribute('icon', iconName);
+
+        if (isMasterOn) {
+          btnSplitToggle.disabled = true;
+          btnSplitToggle.style.pointerEvents = 'none';
+          btnSplitToggle.style.opacity = '0.45';
+          btnSplitToggle.style.cursor = 'not-allowed';
+          btnSplitToggle.setAttribute('title', getTranslation(this._hass, 'split_master_locked_title') || 'Managed by Master Plant (Manual control disabled)');
+          btnSplitToggle.className = isSplitOn ? (isSummer ? 'split-pill-btn active cool disabled' : 'split-pill-btn active heat disabled') : 'split-pill-btn disabled';
+        } else {
+          btnSplitToggle.disabled = false;
+          btnSplitToggle.style.pointerEvents = 'auto';
+          btnSplitToggle.style.opacity = '1';
+          btnSplitToggle.style.cursor = 'pointer';
+          if (isSplitOn) {
+            btnSplitToggle.className = isSummer ? 'split-pill-btn active cool' : 'split-pill-btn active heat';
+            btnSplitToggle.setAttribute('title', 'Split ON');
+          } else {
+            btnSplitToggle.className = 'split-pill-btn';
+            btnSplitToggle.setAttribute('title', isSummer ? (getTranslation(this._hass, 'split_cool_on_title') || 'Turn ON Split Cooling') : (getTranslation(this._hass, 'split_heat_on_title') || 'Turn ON Split Heating'));
+          }
+        }
+      }
+    }
+
+    // Classic Header Split Toggle
+    const btnSplitClassic = this.shadowRoot.querySelector('#btn-split-toggle-classic');
+    const splitIconClassic = this.shadowRoot.querySelector('#split-toggle-icon-classic');
+    if (btnSplitClassic) {
+      if (!splitEntity) {
+        btnSplitClassic.style.display = 'none';
+      } else {
+        btnSplitClassic.style.display = 'inline-flex';
+        const splitState = this._hass.states[splitEntity];
+        const isSplitOn = (splitState && splitState.state !== 'off') || Boolean(climateState.attributes.split_active) || Boolean(climateState.attributes.split_manual_on);
+        const iconName = isSummer ? 'mdi:snowflake' : 'mdi:fire';
+        if (splitIconClassic) splitIconClassic.setAttribute('icon', iconName);
+
+        if (isMasterOn) {
+          btnSplitClassic.disabled = true;
+          btnSplitClassic.style.pointerEvents = 'none';
+          btnSplitClassic.style.opacity = '0.45';
+          btnSplitClassic.style.cursor = 'not-allowed';
+          btnSplitClassic.setAttribute('title', getTranslation(this._hass, 'split_master_locked_title') || 'Managed by Master Plant (Manual control disabled)');
+          btnSplitClassic.className = isSplitOn ? (isSummer ? 'split-pill-btn active cool disabled' : 'split-pill-btn active heat disabled') : 'split-pill-btn disabled';
+        } else {
+          btnSplitClassic.disabled = false;
+          btnSplitClassic.style.pointerEvents = 'auto';
+          btnSplitClassic.style.opacity = '1';
+          btnSplitClassic.style.cursor = 'pointer';
+          if (isSplitOn) {
+            btnSplitClassic.className = isSummer ? 'split-pill-btn active cool' : 'split-pill-btn active heat';
+            btnSplitClassic.setAttribute('title', 'Split ON');
+          } else {
+            btnSplitClassic.className = 'split-pill-btn';
+            btnSplitClassic.setAttribute('title', isSummer ? (getTranslation(this._hass, 'split_cool_on_title') || 'Turn ON Split Cooling') : (getTranslation(this._hass, 'split_heat_on_title') || 'Turn ON Split Heating'));
+          }
+        }
+      }
     }
 
     // Segmented buttons
@@ -2698,14 +4023,54 @@ class MultizoneThermostatDialCard extends HTMLElement {
       overlay.style.display = (actualSwitchState === "bypass" || actualSwitchState === "off") ? "flex" : "none";
     }
 
-    // Classic style handles inner HA child card
-    const isClassic = (this.getEffectiveStyle() === "classic");
-    if (isClassic) {
-      if (this._childCard) {
-        this._childCard.hass = this._hass;
+    // Evaluate active heating source for both Classic and Luxury styles
+    let heatSource = climateState.attributes.active_heating_source;
+    const isHeatingActive = (climateState.attributes.hvac_action === "heating" || Boolean(climateState.attributes.split_active));
+    if (!heatSource && isHeatingActive) {
+      const splitActive = Boolean(climateState.attributes.split_active);
+      const hydronicSuppressed = Boolean(climateState.attributes.split_hydronic_suppressed);
+      if (splitActive && !hydronicSuppressed) {
+        heatSource = "dual";
+      } else if (splitActive) {
+        heatSource = "electric";
+      } else if (climateState.attributes.hvac_action === "heating") {
+        heatSource = "gas";
+      } else {
+        heatSource = "none";
       }
-      return;
     }
+
+    const sourcePill = this.shadowRoot.querySelector('#heat-source-pill');
+    const sourceIcon = this.shadowRoot.querySelector('#heat-source-icon');
+    const sourceText = this.shadowRoot.querySelector('#heat-source-text');
+
+    if (sourcePill && sourceIcon && sourceText) {
+      const isCardDisabled = (actualSwitchState === "bypass" || actualSwitchState === "off" || climateState.state === "off");
+      if (!isCardDisabled && isHeatingActive && heatSource && heatSource !== "none") {
+        sourcePill.style.display = "inline-flex";
+        sourcePill.classList.remove('pill-gas', 'pill-electric', 'pill-dual');
+        if (heatSource === "electric") {
+          sourcePill.classList.add('pill-electric');
+          sourceIcon.icon = "mdi:lightning-bolt";
+          sourceIcon.style.color = "#38bdf8";
+          sourceText.textContent = getTranslation(this._hass, 'heat_source_electric');
+        } else if (heatSource === "dual") {
+          sourcePill.classList.add('pill-dual');
+          sourceIcon.icon = "mdi:lightning-bolt-circle";
+          sourceIcon.style.color = "#fcd34d";
+          sourceText.textContent = getTranslation(this._hass, 'heat_source_dual');
+        } else {
+          sourcePill.classList.add('pill-gas');
+          sourceIcon.icon = "mdi:fire";
+          sourceIcon.style.color = "#fb923c";
+          sourceText.textContent = getTranslation(this._hass, 'heat_source_gas');
+        }
+      } else {
+        sourcePill.style.display = "none";
+      }
+    }
+
+    const isClassic = (this.getEffectiveStyle() === 'classic');
 
     // Luxury Mode: State Evaluations
     const hvacAction = climateState.attributes.hvac_action;
@@ -2727,14 +4092,13 @@ class MultizoneThermostatDialCard extends HTMLElement {
 
     // Only update dial visually from HA state if user is NOT currently dragging
     if (!this._isDragging) {
-      const targetEl = this.shadowRoot.querySelector('#target-temp');
-      if (targetEl) targetEl.textContent = targetTemp.toFixed(1);
+      this.updateTargetTempDisplay(targetTemp);
       this.renderDialArc(targetTemp);
     }
 
-    const currentEl = this.shadowRoot.querySelector('#current-temp');
     const unitStr = getTempUnit(this._hass);
-    if (currentEl) currentEl.textContent = currentTemp.toFixed(1) + unitStr;
+    const currentEl = this.shadowRoot.querySelector('#current-temp');
+    if (currentEl) currentEl.textContent = this.formatTemperature(currentTemp) + " " + unitStr;
     const unitEl = this.shadowRoot.querySelector('.target-temp-val .unit');
     if (unitEl) unitEl.textContent = unitStr;
 
@@ -2756,16 +4120,23 @@ class MultizoneThermostatDialCard extends HTMLElement {
     if (subText) {
       if (this._isOff) {
         subText.className = "dial-sub-text off-text";
-        subText.textContent = "● " + getTranslation(this._hass, 'off');
+        subText.textContent = getTranslation(this._hass, 'off') || "Spento";
       } else if (this._isCooling) {
         subText.className = "dial-sub-text cooling-text";
-        subText.textContent = "❄️ In Raffrescamento";
+        subText.textContent = getTranslation(this._hass, 'cooling_subtext') || "Cooling";
       } else if (this._isHeating) {
         subText.className = "dial-sub-text heating-text";
-        subText.textContent = "🔥 " + getTranslation(this._hass, 'heating_active');
+        const tHeating = getTranslation(this._hass, 'heating_subtext') || "Heating";
+        if (heatSource === "electric") {
+          subText.textContent = tHeating + " (" + (getTranslation(this._hass, 'heat_source_electric') || "Split") + ")";
+        } else if (heatSource === "dual") {
+          subText.textContent = tHeating + " (" + (getTranslation(this._hass, 'heat_source_dual') || "Gas + Split") + ")";
+        } else {
+          subText.textContent = tHeating + " (" + (getTranslation(this._hass, 'heat_source_gas') || "Gas") + ")";
+        }
       } else {
         subText.className = "dial-sub-text standby-text";
-        subText.textContent = "● " + getTranslation(this._hass, 'idle');
+        subText.textContent = getTranslation(this._hass, 'idle') || "In attesa";
       }
     }
 
@@ -2781,19 +4152,34 @@ class MultizoneThermostatDialCard extends HTMLElement {
     const valveEl = this.shadowRoot.querySelector('#valve-val');
     if (valveEl) {
       if (typeof climateState.attributes.valve_position === 'number') {
-        valveEl.textContent = "Valvola " + Math.round(climateState.attributes.valve_position) + "%";
+        valveEl.textContent = (getTranslation(this._hass, 'valve_label') || "Valve") + " " + Math.round(climateState.attributes.valve_position) + "%";
         valveEl.style.color = "#38bdf8";
       } else if (this._isHeating) {
-        valveEl.textContent = "Attivo";
-        valveEl.style.color = "#f97316";
+        if (heatSource === "electric") {
+          valveEl.textContent = "ON (Split/HP)";
+          valveEl.style.color = "#38bdf8";
+        } else if (heatSource === "dual") {
+          valveEl.textContent = "ON (Gas + Split)";
+          valveEl.style.color = "#fcd34d";
+        } else {
+          valveEl.textContent = "ON (Gas)";
+          valveEl.style.color = "#f97316";
+        }
       } else if (this._isCooling) {
-        valveEl.textContent = "Raffrescamento";
+        valveEl.textContent = getTranslation(this._hass, 'cooling_valve') || "Cooling";
         valveEl.style.color = "#38bdf8";
       } else {
         valveEl.textContent = "Standby";
         valveEl.style.color = "#94a3b8";
       }
     }
+
+    const dynStep = this.getStep();
+    const dynUnit = getTempUnit(this._hass);
+    const btnDown = this.shadowRoot.querySelector('#btn-temp-down');
+    const btnUp = this.shadowRoot.querySelector('#btn-temp-up');
+    if (btnDown) btnDown.setAttribute('title', `Diminuisci target (-${dynStep}${dynUnit})`);
+    if (btnUp) btnUp.setAttribute('title', `Aumenta target (+${dynStep}${dynUnit})`);
   }
 }
 
@@ -2959,6 +4345,27 @@ class MultizoneThermostatCardEditor extends HTMLElement {
     styleRow.appendChild(styleLabel);
     styleRow.appendChild(styleSelect);
     container.appendChild(styleRow);
+
+    // Summer Non-Cooling Visibility Options
+    const summerRow = document.createElement('div');
+    summerRow.className = 'form-row';
+    summerRow.innerHTML = `
+      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 8px;">
+        <input type="checkbox" id="chk-hide-non-cooling" ${this._config.hide_if_cannot_cool ? 'checked' : ''}>
+        <span>${getTranslation(this._hass, 'hide_non_cooling') || 'Nascondi card in modalità Raffrescamento se non climatizzata'}</span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+        <input type="checkbox" id="chk-min-non-cooling" ${this._config.minimize_if_cannot_cool ? 'checked' : ''}>
+        <span>${getTranslation(this._hass, 'minimize_non_cooling') || 'Minimizza card in modalità Raffrescamento se non climatizzata'}</span>
+      </label>
+    `;
+    summerRow.querySelector('#chk-hide-non-cooling').addEventListener('change', (e) => {
+      this._updateConfig('hide_if_cannot_cool', e.target.checked);
+    });
+    summerRow.querySelector('#chk-min-non-cooling').addEventListener('change', (e) => {
+      this._updateConfig('minimize_if_cannot_cool', e.target.checked);
+    });
+    container.appendChild(summerRow);
 
     this.shadowRoot.appendChild(style);
     this.shadowRoot.appendChild(container);
@@ -3256,10 +4663,20 @@ class MultizoneThermostatStatusCard extends HTMLElement {
           margin-top: 2px;
         }
         .heating-aura {
-          background: radial-gradient(circle at 30% 50%, rgba(249, 115, 22, 0.25) 0%, rgba(239, 68, 68, 0.08) 50%, rgba(20, 27, 41, 0.92) 80%) !important;
+          background: radial-gradient(circle at 30% 50%, rgba(249, 115, 22, 0.28) 0%, rgba(239, 68, 68, 0.10) 50%, rgba(20, 27, 41, 0.92) 85%) !important;
+          border-color: rgba(249, 115, 22, 0.35) !important;
+        }
+        .cooling-aura {
+          background: radial-gradient(circle at 30% 50%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.10) 50%, rgba(20, 27, 41, 0.92) 85%) !important;
+          border-color: rgba(56, 189, 248, 0.35) !important;
         }
         .idle-aura {
           background: radial-gradient(circle at 30% 50%, rgba(245, 158, 11, 0.18) 0%, rgba(20, 27, 41, 0.92) 80%) !important;
+          border-color: rgba(245, 158, 11, 0.25) !important;
+        }
+        .cool-idle-aura {
+          background: radial-gradient(circle at 30% 50%, rgba(14, 165, 233, 0.15) 0%, rgba(20, 27, 41, 0.92) 80%) !important;
+          border-color: rgba(56, 189, 248, 0.2) !important;
         }
       `;
     }
@@ -3271,14 +4688,14 @@ class MultizoneThermostatStatusCard extends HTMLElement {
           <ha-icon id="master-icon" icon="mdi:power"></ha-icon>
         </div>
         <div class="info-container">
-          <div class="sub-title">Impianto Centrale</div>
-          <div class="name" id="master-name">Riscaldamento</div>
+          <div class="sub-title" id="master-sub-title">${getTranslation(this._hass, 'central_plant') || 'Central Plant'}</div>
+          <div class="name" id="master-name">${getTranslation(this._hass, 'heating_label') || 'Heating'}</div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <div class="status-pill" id="master-pill">
               <span class="status-dot"></span>
-              <span id="master-state-text">Caricamento...</span>
+              <span id="master-state-text">...</span>
             </div>
-            <div class="telemetry" id="master-telemetry">Caldaia: OFF</div>
+            <div class="telemetry" id="master-telemetry">${getTranslation(this._hass, 'boiler_label') || 'Boiler'}: OFF</div>
           </div>
         </div>
       </div>
@@ -3319,8 +4736,11 @@ class MultizoneThermostatStatusCard extends HTMLElement {
       }
     }
 
+    const masterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
+    const isCoolMode = (masterMode === 'cool');
+
     boilerEntity = this._config.entity || this._config.boiler_entity;
-    if (!boilerEntity) {
+    if (!boilerEntity && typeof findBoilerEntity === 'function') {
       boilerEntity = findBoilerEntity(this._hass);
     }
 
@@ -3341,71 +4761,210 @@ class MultizoneThermostatStatusCard extends HTMLElement {
       }
     }
 
+    // Central Heat Pump (PDC) detection
+    let hpEntity = this._config.heat_pump_entity || this._config.hp_entity || null;
+    const masterStateObj = (masterEntity && this._hass.states[masterEntity]) ? this._hass.states[masterEntity] : null;
+    if (!hpEntity && masterStateObj && masterStateObj.attributes) {
+      hpEntity = masterStateObj.attributes.heat_pump_ch_switch || masterStateObj.attributes.heat_pump_switch || masterStateObj.attributes.heat_pump_entity;
+    }
+    if (!hpEntity) {
+      hpEntity = Object.keys(this._hass.states).find(k =>
+        (k.startsWith("switch.") || k.startsWith("climate.")) &&
+        (k.includes("heat_pump") || k.includes("pompa_di_calore") || k.includes("_pdc"))
+      ) || null;
+    }
+
+    let isHpSwitchActive = false;
+    if (hpEntity && this._hass.states[hpEntity]) {
+      const hpSt = this._hass.states[hpEntity];
+      isHpSwitchActive = (hpSt.state === "on" || hpSt.state === "heat" || hpSt.attributes?.hvac_action === "heating" || hpSt.attributes?.hvac_action === "cooling");
+    }
+
+    // Also inspect all multizone climate zones for active heating or cooling (including splits/PDC)
+    let activeHeatingZones = 0;
+    let activeCoolingZones = 0;
+    let activeSplits = 0;
+    let activePdcZones = 0;
+
+    for (const key of Object.keys(this._hass.states)) {
+      if (key.startsWith("climate.")) {
+        const st = this._hass.states[key];
+        const attrs = st ? st.attributes || {} : {};
+        if (attrs.hybrid_zone || key.includes("multizone_thermostat_")) {
+          const isZoneHeating = (attrs.hvac_action === "heating" || (st.state === "heat" && attrs.split_active));
+          if (isZoneHeating) {
+            activeHeatingZones++;
+            if (attrs.pdc_active || attrs.hp_active || attrs.heat_pump_active || (attrs.active_heating_source === "electric" && !attrs.split_active)) {
+              activePdcZones++;
+            }
+          }
+          if (attrs.hvac_action === "cooling" || attrs.split_cooling || (st.state === "cool" && attrs.split_active)) {
+            activeCoolingZones++;
+            if (attrs.pdc_active || attrs.hp_active || attrs.heat_pump_active) {
+              activePdcZones++;
+            }
+          }
+          if (attrs.split_active) {
+            activeSplits++;
+          }
+        }
+      }
+    }
+
+    const isCentralHpActive = isHpSwitchActive || activePdcZones > 0 || (activeHeatingZones > 0 && !boilerEntity && Boolean(hpEntity));
+    const hasCentralHp = Boolean(hpEntity || activePdcZones > 0);
+    const hasBoiler = Boolean(boilerEntity);
+
+    const isHeatingSystemActive = isBoilerActive || isCentralHpActive || activeHeatingZones > 0;
+    const isCoolingSystemActive = activeCoolingZones > 0;
+
     const card = this.shadowRoot.getElementById('status-card');
     const iconWrap = this.shadowRoot.getElementById('master-icon-wrap');
     const icon = this.shadowRoot.getElementById('master-icon');
+    const nameEl = this.shadowRoot.getElementById('master-name');
     const pill = this.shadowRoot.getElementById('master-pill');
     const stateText = this.shadowRoot.getElementById('master-state-text');
     const telemetry = this.shadowRoot.getElementById('master-telemetry');
 
+    const subTitleEl = this.shadowRoot.getElementById('master-sub-title');
+    if (subTitleEl) {
+      subTitleEl.textContent = getTranslation(this._hass, 'central_plant') || 'Central Plant';
+    }
+
+    if (nameEl) {
+      nameEl.textContent = isCoolMode
+        ? (getTranslation(this._hass, 'cooling_label') || 'Cooling')
+        : (getTranslation(this._hass, 'heating_label') || 'Heating');
+    }
+
+    const tBoiler = getTranslation(this._hass, 'boiler_label') || 'Boiler';
+    const tHp = getTranslation(this._hass, 'hp_label') || 'HP';
+    const tBoilerHp = getTranslation(this._hass, 'boiler_hp_label') || 'Boiler + HP';
+    const tBoilerOrHp = getTranslation(this._hass, 'boiler_or_hp_label') || 'Boiler / HP';
+    const tSplitElec = getTranslation(this._hass, 'split_electric_label') || 'Electric Split';
+    const tActiveZones = getTranslation(this._hass, 'active_zones') || 'Active zones';
+
     if (telemetry) {
-      let zonesHeating = 0;
-      for (const k of Object.keys(this._hass.states)) {
-        if (k.startsWith('climate.')) {
-          const a = this._hass.states[k].attributes || {};
-          if ((a.hybrid_zone || k.includes('multizone_thermostat_')) && a.hvac_action === 'heating') zonesHeating++;
-        }
+      if (isCoolMode) {
+        telemetry.textContent = activeCoolingZones > 0
+          ? `${tActiveZones}: ${activeCoolingZones}`
+          : `Split / ${tHp}: Standby`;
+      } else if (activeSplits > 0 && !isBoilerActive && !isCentralHpActive) {
+        telemetry.textContent = `${tSplitElec}: ON`;
+      } else if (activeSplits > 0 && isBoilerActive && !isCentralHpActive) {
+        telemetry.textContent = `${tBoiler}: ON + Split`;
+      } else if (activeSplits > 0 && isCentralHpActive && !isBoilerActive) {
+        telemetry.textContent = `${tHp}: ON + Split`;
+      } else if (activeSplits > 0 && isCentralHpActive && isBoilerActive) {
+        telemetry.textContent = `${tBoilerHp}: ON + Split`;
+      } else if (isCentralHpActive && isBoilerActive) {
+        telemetry.textContent = `${tBoilerHp}: ON`;
+      } else if (isCentralHpActive) {
+        telemetry.textContent = `${tHp}: ON`;
+      } else if (isBoilerActive) {
+        telemetry.textContent = `${tBoiler}: ${boilerText}`;
+      } else if (hasCentralHp && hasBoiler) {
+        telemetry.textContent = `${tBoilerOrHp}: OFF`;
+      } else if (hasCentralHp && !hasBoiler) {
+        telemetry.textContent = `${tHp}: OFF`;
+      } else if (activeHeatingZones > 0 && !isBoilerActive) {
+        // Heating is active across zones without boiler switch: PDC or integrated central heating
+        telemetry.textContent = hasCentralHp ? `${tHp}: ON` : `${tBoilerOrHp}: ON`;
+      } else {
+        telemetry.textContent = `${tBoiler}: ${boilerText}`;
       }
-      telemetry.textContent = (isMasterOn && !isBoilerActive && zonesHeating > 0 && boilerEntity)
-        ? `Caldaia: ${boilerText} (richiesta calore)`
-        : `Caldaia: ${boilerText}`;
     }
 
     const isClassic = (this.getEffectiveStyle() === 'classic');
 
     if (!isMasterOn) {
       if (card && !isClassic) card.className = "";
+      if (icon) {
+        icon.icon = "mdi:power";
+        icon.style.color = "var(--secondary-text-color, #94a3b8)";
+      }
       if (iconWrap) {
         iconWrap.style.background = isClassic ? "var(--secondary-background-color, rgba(255, 255, 255, 0.05))" : "rgba(255, 255, 255, 0.04)";
         iconWrap.style.borderColor = "var(--divider-color, rgba(255, 255, 255, 0.1))";
         iconWrap.style.boxShadow = "none";
       }
-      if (icon) icon.style.color = "var(--secondary-text-color, #94a3b8)";
       if (pill) {
         pill.style.background = isClassic ? "rgba(255, 255, 255, 0.06)" : "rgba(148, 163, 184, 0.12)";
         pill.style.color = "var(--secondary-text-color, #94a3b8)";
         pill.style.borderColor = "var(--divider-color, rgba(148, 163, 184, 0.25))";
       }
-      if (stateText) stateText.textContent = "SPENTO";
-    } else {
-      if (isBoilerActive) {
-        if (card && !isClassic) card.className = "heating-aura";
+      if (stateText) stateText.textContent = getTranslation(this._hass, 'state_off_upper') || "OFF";
+    } else if (isCoolMode) {
+      if (isCoolingSystemActive) {
+        if (card && !isClassic) card.className = "cooling-aura";
+        if (icon) {
+          icon.icon = "mdi:snowflake";
+          icon.style.color = "#38bdf8";
+        }
         if (iconWrap) {
-          iconWrap.style.background = "rgba(249, 115, 22, 0.2)";
-          iconWrap.style.borderColor = "#f97316";
-          iconWrap.style.boxShadow = isClassic ? "none" : "0 0 15px rgba(249, 115, 22, 0.4)";
+          iconWrap.style.background = "rgba(56, 189, 248, 0.22)";
+          iconWrap.style.borderColor = "#38bdf8";
+          iconWrap.style.boxShadow = isClassic ? "none" : "0 0 18px rgba(56, 189, 248, 0.45)";
         }
-        if (icon) icon.style.color = "#f97316";
         if (pill) {
-          pill.style.background = "rgba(249, 115, 22, 0.15)";
-          pill.style.color = "#f97316";
-          pill.style.borderColor = "rgba(249, 115, 22, 0.4)";
+          pill.style.background = "rgba(56, 189, 248, 0.18)";
+          pill.style.color = "#38bdf8";
+          pill.style.borderColor = "rgba(56, 189, 248, 0.45)";
         }
-        if (stateText) stateText.textContent = "RISCALDAMENTO ATTIVO";
+        if (stateText) stateText.textContent = getTranslation(this._hass, 'cooling_active') || "COOLING ACTIVE";
+      } else {
+        if (card && !isClassic) card.className = "cool-idle-aura";
+        if (icon) {
+          icon.icon = "mdi:snowflake";
+          icon.style.color = "#38bdf8";
+        }
+        if (iconWrap) {
+          iconWrap.style.background = "rgba(56, 189, 248, 0.12)";
+          iconWrap.style.borderColor = "rgba(56, 189, 248, 0.35)";
+          iconWrap.style.boxShadow = isClassic ? "none" : "0 0 12px rgba(56, 189, 248, 0.2)";
+        }
+        if (pill) {
+          pill.style.background = "rgba(56, 189, 248, 0.12)";
+          pill.style.color = "#7dd3fc";
+          pill.style.borderColor = "rgba(56, 189, 248, 0.3)";
+        }
+        if (stateText) stateText.textContent = `${getTranslation(this._hass, 'standby_idle') || 'STANDBY'} (${getTranslation(this._hass, 'cool_mode') || 'COOL'})`;
+      }
+    } else {
+      if (isHeatingSystemActive) {
+        if (card && !isClassic) card.className = "heating-aura";
+        if (icon) {
+          icon.icon = "mdi:fire";
+          icon.style.color = "#f97316";
+        }
+        if (iconWrap) {
+          iconWrap.style.background = "rgba(249, 115, 22, 0.22)";
+          iconWrap.style.borderColor = "#f97316";
+          iconWrap.style.boxShadow = isClassic ? "none" : "0 0 18px rgba(249, 115, 22, 0.45)";
+        }
+        if (pill) {
+          pill.style.background = "rgba(249, 115, 22, 0.18)";
+          pill.style.color = "#f97316";
+          pill.style.borderColor = "rgba(249, 115, 22, 0.45)";
+        }
+        if (stateText) stateText.textContent = getTranslation(this._hass, 'heating_active') || "HEATING ACTIVE";
       } else {
         if (card && !isClassic) card.className = "idle-aura";
+        if (icon) {
+          icon.icon = "mdi:power";
+          icon.style.color = "#f59e0b";
+        }
         if (iconWrap) {
           iconWrap.style.background = "rgba(245, 158, 11, 0.15)";
           iconWrap.style.borderColor = "#f59e0b";
           iconWrap.style.boxShadow = isClassic ? "none" : "0 0 15px rgba(245, 158, 11, 0.25)";
         }
-        if (icon) icon.style.color = "#f59e0b";
         if (pill) {
           pill.style.background = "rgba(245, 158, 11, 0.15)";
           pill.style.color = "#f59e0b";
           pill.style.borderColor = "rgba(245, 158, 11, 0.35)";
         }
-        if (stateText) stateText.textContent = "STANDBY (ACCESO)";
+        if (stateText) stateText.textContent = getTranslation(this._hass, 'state_standby_upper') || "STANDBY (ON)";
       }
     }
   }
@@ -3500,12 +5059,90 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       .header {
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 8px;
         font-size: 11px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.8px;
         color: var(--secondary-text-color, #94a3b8);
+      }
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .mode-switch-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .mode-switch-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        transition: color 0.25s ease;
+      }
+      .mode-switch-wrap.heat .mode-switch-label { color: #fb923c; }
+      .mode-switch-wrap.cool .mode-switch-label { color: #38bdf8; }
+      .mode-switch-track {
+        position: relative;
+        width: 56px;
+        height: 28px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 6px;
+        box-sizing: border-box;
+        transition: all 0.25s ease;
+      }
+      .mode-switch-wrap.heat .mode-switch-track {
+        border-color: rgba(249, 115, 22, 0.5);
+        background: rgba(249, 115, 22, 0.15);
+      }
+      .mode-switch-wrap.cool .mode-switch-track {
+        border-color: rgba(56, 189, 248, 0.5);
+        background: rgba(56, 189, 248, 0.15);
+      }
+      .track-icon {
+        --mdc-icon-size: 14px;
+        z-index: 1;
+        transition: opacity 0.25s ease, color 0.25s ease;
+      }
+      .track-icon.fire { color: #fb923c; opacity: 0.45; }
+      .track-icon.snow { color: #38bdf8; opacity: 0.45; }
+      .mode-switch-thumb {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease, box-shadow 0.25s ease;
+        z-index: 2;
+      }
+      .mode-switch-thumb ha-icon {
+        --mdc-icon-size: 14px;
+        color: #ffffff;
+      }
+      .mode-switch-wrap.heat .mode-switch-thumb {
+        transform: translateX(0px);
+        background: linear-gradient(135deg, #f97316, #ea580c);
+        box-shadow: 0 2px 8px rgba(249, 115, 22, 0.6);
+      }
+      .mode-switch-wrap.cool .mode-switch-thumb {
+        transform: translateX(28px);
+        background: linear-gradient(135deg, #38bdf8, #0284c7);
+        box-shadow: 0 2px 8px rgba(56, 189, 248, 0.6);
       }
       .preset-grid {
         display: grid;
@@ -3550,6 +5187,68 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         font-weight: 700;
         letter-spacing: 0.2px;
       }
+      .priority-segmented {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        background: var(--card-background-color, #202b38);
+        padding: 3px;
+        border-radius: 9999px;
+        border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.15));
+        flex: 1;
+        justify-content: space-between;
+      }
+      .priority-btn {
+        background: transparent;
+        border: none;
+        color: var(--secondary-text-color, #94a3b8);
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 8px;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-align: center;
+        flex: 1;
+        white-space: nowrap;
+      }
+      .priority-btn:hover {
+        color: var(--primary-text-color, #ffffff);
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .priority-btn.active {
+        color: #ffffff;
+        background: #f97316;
+        box-shadow: 0 2px 6px rgba(249, 115, 22, 0.4);
+      }
+      .priority-btn.active.electric {
+        background: #38bdf8;
+        box-shadow: 0 2px 6px rgba(56, 189, 248, 0.4);
+      }
+      .priority-btn.active.combined {
+        background: #fcd34d;
+        color: #0f172a;
+        box-shadow: 0 2px 6px rgba(252, 211, 77, 0.4);
+      }
+      .priority-btn.active.hybrid {
+        background: #10b981;
+        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.4);
+      }
+      .summer-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        color: #38bdf8;
+        padding: 4px 12px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        height: 28px;
+        box-sizing: border-box;
+      }
     ` : `
       :host {
         display: block;
@@ -3572,16 +5271,117 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         box-sizing: border-box;
         height: 100%;
         min-height: 96px;
+        transition: border-color 0.3s ease, box-shadow 0.3s ease;
+      }
+      ha-card.cooling-mode {
+        border-color: rgba(56, 189, 248, 0.25) !important;
+        box-shadow: 0 10px 30px -10px rgba(14, 165, 233, 0.2), inset 0 1px 0 rgba(56, 189, 248, 0.15) !important;
       }
       .header {
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 8px;
         font-size: 11px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 1px;
         color: #94a3b8;
+      }
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .mode-switch-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        user-select: none;
+        padding: 2px 4px;
+        border-radius: 9999px;
+        transition: transform 0.2s ease;
+      }
+      .mode-switch-wrap:hover {
+        transform: scale(1.03);
+      }
+      .mode-switch-wrap:active {
+        transform: scale(0.97);
+      }
+      .mode-switch-label {
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        transition: color 0.25s ease;
+      }
+      .mode-switch-wrap.heat .mode-switch-label {
+        color: #fb923c;
+        text-shadow: 0 0 10px rgba(249, 115, 22, 0.35);
+      }
+      .mode-switch-wrap.cool .mode-switch-label {
+        color: #38bdf8;
+        text-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+      }
+      .mode-switch-track {
+        position: relative;
+        width: 58px;
+        height: 28px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 7px;
+        box-sizing: border-box;
+        transition: all 0.3s ease;
+        box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.5);
+      }
+      .mode-switch-wrap.heat .mode-switch-track {
+        border-color: rgba(249, 115, 22, 0.45);
+        background: linear-gradient(90deg, rgba(249, 115, 22, 0.2) 0%, rgba(15, 23, 42, 0.9) 100%);
+        box-shadow: 0 0 12px rgba(249, 115, 22, 0.2), inset 0 1px 3px rgba(0, 0, 0, 0.5);
+      }
+      .mode-switch-wrap.cool .mode-switch-track {
+        border-color: rgba(56, 189, 248, 0.45);
+        background: linear-gradient(90deg, rgba(15, 23, 42, 0.9) 0%, rgba(56, 189, 248, 0.2) 100%);
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.2), inset 0 1px 3px rgba(0, 0, 0, 0.5);
+      }
+      .track-icon {
+        --mdc-icon-size: 14px;
+        z-index: 1;
+        transition: opacity 0.25s ease, transform 0.25s ease;
+      }
+      .track-icon.fire { color: #fb923c; opacity: 0.45; }
+      .track-icon.snow { color: #38bdf8; opacity: 0.45; }
+      .mode-switch-thumb {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease, box-shadow 0.25s ease;
+        z-index: 2;
+      }
+      .mode-switch-thumb ha-icon {
+        --mdc-icon-size: 14px;
+        color: #ffffff;
+      }
+      .mode-switch-wrap.heat .mode-switch-thumb {
+        transform: translateX(0px);
+        background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+        box-shadow: 0 0 10px rgba(249, 115, 22, 0.8), 0 2px 4px rgba(0, 0, 0, 0.4);
+      }
+      .mode-switch-wrap.cool .mode-switch-thumb {
+        transform: translateX(30px);
+        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.8), 0 2px 4px rgba(0, 0, 0, 0.4);
       }
       .preset-grid {
         display: grid;
@@ -3630,6 +5430,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         color: #fbbf24 !important;
         box-shadow: 0 0 15px rgba(245, 158, 11, 0.35) !important;
       }
+      .cooling-mode .preset-btn.active.comfort {
+        background: rgba(14, 165, 233, 0.2) !important;
+        border-color: #38bdf8 !important;
+        color: #38bdf8 !important;
+        box-shadow: 0 0 15px rgba(56, 189, 248, 0.35) !important;
+      }
       .preset-btn.active.sleep {
         background: rgba(99, 102, 241, 0.2) !important;
         border-color: #6366f1 !important;
@@ -3642,6 +5448,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         color: #f87171 !important;
         box-shadow: 0 0 15px rgba(239, 68, 68, 0.35) !important;
       }
+      .cooling-mode .preset-btn.active.away {
+        background: rgba(100, 116, 139, 0.2) !important;
+        border-color: #94a3b8 !important;
+        color: #cbd5e1 !important;
+        box-shadow: 0 0 15px rgba(100, 116, 139, 0.35) !important;
+      }
       .preset-btn ha-icon {
         --mdc-icon-size: 22px;
         color: inherit;
@@ -3651,38 +5463,149 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         font-weight: 700;
         letter-spacing: 0.3px;
       }
+      .priority-wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .priority-label {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: #94a3b8;
+        white-space: nowrap;
+      }
+      
+      .summer-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        color: #38bdf8;
+        padding: 4px 12px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        height: 28px;
+        box-sizing: border-box;
+      }
+
+      .priority-segmented {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        background: rgba(15, 23, 42, 0.7);
+        padding: 3px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        flex: 1;
+        justify-content: space-between;
+      }
+      .priority-btn {
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 4px 8px;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        text-align: center;
+        flex: 1;
+        white-space: nowrap;
+      }
+      .priority-btn:hover {
+        color: #ffffff;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .priority-btn.active {
+        color: #ffffff;
+        background: #f97316;
+        box-shadow: 0 2px 8px rgba(249, 115, 22, 0.4);
+      }
+      .priority-btn.active.electric {
+        background: #38bdf8;
+        box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4);
+      }
+      .priority-btn.active.combined {
+        background: #fcd34d;
+        color: #0f172a;
+        box-shadow: 0 2px 8px rgba(252, 211, 77, 0.4);
+      }
+      .priority-btn.active.hybrid {
+        background: #10b981;
+        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4);
+      }
+
     `;
 
     this.shadowRoot.innerHTML = `
       <style>${styleContent}</style>
-      <ha-card>
+      <ha-card id="preset-card-container">
         <div class="header">
-          <span id="title">PRESET GLOBALE</span>
+          <div class="header-left">
+            <div class="priority-segmented" id="priority-segmented">
+              <button class="priority-btn" data-priority="auto" id="pbtn-auto" title="Auto">Auto</button>
+              <button class="priority-btn" data-priority="hybrid" id="pbtn-hybrid" title="${getTranslation(this._hass, 'prio_hybrid_title') || 'Ibrido'}">${getTranslation(this._hass, 'prio_hybrid') || 'Ibrido'}</button>
+              <button class="priority-btn" data-priority="combined" id="pbtn-combined" title="${getTranslation(this._hass, 'prio_combined_title') || 'Combinato'}">${getTranslation(this._hass, 'prio_combined') || 'Combinato'}</button>
+              <button class="priority-btn" data-priority="electric_only" id="pbtn-electric" title="${getTranslation(this._hass, 'prio_electric_title') || 'Elettrico'}">${getTranslation(this._hass, 'prio_electric') || 'Elettrico'}</button>
+              <button class="priority-btn" data-priority="gas_only" id="pbtn-gas" title="Gas">Gas</button>
+            </div>
+            <div class="summer-indicator" id="summer-indicator" style="display: none;">
+              <ha-icon icon="mdi:snowflake" style="--mdc-icon-size: 15px; color: #38bdf8;"></ha-icon>
+              <span id="summer-indicator-label">${getTranslation(this._hass, 'electric_cooling') || 'Raffrescamento Elettrico'}</span>
+            </div>
+          </div>
+          <div class="mode-switch-wrap heat" id="btn-mode-toggle" role="switch" aria-checked="false" title="${getTranslation(this._hass, 'toggle_season_title') || 'Commuta Riscaldamento / Raffrescamento'}">
+            <span class="mode-switch-label" id="mode-toggle-label">${getTranslation(this._hass, 'master_mode_heat') || 'Caldo'}</span>
+            <div class="mode-switch-track">
+              <ha-icon class="track-icon fire" icon="mdi:fire"></ha-icon>
+              <ha-icon class="track-icon snow" icon="mdi:snowflake"></ha-icon>
+              <div class="mode-switch-thumb">
+                <ha-icon id="mode-toggle-icon" icon="mdi:fire"></ha-icon>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="preset-grid">
           <div class="preset-btn" data-preset="manual" id="btn-manual">
             <ha-icon icon="mdi:power"></ha-icon>
-            <span class="preset-label">Manuale</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_manual') || 'Manuale'}</span>
           </div>
           <div class="preset-btn" data-preset="eco" id="btn-eco">
             <ha-icon icon="mdi:leaf"></ha-icon>
-            <span class="preset-label">Eco</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_eco') || 'Eco'}</span>
           </div>
           <div class="preset-btn" data-preset="comfort" id="btn-comfort">
             <ha-icon icon="mdi:sofa"></ha-icon>
-            <span class="preset-label">Comfort</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_comfort') || 'Comfort'}</span>
           </div>
           <div class="preset-btn" data-preset="sleep" id="btn-sleep">
             <ha-icon icon="mdi:bed"></ha-icon>
-            <span class="preset-label">${getTranslation(this._hass, 'preset_sleep') || 'Sleep'}</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_sleep') || 'Notte'}</span>
           </div>
           <div class="preset-btn" data-preset="away" id="btn-away">
             <ha-icon icon="mdi:car"></ha-icon>
-            <span class="preset-label">${getTranslation(this._hass, 'preset_away') || 'Away'}</span>
+            <span class="preset-label">${getTranslation(this._hass, 'preset_away') || 'Fuori Casa'}</span>
           </div>
         </div>
       </ha-card>
     `;
+
+    const modeBtn = this.shadowRoot.querySelector('#btn-mode-toggle');
+    if (modeBtn) {
+      modeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleMasterMode();
+      });
+    }
 
     const buttons = this.shadowRoot.querySelectorAll('.preset-btn');
     buttons.forEach(btn => {
@@ -3690,6 +5613,44 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         const preset = btn.getAttribute('data-preset');
         this.selectPreset(preset);
       });
+    });
+
+    const pBtns = this.shadowRoot.querySelectorAll('.priority-btn');
+    pBtns.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const prio = btn.getAttribute('data-priority');
+        this.selectHeatPriority(prio);
+      });
+    });
+  }
+
+  toggleMasterMode() {
+    if (!this._hass) return;
+    const currentMode = getMasterHVACMode(this._hass);
+    const newMode = (currentMode === 'cool') ? 'heat' : 'cool';
+
+    const modeEntity = findMasterOperationModeEntity(this._hass);
+    if (modeEntity) {
+      this._hass.callService("select", "select_option", {
+        entity_id: modeEntity,
+        option: newMode
+      });
+    } else {
+      this._hass.callService("multizone_thermostat", "set_master_operation_mode", {
+        operation_mode: newMode
+      });
+    }
+  }
+
+  selectHeatPriority(priority) {
+    if (!this._hass) return;
+    const priorityEntity = typeof findHeatSourcePriorityEntity === 'function' ? findHeatSourcePriorityEntity(this._hass) : null;
+    if (!priorityEntity) return;
+
+    this._hass.callService("select", "select_option", {
+      entity_id: priorityEntity,
+      option: priority
     });
   }
 
@@ -3709,6 +5670,97 @@ class MultizoneThermostatPresetCard extends HTMLElement {
 
   updateCard() {
     if (!this._hass || !this._hass.states) return;
+
+    // 1. Update Master Mode Toggle (Heat vs Cool)
+    const masterMode = getMasterHVACMode(this._hass);
+    const isCool = (masterMode === 'cool');
+
+    const card = this.shadowRoot.querySelector('#preset-card-container');
+    const modeBtn = this.shadowRoot.querySelector('#btn-mode-toggle');
+    const modeIcon = this.shadowRoot.querySelector('#mode-toggle-icon');
+    const modeLabel = this.shadowRoot.querySelector('#mode-toggle-label');
+
+    // Dynamic i18n refresh for header labels
+    const pHybrid = this.shadowRoot.querySelector('#pbtn-hybrid');
+    if (pHybrid) {
+      pHybrid.textContent = getTranslation(this._hass, 'prio_hybrid') || 'Hybrid';
+      pHybrid.title = getTranslation(this._hass, 'prio_hybrid_title') || 'Hybrid';
+    }
+    const pCombined = this.shadowRoot.querySelector('#pbtn-combined');
+    if (pCombined) {
+      pCombined.textContent = getTranslation(this._hass, 'prio_combined') || 'Combined';
+      pCombined.title = getTranslation(this._hass, 'prio_combined_title') || 'Combined';
+    }
+    const pElectric = this.shadowRoot.querySelector('#pbtn-electric');
+    if (pElectric) {
+      pElectric.textContent = getTranslation(this._hass, 'prio_electric') || 'Electric';
+      pElectric.title = getTranslation(this._hass, 'prio_electric_title') || 'Electric';
+    }
+    const summerLbl = this.shadowRoot.querySelector('#summer-indicator-label');
+    if (summerLbl) summerLbl.textContent = getTranslation(this._hass, 'electric_cooling') || 'Electric Cooling';
+    if (modeBtn) modeBtn.title = getTranslation(this._hass, 'toggle_season_title') || 'Switch Heating / Cooling';
+
+    if (card) {
+      if (isCool) {
+        card.classList.add('cooling-mode');
+      } else {
+        card.classList.remove('cooling-mode');
+      }
+    }
+
+    if (modeBtn) {
+      modeBtn.setAttribute('aria-checked', isCool ? 'true' : 'false');
+      if (isCool) {
+        modeBtn.classList.remove('heat');
+        modeBtn.classList.add('cool');
+        if (modeIcon) {
+          modeIcon.icon = "mdi:snowflake";
+          modeIcon.style.color = "#38bdf8";
+        }
+        if (modeLabel) modeLabel.textContent = getTranslation(this._hass, 'master_mode_cool') || 'Freddo';
+      } else {
+        modeBtn.classList.remove('cool');
+        modeBtn.classList.add('heat');
+        if (modeIcon) {
+          modeIcon.icon = "mdi:fire";
+          modeIcon.style.color = "#fb923c";
+        }
+        if (modeLabel) modeLabel.textContent = getTranslation(this._hass, 'master_mode_heat') || 'Caldo';
+      }
+    }
+
+    // 2. Update Heat Source Priority Selector in Header
+    const prioritySegmented = this.shadowRoot.querySelector('#priority-segmented');
+    const summerIndicator = this.shadowRoot.querySelector('#summer-indicator');
+    if (prioritySegmented && summerIndicator) {
+      if (isCool) {
+        prioritySegmented.style.display = 'none';
+        summerIndicator.style.display = 'inline-flex';
+      } else {
+        prioritySegmented.style.display = 'flex';
+        summerIndicator.style.display = 'none';
+
+        const priorityEntity = typeof findHeatSourcePriorityEntity === 'function' ? findHeatSourcePriorityEntity(this._hass) : null;
+        let currentPriority = 'auto';
+        if (priorityEntity && this._hass.states[priorityEntity]) {
+          currentPriority = this._hass.states[priorityEntity].state;
+        }
+
+        const pBtns = this.shadowRoot.querySelectorAll('.priority-btn');
+        pBtns.forEach(btn => {
+          const prio = btn.getAttribute('data-priority');
+          btn.classList.remove('active', 'electric', 'combined', 'hybrid');
+          if (prio === currentPriority) {
+            btn.classList.add('active');
+            if (prio === 'electric_only') btn.classList.add('electric');
+            else if (prio === 'combined') btn.classList.add('combined');
+            else if (prio === 'hybrid') btn.classList.add('hybrid');
+          }
+        });
+      }
+    }
+
+    // 2. Update Active Preset
     const entityId = this.presetEntity;
     if (!entityId) return;
 
@@ -3750,6 +5802,13 @@ class MultizoneThermostatPresetCardEditor extends HTMLElement {
     }
   }
 
+  disconnectedCallback() {
+    if (this._discoverTimer) {
+      clearTimeout(this._discoverTimer);
+      this._discoverTimer = null;
+    }
+  }
+
   configChanged(newConfig) {
     const event = new Event("config-changed", {
       bubbles: true,
@@ -3781,7 +5840,9 @@ class MultizoneThermostatPresetCardEditor extends HTMLElement {
       currentEntity = findPresetEntity(this._hass) || '';
       if (currentEntity) {
         // Defer the config change slightly to let the editor finish rendering
-        setTimeout(() => {
+        if (this._discoverTimer) clearTimeout(this._discoverTimer);
+        this._discoverTimer = setTimeout(() => {
+          this._discoverTimer = null;
           this._config = { ...this._config, entity: currentEntity };
           this.configChanged(this._config);
         }, 100);
@@ -3931,11 +5992,13 @@ function openMzStandaloneModal(type, hass) {
   const titleEl = document.createElement('div');
   titleEl.style.cssText = 'font-size: 1.2rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px;';
   titleEl.innerHTML = type === 'scheduler'
-    ? '<ha-icon icon="mdi:calendar-clock" style="color:#38bdf8;"></ha-icon> <span>Programmazione Fasce Orarie</span>'
-    : '<ha-icon icon="mdi:chart-box-outline" style="color:#10b981;"></ha-icon> <span>Diagnostica & Impianto</span>';
+    ? `<ha-icon icon="mdi:calendar-clock" style="color:#38bdf8;"></ha-icon> <span>${getTranslation(hass, 'sched_modal_title') || 'Weekly Schedule'}</span>`
+    : (type === 'telemetry'
+      ? `<ha-icon icon="mdi:chart-areaspline" style="color:#38bdf8;"></ha-icon> <span>${getTranslation(hass, 'tel_title') || 'Telemetry & Charts'}</span>`
+      : `<ha-icon icon="mdi:chart-box-outline" style="color:#10b981;"></ha-icon> <span>${getTranslation(hass, 'diag_modal_title') || 'Plant & Diagnostics'}</span>`);
 
   const closeBtn = document.createElement('button');
-  closeBtn.innerHTML = '✕ Chiudi';
+  closeBtn.innerHTML = `✕ ${getTranslation(hass, 'close_btn') || 'Close'}`;
   closeBtn.style.cssText = [
     'background: rgba(255, 255, 255, 0.14)',
     'color: #ffffff',
@@ -3954,11 +6017,10 @@ function openMzStandaloneModal(type, hass) {
     closeMzStandaloneModal();
   };
 
-  const keyHandler = (e) => {
+  _mzStandaloneKeyHandler = (e) => {
     if (e.key === 'Escape') dismissModal();
   };
-  _mzStandaloneKeyHandler = keyHandler;
-  window.addEventListener('keydown', keyHandler);
+  window.addEventListener('keydown', _mzStandaloneKeyHandler);
   closeBtn.addEventListener('click', dismissModal);
 
   topBar.appendChild(titleEl);
@@ -3968,11 +6030,13 @@ function openMzStandaloneModal(type, hass) {
   let innerCard;
   if (type === 'scheduler') {
     innerCard = document.createElement('multizone-thermostat-scheduler-card');
+  } else if (type === 'telemetry') {
+    innerCard = document.createElement('multizone-thermostat-telemetry-card');
   } else {
     innerCard = document.createElement('multizone-thermostat-plant-card');
   }
   if (typeof innerCard.setConfig === 'function') {
-    innerCard.setConfig({ border_radius: '16px' });
+    innerCard.setConfig({ border_radius: '16px', is_modal: (type === 'telemetry') });
   }
   if (effectiveHass) {
     innerCard.hass = effectiveHass;
@@ -4085,6 +6149,10 @@ function navigateOrFallbackModal(hostEl, targetPath, onFallback) {
         fullPath = `${dashboardBase}/${p}`;
         return true;
       }
+      if ((normalizedPath === 'telemetria' || normalizedPath === 'telemetry') && stratType.includes('multizone-thermostat-telemetry')) {
+        fullPath = `${dashboardBase}/${p}`;
+        return true;
+      }
       return false;
     });
 
@@ -4114,7 +6182,9 @@ function navigateOrFallbackModal(hostEl, targetPath, onFallback) {
 }
 
 function navigateToLovelaceView(viewSlug) {
-  const type = (viewSlug === 'programmazione' || viewSlug === 'schedulatore') ? 'scheduler' : 'diagnostics';
+  const type = (viewSlug === 'programmazione' || viewSlug === 'schedulatore')
+    ? 'scheduler'
+    : ((viewSlug === 'telemetria' || viewSlug === 'telemetry') ? 'telemetry' : 'diagnostics');
   navigateOrFallbackModal(document.body, viewSlug, () => openMzStandaloneModal(type, null));
 }
 
@@ -4324,7 +6394,7 @@ class MultizoneThermostatScheduleSummaryCard extends HTMLElement {
           <div class="icon-box" id="icon-box">
             <ha-icon icon="mdi:calendar-clock"></ha-icon>
           </div>
-          <div class="badge-title">Programmazione</div>
+          <div class="badge-title" id="sched-badge-title">${getTranslation(this._hass, 'sched_nav_title') || 'Scheduling'}</div>
           <div class="badge-pill" id="pill">
             <span class="badge-dot" id="dot"></span>
             <span id="label">In Pausa</span>
@@ -4351,6 +6421,8 @@ class MultizoneThermostatScheduleSummaryCard extends HTMLElement {
 
   updateCard() {
     if (!this._hass || !this._rendered) return;
+    const titleEl = this.shadowRoot.getElementById('sched-badge-title');
+    if (titleEl) titleEl.textContent = getTranslation(this._hass, 'sched_nav_title') || 'Scheduling';
     const pill = this.shadowRoot.getElementById('pill');
     const label = this.shadowRoot.getElementById('label');
     const dot = this.shadowRoot.getElementById('dot');
@@ -4591,10 +6663,10 @@ class MultizoneThermostatHealthSummaryCard extends HTMLElement {
           <div class="icon-box" id="icon-box">
             <ha-icon icon="mdi:shield-check"></ha-icon>
           </div>
-          <div class="badge-title">Diagnostica</div>
+          <div class="badge-title" id="diag-badge-title">${getTranslation(this._hass, 'diag_nav_title') || 'Diagnostics'}</div>
           <div class="badge-pill" id="pill">
             <span class="badge-dot" id="dot"></span>
-            <span id="label">Sistema OK</span>
+            <span id="label">${getTranslation(this._hass, 'system_ok') || 'System OK'}</span>
           </div>
         </div>
       </ha-card>
@@ -4618,6 +6690,8 @@ class MultizoneThermostatHealthSummaryCard extends HTMLElement {
 
   updateCard() {
     if (!this._hass || !this._rendered) return;
+    const titleEl = this.shadowRoot.getElementById('diag-badge-title');
+    if (titleEl) titleEl.textContent = getTranslation(this._hass, 'diag_nav_title') || 'Diagnostics';
     const pill = this.shadowRoot.getElementById('pill');
     const label = this.shadowRoot.getElementById('label');
     const dot = this.shadowRoot.getElementById('dot');
@@ -4639,14 +6713,14 @@ class MultizoneThermostatHealthSummaryCard extends HTMLElement {
     }
 
     if (hasAnomaly) {
-      label.textContent = 'Allarme';
+      label.textContent = getTranslation(this._hass, 'fault_detected') || 'Alert';
       pill.style.background = 'rgba(239, 68, 68, 0.18)';
       pill.style.color = '#ef4444';
       pill.style.borderColor = 'rgba(239, 68, 68, 0.4)';
       if (dot) dot.style.background = '#ef4444';
       if (iconBox) iconBox.style.color = '#ef4444';
     } else {
-      label.textContent = 'Sistema Ok';
+      label.textContent = getTranslation(this._hass, 'system_ok') || 'System OK';
       pill.style.background = 'rgba(16, 185, 129, 0.15)';
       pill.style.color = '#10b981';
       pill.style.borderColor = 'rgba(16, 185, 129, 0.35)';
@@ -4909,7 +6983,11 @@ class MultizoneThermostatPlantCard extends HTMLElement {
   render() {
     const style = document.createElement('style');
     style.textContent = `
+      :host {
+        display: block;
+      }
       ha-card {
+        display: block;
         background: var(--ha-card-background, var(--card-background-color, rgba(30, 41, 59, 0.7)));
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
@@ -4981,6 +7059,11 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         background: rgba(239, 68, 68, 0.15);
         color: #f87171;
         border: 1px solid rgba(239, 68, 68, 0.3);
+      }
+      .status-neutral {
+        background: rgba(148, 163, 184, 0.15);
+        color: #94a3b8;
+        border: 1px solid rgba(148, 163, 184, 0.3);
       }
       .status-dot {
         width: 8px;
@@ -5079,6 +7162,25 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         align-items: center;
         gap: 8px;
       }
+      .plant-charts-btn {
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.38);
+        color: #7dd3fc;
+        border-radius: 9999px;
+        padding: 6px 13px;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.18s ease;
+      }
+      .plant-charts-btn:hover {
+        background: rgba(56, 189, 248, 0.28);
+        color: #ffffff;
+        transform: translateY(-1px);
+      }
     `;
 
     const t = (k) => getTranslation(this._hass, k);
@@ -5094,9 +7196,15 @@ class MultizoneThermostatPlantCard extends HTMLElement {
             <div class="subtitle-text" id="plant-sub">${t('plant_health_sub')}</div>
           </div>
         </div>
-        <div class="status-badge status-optimal" id="health-badge">
-          <span class="status-dot"></span>
-          <span id="health-text">${t('optimal')}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="plant-charts-btn" id="plant-charts-btn">
+            <ha-icon icon="mdi:chart-areaspline" style="--mdc-icon-size: 16px;"></ha-icon>
+            <span id="plant-charts-label">${t('tel_open_charts_btn')}</span>
+          </button>
+          <div class="status-badge status-optimal" id="health-badge">
+            <span class="status-dot"></span>
+            <span id="health-text">${t('optimal')}</span>
+          </div>
         </div>
       </div>
 
@@ -5132,24 +7240,24 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         </div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(75px, 1fr)); gap: 10px;">
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_pressure')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-pressure-label">${t('ot_pressure')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-pressure-val">-- bar</div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_flow_temp')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-flow-label">${t('ot_flow_temp')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-flow-val">--°C</div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_return_temp')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-return-label">${t('ot_return_temp')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-return-val">--°C</div>
             <div style="font-size: 10px; font-weight: 600;" id="ot-condense-eval"></div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_modulation')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-mod-label">${t('ot_modulation')}</div>
             <div style="font-size: 16px; font-weight: 800;" id="ot-mod-val">--%</div>
           </div>
           <div>
-            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);">${t('ot_flame_status')}</div>
+            <div style="font-size: 11px; color: var(--secondary-text-color, #94a3b8);" id="ot-flame-label">${t('ot_flame_status')}</div>
             <div style="font-size: 14px; font-weight: 700;" id="ot-flame-val">${t('ot_flame_off')}</div>
           </div>
         </div>
@@ -5166,6 +7274,14 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
     this.shadowRoot.appendChild(style);
     this.shadowRoot.appendChild(card);
+    const chartsBtn = this.shadowRoot.getElementById('plant-charts-btn');
+    if (chartsBtn) {
+      chartsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        try { sessionStorage.setItem('mz_telemetry_target', 'plant'); } catch (err) {}
+        navigateOrFallbackModal(this, 'telemetria', () => openMzStandaloneModal('telemetry', this._hass));
+      });
+    }
     this._rendered = true;
   }
 
@@ -5175,6 +7291,27 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
     try {
       const t = (k) => getTranslation(this._hass, k);
+      const labelMap = {
+        'plant-charts-label': 'tel_open_charts_btn',
+        'plant-title': 'plant_health_title',
+        'plant-sub': 'plant_health_sub',
+        'cycles-label': 'cycles_label',
+        'cycles-unit': 'cycles_unit',
+        'runtime-label': 'runtime_24h',
+        'runtime-unit': 'hours',
+        'runtime-sub': 'runtime_sub',
+        'ot-telemetry-title': 'ot_telemetry',
+        'ot-pressure-label': 'ot_pressure',
+        'ot-flow-label': 'ot_flow_temp',
+        'ot-return-label': 'ot_return_temp',
+        'ot-mod-label': 'ot_modulation',
+        'ot-flame-label': 'ot_flame_status',
+        'alert-title-text': 'all_circuits_ok',
+      };
+      for (const [elId, tKey] of Object.entries(labelMap)) {
+        const lblEl = this.shadowRoot.getElementById(elId);
+        if (lblEl) lblEl.innerText = t(tKey);
+      }
       let healthEntity = this._config.health_entity;
       let cyclesEntity = this._config.cycles_entity;
       let runtimeEntity = this._config.runtime_entity;
@@ -5212,47 +7349,74 @@ class MultizoneThermostatPlantCard extends HTMLElement {
       const alertBox = this.shadowRoot.getElementById('alert-box');
       const alertDesc = this.shadowRoot.getElementById('alert-desc');
 
-      const statusVal = healthState ? healthState.state : "Optimal";
+      const isHealthUnavailable = !healthState || ['unavailable', 'unknown'].includes(healthState.state);
+      const statusVal = isHealthUnavailable ? null : healthState.state;
       const isCritical = statusVal === "Critical" || statusVal === "Critico";
       const isWarning = statusVal === "Warning" || statusVal === "Attenzione";
       const isOptimal = statusVal === "Optimal" || statusVal === "Ottimale";
       if (healthBadge && healthText) {
-        if (isCritical) {
+        if (isHealthUnavailable) {
+          healthText.innerText = "--";
+          healthBadge.className = "status-badge status-neutral";
+        } else if (isCritical) {
           healthText.innerText = t('critical');
           healthBadge.className = "status-badge status-critical";
         } else if (isWarning) {
           healthText.innerText = t('warning');
           healthBadge.className = "status-badge status-warning";
-        } else {
+        } else if (isOptimal) {
           healthText.innerText = t('optimal');
           healthBadge.className = "status-badge status-optimal";
+        } else {
+          healthText.innerText = statusVal;
+          healthBadge.className = "status-badge status-neutral";
         }
       }
 
-      if (cyclesVal && cyclesState) {
-        const c = parseFloat(cyclesState.state) || 0;
-        cyclesVal.innerText = c.toFixed(1);
-        if (cyclesSub) {
-          if (c <= 3.5) {
-            cyclesSub.innerText = t('wear_low');
-            cyclesSub.style.color = "#34d399";
-          } else if (c <= 5.0) {
-            cyclesSub.innerText = t('wear_moderate');
-            cyclesSub.style.color = "#fbbf24";
+      if (cyclesVal) {
+        if (cyclesState && !['unavailable', 'unknown'].includes(cyclesState.state)) {
+          const c = parseFloat(cyclesState.state);
+          if (!isNaN(c)) {
+            cyclesVal.innerText = c.toFixed(1);
+            if (cyclesSub) {
+              if (c <= 3.5) {
+                cyclesSub.innerText = t('wear_low');
+                cyclesSub.style.color = "#34d399";
+              } else if (c <= 5.0) {
+                cyclesSub.innerText = t('wear_moderate');
+                cyclesSub.style.color = "#fbbf24";
+              } else {
+                cyclesSub.innerText = t('wear_high');
+                cyclesSub.style.color = "#f87171";
+              }
+            }
           } else {
-            cyclesSub.innerText = t('wear_high');
-            cyclesSub.style.color = "#f87171";
+            cyclesVal.innerText = "--";
+            if (cyclesSub) {
+              cyclesSub.innerText = "--";
+              cyclesSub.style.color = "#94a3b8";
+            }
+          }
+        } else {
+          cyclesVal.innerText = "--";
+          if (cyclesSub) {
+            cyclesSub.innerText = "--";
+            cyclesSub.style.color = "#94a3b8";
           }
         }
       }
 
-      if (runtimeVal && runtimeState) {
-        const r = parseFloat(runtimeState.state) || 0;
-        runtimeVal.innerText = r.toFixed(1);
+      if (runtimeVal) {
+        if (runtimeState && !['unavailable', 'unknown'].includes(runtimeState.state)) {
+          const r = parseFloat(runtimeState.state);
+          runtimeVal.innerText = !isNaN(r) ? r.toFixed(1) : "--";
+        } else {
+          runtimeVal.innerText = "--";
+        }
       }
 
       if (alertBox && alertDesc) {
-        const hasAnomaly = anomalyState ? anomalyState.state === "on" : !isOptimal;
+        const hasAnomaly = anomalyState ? anomalyState.state === "on" : (!isHealthUnavailable && !isOptimal);
         if (hasAnomaly && healthState && healthState.attributes && healthState.attributes.anomalies && healthState.attributes.anomalies.length > 0) {
           alertBox.className = "alert-box alert-err";
           const items = healthState.attributes.anomalies.map(a => `• <b>${escapeHtml(a.zone)}</b>: ${escapeHtml(a.description)}`).join('<br>');
@@ -5295,7 +7459,8 @@ class MultizoneThermostatPlantCard extends HTMLElement {
                           (ot.flow_temp !== undefined && ot.flow_temp !== null ? ot.flow_temp : ot.water_flow_temperature);
           if (flowVal !== null && flowVal !== undefined && flowVal !== "") {
             const num = parseFloat(flowVal);
-            const displayVal = !isNaN(num) ? (Number.isInteger(num) ? num : num.toFixed(1)) : flowVal;
+            const conv = !isNaN(num) ? celsiusToDisplay(num, this._hass) : NaN;
+            const displayVal = !isNaN(conv) ? (Number.isInteger(conv) ? conv : conv.toFixed(1)) : escapeHtml(flowVal);
             otFlow.innerText = `${displayVal}${getTempUnit(this._hass)}`;
           } else {
             otFlow.innerText = '--' + getTempUnit(this._hass);
@@ -5304,7 +7469,10 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
         if (otReturn) {
           if (ot.return_temperature !== null && ot.return_temperature !== undefined) {
-            otReturn.innerText = `${ot.return_temperature}${getTempUnit(this._hass)}`;
+            const rNum = parseFloat(ot.return_temperature);
+            const rConv = !isNaN(rNum) ? celsiusToDisplay(rNum, this._hass) : NaN;
+            const rDisplay = !isNaN(rConv) ? (Number.isInteger(rConv) ? rConv : rConv.toFixed(1)) : ot.return_temperature;
+            otReturn.innerText = `${rDisplay}${getTempUnit(this._hass)}`;
             if (otCondense) {
               if (ot.condensing_optimal) {
                 otCondense.innerText = t('ot_condensing_ok');
@@ -5549,6 +7717,25 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
         gap: 8px;
         font-weight: 600;
       }
+      .zone-charts-btn {
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.38);
+        color: #7dd3fc;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 0.78em;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-right: 8px;
+        transition: all 0.15s ease;
+      }
+      .zone-charts-btn:hover {
+        background: rgba(56, 189, 248, 0.28);
+        color: #ffffff;
+      }
       .pulse-dot {
         width: 8px;
         height: 8px;
@@ -5558,9 +7745,10 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       .pulse-red { background: #ef4444; animation: blink 1s infinite; }
       @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
       .pid-panel {
-        margin-top: 12px;
-        background: var(--secondary-background-color, rgba(15, 23, 42, 0.35));
-        border: 1px solid var(--divider-color, rgba(148, 163, 184, 0.16));
+        margin-top: 10px;
+        margin-bottom: 10px;
+        background: rgba(15, 23, 42, 0.38);
+        border: 1px solid rgba(148, 163, 184, 0.16);
         border-radius: 12px;
         padding: 10px 12px;
       }
@@ -5837,7 +8025,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           <span class="stat-eval" id="retention-eval" style="color: #38bdf8;">--</span>
         </div>
 
-        <div class="stat-box">
+        <div class="stat-box" id="sizing-box">
           <span class="stat-label" id="sizing-label">${t('sizing_label')}</span>
           <div>
             <span class="stat-val" id="sizing-val">--</span>
@@ -5846,7 +8034,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
         </div>
       </div>
 
-      <div class="pid-panel">
+      <div class="pid-panel" id="pid-panel">
         <div class="pid-header">
           <div class="pid-title-row">
             <span id="pid-section-title">${t('pid_section_title')}</span>
@@ -5885,6 +8073,10 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           <span class="pulse-dot pulse-green" id="valve-dot"></span>
           <span id="valve-text">${t('valve_ok')}</span>
         </div>
+        <button type="button" class="zone-charts-btn" id="zone-charts-btn" title="${t('tel_zone_charts_btn')}">
+          <ha-icon icon="mdi:chart-areaspline" style="--mdc-icon-size: 15px;"></ha-icon>
+          <span id="zone-charts-label">${t('tel_zone_charts_btn')}</span>
+        </button>
         <div class="battery-status" id="battery-status" style="display:flex; align-items:center; gap: 4px; font-weight:600;">
           <ha-icon icon="mdi:battery" id="battery-icon" style="--mdc-icon-size: 18px;"></ha-icon>
           <span id="battery-text">--%</span>
@@ -5937,6 +8129,18 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
     this._activePidParam = null;
     this._modalMode = null;
     this._pidEditAction = 'manual';
+
+    const chartsBtn = this.shadowRoot.getElementById('zone-charts-btn');
+    if (chartsBtn) {
+      chartsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const targetId = this._resolvedZoneId || (this._config && this._config.entity);
+        if (targetId) {
+          try { sessionStorage.setItem('mz_telemetry_target', targetId); } catch (err) {}
+        }
+        navigateOrFallbackModal(this, 'telemetria', () => openMzStandaloneModal('telemetry', this._hass));
+      });
+    }
 
     const closeModal = () => {
       const backdrop = this.shadowRoot.getElementById('pid-modal-backdrop');
@@ -6016,10 +8220,18 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           return;
         }
         if (this._modalMode === 'restore_backup') {
-          await this._hass.callService('multizone_thermostat', 'restore_autotune', {
-            climate_entity: this._config.entity,
-          });
-          closeModal();
+          try {
+            await this._hass.callService('multizone_thermostat', 'restore_autotune', {
+              climate_entity: this._config.entity,
+            });
+            closeModal();
+          } catch (err) {
+            const warnEl = this.shadowRoot.getElementById('pid-modal-warn');
+            if (warnEl) {
+              warnEl.style.display = 'block';
+              warnEl.textContent = (err && err.message) || String(err) || 'Service error';
+            }
+          }
           return;
         }
         if (this._modalMode === 'edit' && this._activePidParam) {
@@ -6246,67 +8458,127 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       const climateState = this._hass.states[climateId];
       if (!climateState) return;
 
-      let title = this._config.title || climateState.attributes.friendly_name || climateId;
-      title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
-      let slug = climateId.replace("climate.multizone_thermostat_", "").replace("climate.", "");
+      const entityAttrs = climateState.attributes || {};
+      const zoneRole = entityAttrs.zone_role || 'hydronic';
+      const isDiagnostic = zoneRole === 'diagnostic_only';
+      const isIndependent = zoneRole === 'independent';
+      const canonicalZoneId = entityAttrs.zone_id || climateId;
+      this._resolvedZoneId = canonicalZoneId;
+      this._isDiagnosticZone = isDiagnostic;
+      this._isNonCentralRole = isDiagnostic || isIndependent;
 
-      const energyEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
-        k.startsWith('sensor.') && (k.includes('energy_class') || k.includes('classe_energetica')) && k.includes(slug)
+      let title = this._config.title || entityAttrs.zone_name || entityAttrs.friendly_name || climateId;
+      title = title
+        .replace(/^Virtual Thermostats VT /i, '')
+        .replace(/^Heating Zones(?: Zone)? /i, '')
+        .replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+      let slug = canonicalZoneId
+        .replace("climate.multizone_thermostat_", "")
+        .replace("climate.", "")
+        .replace("sensor.multizone_thermostat_", "")
+        .replace("sensor.", "");
+      const cleanSlug = slug.replace(/^zona_/, "");
+      const isSlugMatch = (id) => {
+        if (typeof isZoneEntityMatch === 'function') return isZoneEntityMatch(id, cleanSlug);
+        const objId = (id.includes('.') ? id.split('.')[1] : id).toLowerCase();
+        const cSlug = cleanSlug.toLowerCase();
+        let stripped = objId.replace(/^(multizone_thermostat_|zona_|zone_)/, '');
+        if (stripped === cSlug) return true;
+        const sfxs = ['_energy_class', '_classe_energetica', '_thermal_retention', '_tempo_ritenzione_termica', '_tempo_di_ritenzione_termica', '_radiator_sizing', '_dimensionamento_radiatore', '_anomaly', '_anomalia', '_passive_heat', '_apporto_passivo', '_battery', '_batteria', '_heating_rate', '_cooling_rate', '_thermal_loss', '_duty_cycle', '_mode', '_modalita_zona'];
+        for (const sfx of sfxs) {
+          if (stripped.endsWith(sfx) && stripped.slice(0, -sfx.length) === cSlug) return true;
+        }
+        return objId.endsWith('_' + cSlug) || objId.endsWith('_zona_' + cSlug);
+      };
+
+      let energyEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
+        k.startsWith('sensor.') && (k.includes('energy_class') || k.includes('classe_energetica')) && isSlugMatch(k)
       );
+      if (!energyEntity && isDiagnostic && climateId.startsWith('sensor.')) {
+        energyEntity = climateId;
+      }
       const retentionEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
-        k.startsWith('sensor.') && (k.includes('thermal_retention') || k.includes('tempo_ritenzione_termica')) && k.includes(slug)
+        k.startsWith('sensor.') && (k.includes('thermal_retention') || k.includes('tempo_ritenzione_termica') || k.includes('tempo_di_ritenzione_termica')) && isSlugMatch(k)
       );
       const sizingEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
-        k.startsWith('sensor.') && (k.includes('radiator_sizing') || k.includes('dimensionamento_radiatore')) && k.includes(slug)
+        k.startsWith('sensor.') && (k.includes('radiator_sizing') || k.includes('dimensionamento_radiatore')) && isSlugMatch(k)
       );
-      const anomalyEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => k.startsWith('binary_sensor.') && k.includes('anomaly') && k.includes(slug));
+      const anomalyEntity = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => k.startsWith('binary_sensor.') && (k.includes('anomaly') || k.includes('anomalia')) && isSlugMatch(k));
 
       const titleEl = this.shadowRoot.getElementById('zone-title');
       const tempSubEl = this.shadowRoot.getElementById('temp-sub');
       const badgeEl = this.shadowRoot.getElementById('energy-badge');
       const modeBadge = this.shadowRoot.getElementById('zone-mode-badge');
+      const retentionLabel = this.shadowRoot.getElementById('retention-label');
+      const retentionUnit = this.shadowRoot.getElementById('retention-unit');
       const retentionVal = this.shadowRoot.getElementById('retention-val');
       const retentionEval = this.shadowRoot.getElementById('retention-eval');
+      const sizingLabel = this.shadowRoot.getElementById('sizing-label');
       const sizingVal = this.shadowRoot.getElementById('sizing-val');
       const sizingEval = this.shadowRoot.getElementById('sizing-eval');
+      const valveStatusLabel = this.shadowRoot.getElementById('valve-status-label');
       const valveDot = this.shadowRoot.getElementById('valve-dot');
       const valveText = this.shadowRoot.getElementById('valve-text');
       const batteryText = this.shadowRoot.getElementById('battery-text');
       const batteryIcon = this.shadowRoot.getElementById('battery-icon');
 
+      const sizingBox = this.shadowRoot.getElementById('sizing-box');
+      if (sizingBox) sizingBox.style.display = isDiagnostic ? 'none' : '';
+      const pidPanel = this.shadowRoot.getElementById('pid-panel');
+      if (pidPanel) pidPanel.style.display = isDiagnostic ? 'none' : '';
+
+      if (retentionLabel) retentionLabel.innerText = t('retention_label');
+      if (retentionUnit) retentionUnit.innerText = t('hours');
+      if (sizingLabel) sizingLabel.innerText = t('sizing_label');
+      if (valveStatusLabel) valveStatusLabel.innerText = t('valve_status');
+      const zoneChartsLbl = this.shadowRoot.getElementById('zone-charts-label');
+      if (zoneChartsLbl) zoneChartsLbl.innerText = t('tel_zone_charts_btn');
+
       // Robust determination of zone mode (primary, secondary, bypass)
       let zoneMode = "primary";
-      const switchEntity = autoDiscoverSwitch(this._hass, climateId);
-      if (switchEntity && this._hass.states[switchEntity]) {
-        const sState = this._hass.states[switchEntity];
-        if (switchEntity.startsWith("switch.")) {
-          zoneMode = (sState.state === "off") ? "bypass" : "primary";
+      const switchEntity = (isDiagnostic || isIndependent) ? null : autoDiscoverSwitch(this._hass, climateId);
+      if (!isDiagnostic && !isIndependent) {
+        if (switchEntity && this._hass.states[switchEntity]) {
+          const sState = this._hass.states[switchEntity];
+          if (switchEntity.startsWith("switch.")) {
+            zoneMode = (sState.state === "off") ? "bypass" : "primary";
+          } else {
+            zoneMode = sState.state || "primary";
+          }
+        } else if (entityAttrs.zone_mode) {
+          zoneMode = entityAttrs.zone_mode;
         } else {
-          zoneMode = sState.state || "primary";
-        }
-      } else if (climateState.attributes && climateState.attributes.zone_mode) {
-        zoneMode = climateState.attributes.zone_mode;
-      } else {
-        const selectObj = Object.values(this._hass.states).find(s => 
-          s.entity_id.startsWith('select.') && (
-            (s.attributes && s.attributes.climate_entity === climateId) ||
-            (s.entity_id.includes(slug) && (s.entity_id.includes('mode') || s.entity_id.includes('zone')))
-          )
-        );
-        if (selectObj && selectObj.state) {
-          zoneMode = selectObj.state;
+          const selectObj = Object.values(this._hass.states).find(s => 
+            s.entity_id && (s.entity_id.startsWith('select.') || s.entity_id.startsWith('switch.')) && (
+              (s.attributes && s.attributes.climate_entity === climateId) ||
+              (isSlugMatch(s.entity_id) && (s.entity_id.includes('mode') || s.entity_id.includes('zone') || s.entity_id.includes('modalita')))
+            )
+          );
+          if (selectObj && selectObj.state) {
+            zoneMode = selectObj.state;
+          }
         }
       }
 
       if (titleEl) titleEl.innerText = title;
 
       if (tempSubEl) {
-        const cur = climateState.attributes.current_temperature;
-        const tgt = climateState.attributes.temperature;
-        if (zoneMode === "bypass") {
-          tempSubEl.innerText = `${cur !== undefined ? cur : '--'}${getTempUnit(this._hass)} / (${t('bypassed_tag')})`;
+        if (isDiagnostic) {
+          const tsId = entityAttrs.temp_sensor;
+          const tsState = tsId ? this._hass.states[tsId] : null;
+          const rawTemp = tsState && !['unavailable', 'unknown'].includes(tsState.state) ? parseFloat(tsState.state) : NaN;
+          const curText = !isNaN(rawTemp) ? rawTemp.toFixed(1) : '--';
+          tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} • ${t('zone_role_diagnostic')}`;
         } else {
-          tempSubEl.innerText = `${cur !== undefined ? cur : '--'}${getTempUnit(this._hass)} / ${t('target')} ${tgt !== undefined ? tgt : '--'}${getTempUnit(this._hass)}`;
+          const cur = entityAttrs.current_temperature;
+          const tgt = entityAttrs.temperature;
+          const curText = (cur !== undefined && cur !== null) ? cur : '--';
+          const tgtText = (tgt !== undefined && tgt !== null) ? tgt : '--';
+          if (zoneMode === "bypass") {
+            tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} / (${t('bypassed_tag')})`;
+          } else {
+            tempSubEl.innerText = `${curText}${getTempUnit(this._hass)} / ${t('target')} ${tgtText}${getTempUnit(this._hass)}`;
+          }
         }
       }
 
@@ -6318,6 +8590,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           this._modeListenerAttached = true;
           modeBadge.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (this._isNonCentralRole) return;
             const activeSwitchEntity = this._currentSwitchEntity;
             const activeZoneMode = this._currentZoneMode || 'primary';
             if (!activeSwitchEntity) return;
@@ -6337,18 +8610,33 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           });
         }
 
-        if (zoneMode === "bypass") {
+        if (isDiagnostic) {
+          modeBadge.innerText = t('zone_role_diagnostic');
+          modeBadge.style.cursor = "default";
+          modeBadge.style.background = "rgba(139, 92, 246, 0.2)";
+          modeBadge.style.color = "#c4b5fd";
+          modeBadge.style.border = "1px solid rgba(139, 92, 246, 0.35)";
+        } else if (isIndependent) {
+          modeBadge.innerText = t('zone_role_independent');
+          modeBadge.style.cursor = "default";
+          modeBadge.style.background = "rgba(20, 184, 166, 0.2)";
+          modeBadge.style.color = "#5eead4";
+          modeBadge.style.border = "1px solid rgba(20, 184, 166, 0.35)";
+        } else if (zoneMode === "bypass") {
           modeBadge.innerText = t('bypassed_tag');
+          modeBadge.style.cursor = "pointer";
           modeBadge.style.background = "rgba(100, 116, 139, 0.25)";
           modeBadge.style.color = "#94a3b8";
           modeBadge.style.border = "1px solid rgba(148, 163, 184, 0.3)";
         } else if (zoneMode === "secondary") {
           modeBadge.innerText = t('secondary_tag');
+          modeBadge.style.cursor = "pointer";
           modeBadge.style.background = "rgba(168, 85, 247, 0.2)";
           modeBadge.style.color = "#c084fc";
           modeBadge.style.border = "1px solid rgba(168, 85, 247, 0.3)";
         } else {
           modeBadge.innerText = t('primary_tag');
+          modeBadge.style.cursor = "pointer";
           modeBadge.style.background = "rgba(59, 130, 246, 0.2)";
           modeBadge.style.color = "#60a5fa";
           modeBadge.style.border = "1px solid rgba(59, 130, 246, 0.3)";
@@ -6356,7 +8644,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       }
 
       const eState = energyEntity ? this._hass.states[energyEntity] : null;
-      const energyClass = eState ? eState.state : "--";
+      const energyClass = (eState && !['unavailable', 'unknown'].includes(eState.state)) ? eState.state : "--";
       const colors = {
         'A4': '#00873d', 'A': '#139f37', 'B': '#55b726', 'C': '#96c818',
         'D': '#e0d100', 'E': '#f39200', 'F': '#e64213', 'G': '#cb0019'
@@ -6386,7 +8674,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
 
       const rState = retentionEntity ? this._hass.states[retentionEntity] : null;
       if (retentionVal) {
-        if (rState) {
+        if (rState && !['unavailable', 'unknown'].includes(rState.state)) {
           const r = parseFloat(rState.state);
           retentionVal.innerText = isNaN(r) ? "--" : r.toFixed(1);
           if (retentionEval) {
@@ -6397,13 +8685,13 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           }
         } else {
           retentionVal.innerText = "--";
-          if (retentionEval) retentionEval.innerText = t('learning');
+          if (retentionEval) retentionEval.innerText = "--";
         }
       }
 
       const sState = sizingEntity ? this._hass.states[sizingEntity] : null;
       if (sizingVal) {
-        if (sState) {
+        if (sState && !['unavailable', 'unknown'].includes(sState.state)) {
           sizingVal.innerText = sState.state;
           if (sizingEval) {
             if (sState.state === "Optimal" || sState.state === "Ottimale") {
@@ -6423,7 +8711,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
         } else {
           sizingVal.innerText = "--";
           if (sizingEval) {
-            sizingEval.innerText = t('sizing_waiting');
+            sizingEval.innerText = "--";
             sizingEval.style.color = "#94a3b8";
           }
         }
@@ -6431,29 +8719,36 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
 
       const aState = anomalyEntity ? this._hass.states[anomalyEntity] : null;
       const passiveHeatSwitch = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => 
-        k.startsWith('switch.') && k.includes('passive_heat') && isZoneEntityMatch(k, slug)
+        k.startsWith('switch.') && (k.includes('passive_heat') || k.includes('apporto_passivo')) && isSlugMatch(k)
       );
       const swState = passiveHeatSwitch ? this._hass.states[passiveHeatSwitch] : null;
       const allowPassive = (swState && swState.state === 'on') || (climateState.attributes && climateState.attributes.allow_passive_heat);
 
       const valveStatusEl = this.shadowRoot.getElementById('valve-status');
       if (valveStatusEl) {
-        if (!this._valveListenerAttached) {
+        if (!isDiagnostic && !this._valveListenerAttached) {
           this._valveListenerAttached = true;
           valveStatusEl.style.cursor = 'pointer';
           valveStatusEl.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (this._isDiagnosticZone) return;
             const sw = this._hass && this._hass.states && Object.keys(this._hass.states).find(k => 
-              k.startsWith('switch.') && k.includes('passive_heat') && isZoneEntityMatch(k, slug)
+              k.startsWith('switch.') && (k.includes('passive_heat') || k.includes('apporto_passivo')) && isSlugMatch(k)
             );
             if (sw) {
               this._hass.callService('switch', 'toggle', { entity_id: sw });
             }
           });
         }
-        valveStatusEl.title = allowPassive 
-          ? getTranslation(this._hass, 'passive_heat_active_tooltip') 
-          : getTranslation(this._hass, 'passive_heat_inactive_tooltip');
+        if (isDiagnostic) {
+          valveStatusEl.style.cursor = 'default';
+          valveStatusEl.title = t('zone_role_diagnostic');
+        } else {
+          valveStatusEl.style.cursor = 'pointer';
+          valveStatusEl.title = allowPassive 
+            ? getTranslation(this._hass, 'passive_heat_active_tooltip') 
+            : getTranslation(this._hass, 'passive_heat_inactive_tooltip');
+        }
       }
 
       if (valveDot && valveText) {
@@ -6462,6 +8757,10 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           valveDot.className = "pulse-dot pulse-red";
           valveText.innerText = (aState.attributes && aState.attributes.details) || getTranslation(this._hass, 'anomaly_detected');
           valveText.style.color = "#f87171";
+        } else if (isDiagnostic) {
+          valveDot.className = "pulse-dot pulse-green";
+          valveText.innerText = t('zone_role_diagnostic');
+          valveText.style.color = "#c4b5fd";
         } else if (zoneMode === "bypass") {
           valveDot.className = "pulse-dot pulse-green";
           valveText.innerText = allowPassive ? `${t('valve_closed_bypass')} (${t('passive_heat_active')})` : t('valve_closed_bypass');
@@ -6503,8 +8802,9 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             return null;
           };
 
-          if (climateState.attributes && climateState.attributes.temperature_sensor) {
-            batVal = checkEntityBattery(climateState.attributes.temperature_sensor);
+          const tempSensorId = (climateState.attributes && (climateState.attributes.temp_sensor || climateState.attributes.temperature_sensor)) || null;
+          if (tempSensorId) {
+            batVal = checkEntityBattery(tempSensorId);
           }
           if (batVal === null && climateState.attributes && Array.isArray(climateState.attributes.climates)) {
             for (const trv of climateState.attributes.climates) {
@@ -6519,7 +8819,7 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
             const batEntity = Object.keys(this._hass.states).find(k => 
               k.startsWith('sensor.') && 
               (k.includes('battery') || k.includes('batteria')) && 
-              k.includes(slug) &&
+              isSlugMatch(k) &&
               !['unavailable', 'unknown'].includes(this._hass.states[k].state)
             );
             if (batEntity && this._hass.states[batEntity]) {
@@ -6553,17 +8853,19 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
         }
       }
 
+      if (isDiagnostic) return;
+
       // PID & Autotuner Display
       const attrs = climateState.attributes || {};
       const autotuneSensorKey = this._hass && this._hass.states && Object.keys(this._hass.states).find(k =>
-        k.startsWith('sensor.') && k.includes('autotun') && isZoneEntityMatch(k, slug)
+        k.startsWith('sensor.') && k.includes('autotun') && (isSlugMatch(k) || k.includes(slug))
       );
       const autotuneStateObj = autotuneSensorKey ? this._hass.states[autotuneSensorKey] : null;
       const autoAttrs = (autotuneStateObj && autotuneStateObj.attributes) || {};
 
       const readNumFallback = (paramLower) => {
         const numKey = Object.keys(this._hass.states).find(k =>
-          k.startsWith('number.') && k.includes(`pid_${paramLower}`) && isZoneEntityMatch(k, slug)
+          k.startsWith('number.') && k.includes(`pid_${paramLower}`) && (isSlugMatch(k) || k.includes(slug))
         );
         if (numKey && this._hass.states[numKey]) {
           const parsed = parseFloat(this._hass.states[numKey].state);
@@ -6598,7 +8900,10 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
       if (pillEl) {
         if (overrides.length > 0) {
           pillEl.innerText = t('pid_manual_badge');
-        } else if (autotuneState === 'completed' || autotuneState === 'Smart PID Active') {
+        } else if (
+          autotuneState === 'completed'
+          || (typeof autotuneState === 'string' && (autotuneState.includes('Smart PID Attivo') || autotuneState.includes('Smart PID Active')))
+        ) {
           pillEl.innerText = t('pid_auto_badge');
         } else {
           const cyc = attrs.autotune_cycles !== undefined ? attrs.autotune_cycles : 0;
@@ -6638,6 +8943,1366 @@ if (!customElements.get("multizone-thermostat-zone-energy-card")) {
 /* ==================== DASHBOARD STRATEGY ==================== */
 /* ==================== MULTIZONE SCHEDULER & SMART RETURN MAIN CARD ==================== */
 
+/* ==================== NATIVE SVG CHART ENGINE (ZERO DEPENDENCIES) ==================== */
+
+function mzBuildSvgChart(cfg, containerId) {
+  if (!cfg) return '';
+  const W = 680;
+  const H = 224;
+  const ML = 46;
+  const MR = cfg.yRightLabel ? 46 : 18;
+  const MT = 18;
+  const MB = 30;
+  const PW = W - ML - MR;
+  const PH = H - MT - MB;
+  const axis = Array.isArray(cfg.axis) ? cfg.axis : [];
+  const len = axis.length;
+
+  if (len < 2 || !Array.isArray(cfg.series) || cfg.series.length === 0) {
+    return `
+      <div class="chart-card">
+        <div class="chart-head">
+          <div class="chart-title">${escapeHtml(cfg.title || '')}</div>
+          ${cfg.badge ? `<span class="chart-badge" style="color:${cfg.badgeColor || '#38bdf8'}; border-color:${cfg.badgeColor || '#38bdf8'}44; background:${cfg.badgeColor || '#38bdf8'}18;">${escapeHtml(cfg.badge)}</span>` : ''}
+        </div>
+        <div class="chart-empty">${escapeHtml(cfg.emptyText || 'Waiting for Recorder data...')}</div>
+      </div>
+    `;
+  }
+
+  let yLeftMin = typeof cfg.yLeftMin === 'number' ? cfg.yLeftMin : 0;
+  let yLeftMax = typeof cfg.yLeftMax === 'number' ? cfg.yLeftMax : 100;
+  if (Math.abs(yLeftMax - yLeftMin) < 0.01) {
+    yLeftMin -= 1;
+    yLeftMax += 1;
+  }
+
+  let yRightMin = typeof cfg.yRightMin === 'number' ? cfg.yRightMin : 0;
+  let yRightMax = typeof cfg.yRightMax === 'number' ? cfg.yRightMax : 100;
+  if (Math.abs(yRightMax - yRightMin) < 0.01) {
+    yRightMin -= 1;
+    yRightMax += 1;
+  }
+
+  const xPos = (i) => ML + (i / Math.max(1, len - 1)) * PW;
+  const yLeft = (v) => MT + PH - ((v - yLeftMin) / Math.max(0.001, yLeftMax - yLeftMin)) * PH;
+  const yRight = (v) => MT + PH - ((v - yRightMin) / Math.max(0.001, yRightMax - yRightMin)) * PH;
+
+  let gridSvg = '';
+  for (let g = 0; g <= 4; g++) {
+    const frac = g / 4;
+    const y = MT + PH - frac * PH;
+    const valL = yLeftMin + frac * (yLeftMax - yLeftMin);
+    const lblL = Math.abs(valL) >= 10 || Number.isInteger(valL) ? Math.round(valL * 10) / 10 : valL.toFixed(1);
+    gridSvg += `<line x1="${ML}" y1="${y.toFixed(1)}" x2="${W - MR}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.13)" stroke-dasharray="3,3" />`;
+    gridSvg += `<text x="${ML - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="600">${lblL}</text>`;
+    if (cfg.yRightLabel) {
+      const valR = yRightMin + frac * (yRightMax - yRightMin);
+      const lblR = Math.abs(valR) >= 10 || Number.isInteger(valR) ? Math.round(valR * 10) / 10 : valR.toFixed(1);
+      gridSvg += `<text x="${W - MR + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="#94a3b8" font-size="10" font-weight="600">${lblR}</text>`;
+    }
+  }
+  if (cfg.yLeftLabel) {
+    gridSvg += `<text x="8" y="${MT + 8}" fill="#64748b" font-size="9.5" font-weight="700">${escapeHtml(cfg.yLeftLabel)}</text>`;
+  }
+  if (cfg.yRightLabel) {
+    gridSvg += `<text x="${W - 8}" y="${MT + 8}" text-anchor="end" fill="#64748b" font-size="9.5" font-weight="700">${escapeHtml(cfg.yRightLabel)}</text>`;
+  }
+
+  let xAxisSvg = '';
+  for (let t = 0; t <= 4; t++) {
+    const idx = Math.round((t / 4) * (len - 1));
+    xAxisSvg += `<text x="${xPos(idx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">${escapeHtml(axis[idx].label || '')}</text>`;
+  }
+
+  let bandsSvg = '';
+  if (Array.isArray(cfg.bands)) {
+    cfg.bands.forEach((b) => {
+      const x1 = xPos(b.start);
+      const x2 = xPos(b.end);
+      const bw = Math.max(4, x2 - x1);
+      bandsSvg += `<rect x="${x1.toFixed(1)}" y="${MT}" width="${bw.toFixed(1)}" height="${PH}" fill="${b.color}" rx="2" />`;
+      if (b.label && bw > 34) {
+        bandsSvg += `<text x="${(x1 + bw / 2).toFixed(1)}" y="${MT + 12}" text-anchor="middle" fill="#e2e8f0" font-size="9" font-weight="700" opacity="0.85">${escapeHtml(b.label)}</text>`;
+      }
+    });
+  }
+
+  let hBandSvg = '';
+  if (cfg.hBand && typeof cfg.hBand.minVal === 'number' && typeof cfg.hBand.maxVal === 'number') {
+    const yTop = Math.max(MT, Math.min(MT + PH, yLeft(cfg.hBand.maxVal)));
+    const yBot = Math.max(MT, Math.min(MT + PH, yLeft(cfg.hBand.minVal)));
+    hBandSvg += `<rect x="${ML}" y="${yTop.toFixed(1)}" width="${PW}" height="${Math.max(2, yBot - yTop).toFixed(1)}" fill="${cfg.hBand.color}" />`;
+  }
+
+  let refSvg = '';
+  if (Array.isArray(cfg.refLines)) {
+    cfg.refLines.forEach((r) => {
+      const y = r.axis === 'right' ? yRight(r.y) : yLeft(r.y);
+      if (y >= MT && y <= MT + PH) {
+        refSvg += `<line x1="${ML}" y1="${y.toFixed(1)}" x2="${W - MR}" y2="${y.toFixed(1)}" stroke="${r.color}" stroke-width="1.2" stroke-dasharray="${r.dash || '4,4'}" opacity="0.85" />`;
+        if (r.label) {
+          refSvg += `<text x="${W - MR - 4}" y="${(y - 4).toFixed(1)}" text-anchor="end" fill="${r.color}" font-size="9.5" font-weight="700">${escapeHtml(r.label)}</text>`;
+        }
+      }
+    });
+  }
+
+  let pathsSvg = '';
+  const legendItems = [];
+  cfg.series.forEach((s) => {
+    const yFn = s.axis === 'right' ? yRight : yLeft;
+    let d = '';
+    let lastValidIdx = -1;
+    let firstValidIdx = -1;
+    let lastVal = null;
+
+    s.data.forEach((val, idx) => {
+      if (val === null || val === undefined || isNaN(val)) return;
+      const x = xPos(idx);
+      const y = Math.max(MT, Math.min(MT + PH, yFn(val)));
+      if (firstValidIdx === -1) {
+        d = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+        firstValidIdx = idx;
+      } else if (s.step && lastVal !== null) {
+        const prevY = Math.max(MT, Math.min(MT + PH, yFn(lastVal)));
+        d += ` L ${x.toFixed(1)} ${prevY.toFixed(1)} L ${x.toFixed(1)} ${y.toFixed(1)}`;
+      } else {
+        d += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+      }
+      lastValidIdx = idx;
+      lastVal = val;
+    });
+
+    if (d && s.fill && firstValidIdx !== -1 && lastValidIdx !== -1) {
+      const baseVal = (s.axis === 'right' ? yRightMin : yLeftMin);
+      const baseY = Math.max(MT, Math.min(MT + PH, yFn(Math.max(baseVal, 0))));
+      pathsSvg += `<path d="${d} L ${xPos(lastValidIdx).toFixed(1)} ${baseY.toFixed(1)} L ${xPos(firstValidIdx).toFixed(1)} ${baseY.toFixed(1)} Z" fill="${s.fill}" stroke="none" />`;
+    }
+    if (d) {
+      pathsSvg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} />`;
+    }
+    const dispVal = lastVal !== null ? `${lastVal}${s.unit || ''}` : '--';
+    legendItems.push(`
+      <span class="chart-leg-item">
+        <span class="chart-leg-dot" style="background:${s.color};"></span>
+        <span>${escapeHtml(s.name)}: <b>${escapeHtml(dispVal)}</b></span>
+      </span>
+    `);
+  });
+
+  return `
+    <div class="chart-card">
+      <div class="chart-head">
+        <div class="chart-title">${escapeHtml(cfg.title || '')}</div>
+        ${cfg.badge ? `<span class="chart-badge" style="color:${cfg.badgeColor || '#38bdf8'}; border-color:${cfg.badgeColor || '#38bdf8'}44; background:${cfg.badgeColor || '#38bdf8'}18;">${escapeHtml(cfg.badge)}</span>` : ''}
+      </div>
+      ${cfg.banner ? `<div class="chart-banner">ℹ️ ${escapeHtml(cfg.banner)}</div>` : ''}
+      <div class="chart-svg-wrap" data-chart-id="${escapeHtml(containerId)}">
+        <svg viewBox="0 0 ${W} ${H}" class="chart-svg">
+          ${bandsSvg}${hBandSvg}${gridSvg}${refSvg}${pathsSvg}${xAxisSvg}
+          <line class="hover-line" x1="0" y1="${MT}" x2="0" y2="${MT + PH}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3" style="display:none;" />
+        </svg>
+        <div class="chart-tooltip" style="display:none;"></div>
+      </div>
+      <div class="chart-legend">${legendItems.join('')}</div>
+    </div>
+  `;
+}
+
+function mzBindChartTooltips(shadowRoot, chartConfigs) {
+  if (!shadowRoot || !chartConfigs) return;
+  shadowRoot.querySelectorAll('.chart-svg-wrap').forEach((wrap) => {
+    const cid = wrap.dataset.chartId;
+    const cfg = chartConfigs[cid];
+    if (!cfg || !Array.isArray(cfg.axis) || cfg.axis.length < 2) return;
+    const svg = wrap.querySelector('.chart-svg');
+    const hoverLine = wrap.querySelector('.hover-line');
+    const tip = wrap.querySelector('.chart-tooltip');
+    if (!svg || !hoverLine || !tip) return;
+
+    const W = 680;
+    const ML = 46;
+    const MR = cfg.yRightLabel ? 46 : 18;
+    const PW = W - ML - MR;
+
+    const handleMove = (clientX) => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const svgX = ((clientX - rect.left) / rect.width) * W;
+      const frac = Math.max(0, Math.min(1, (svgX - ML) / PW));
+      const idx = Math.round(frac * (cfg.axis.length - 1));
+      const xSnap = ML + (idx / Math.max(1, cfg.axis.length - 1)) * PW;
+
+      hoverLine.setAttribute('x1', xSnap.toFixed(1));
+      hoverLine.setAttribute('x2', xSnap.toFixed(1));
+      hoverLine.style.display = '';
+
+      const rows = cfg.series.map((s) => {
+        const v = s.data[idx];
+        const disp = (v !== null && v !== undefined && !isNaN(v)) ? `${v}${s.unit || ''}` : '--';
+        return `
+          <div style="display:flex;justify-content:space-between;gap:12px;">
+            <span style="color:${s.color};font-weight:700;">● ${escapeHtml(s.name)}</span>
+            <b>${escapeHtml(disp)}</b>
+          </div>
+        `;
+      }).join('');
+      tip.innerHTML = `<div style="font-weight:800;color:#94a3b8;margin-bottom:4px;">🕒 ${escapeHtml(cfg.axis[idx].label || '')}</div>${rows}`;
+      tip.style.display = 'block';
+      if (frac > 0.58) {
+        tip.style.left = 'auto';
+        tip.style.right = `${Math.max(12, ((W - xSnap) / W) * rect.width + 12)}px`;
+      } else {
+        tip.style.right = 'auto';
+        tip.style.left = `${Math.max(12, (xSnap / W) * rect.width + 12)}px`;
+      }
+    };
+
+    svg.addEventListener('mousemove', (e) => handleMove(e.clientX));
+    svg.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches[0]) handleMove(e.touches[0].clientX);
+    }, { passive: true });
+    svg.addEventListener('mouseleave', () => {
+      hoverLine.style.display = 'none';
+      tip.style.display = 'none';
+    });
+  });
+}
+/* ==================== DEDICATED TELEMETRY & ADAPTIVE CHARTS CARD ==================== */
+
+class MultizoneThermostatTelemetryCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._target = 'plant';
+    this._timeframe = '24h';
+    this._historyCache = {};
+    this._pendingKey = null;
+    this._chartConfigs = {};
+    this._copiedNotice = false;
+    this._lastUpdateMs = 0;
+  }
+
+  setConfig(config) {
+    this._config = Object.assign({}, config || {});
+    if (this._config.initial_target) {
+      this._target = this._config.initial_target;
+    }
+  }
+
+  getCardSize() {
+    return 8;
+  }
+
+  connectedCallback() {
+    this._styleListener = () => this.render();
+    window.addEventListener('mz-style-changed', this._styleListener);
+    try {
+      const requested = sessionStorage.getItem('mz_telemetry_target');
+      if (requested) {
+        this._target = requested;
+      }
+    } catch (e) {}
+  }
+
+  disconnectedCallback() {
+    if (this._styleListener) {
+      window.removeEventListener('mz-style-changed', this._styleListener);
+    }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    try {
+      const requested = sessionStorage.getItem('mz_telemetry_target');
+      if (requested && requested !== this._consumedTarget) {
+        this._consumedTarget = requested;
+        this._target = requested;
+      }
+    } catch (e) {}
+    const now = Date.now();
+    if (!this._renderedOnce || now - this._lastUpdateMs > 1500) {
+      this._lastUpdateMs = now;
+      this.render();
+      this._ensureHistoryLoaded();
+    }
+  }
+
+  _t(k) {
+    return getTranslation(this._hass, k);
+  }
+
+  _discoverPlantAndZones() {
+    const states = (this._hass && this._hass.states) ? this._hass.states : {};
+    const keys = Object.keys(states);
+
+    const findSensor = (keywords) => keys.find((k) =>
+      k.startsWith('sensor.') && keywords.some((kw) => k.includes(kw))
+    ) || null;
+    const findBinary = (keywords) => keys.find((k) =>
+      k.startsWith('binary_sensor.') && keywords.some((kw) => k.includes(kw))
+    ) || null;
+
+    const plant = {
+      masterDemand: findSensor(['master_control_master_demand', 'master_demand']),
+      plantHealth: findSensor(['plant_health', 'stato_salute_impianto']),
+      cycles: findSensor(['boiler_cycles_per_hour', 'frequenza_accensioni_caldaia']),
+      runtime: findSensor(['boiler_daily_runtime', 'ore_funzionamento_caldaia_24h']),
+      anomaly: findBinary(['plant_anomaly']),
+    };
+
+    const zones = [];
+    for (const entityId of keys) {
+      if (entityId.startsWith('select.') || entityId.startsWith('switch.')) {
+        const st = states[entityId];
+        if (entityId.includes('pid_') || entityId.includes('split_') || (st && st.attributes && st.attributes.multizone_type === 'pid_manual_unlock')) continue;
+        const climateId = st && st.attributes ? st.attributes.climate_entity : null;
+        if (climateId && states[climateId] && !zones.some((z) => z.climate === climateId)) {
+          let title = states[climateId].attributes.friendly_name || climateId;
+          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          zones.push({ climate: climateId, title });
+        }
+      }
+    }
+    for (const entityId of keys) {
+      const isFallback = entityId.startsWith('climate.multizone_thermostat_') ||
+        (entityId.startsWith('climate.') && states[entityId] && states[entityId].attributes && states[entityId].attributes.hybrid_zone === true);
+      if (isFallback && !zones.some((z) => z.climate === entityId)) {
+        let title = (states[entityId] && states[entityId].attributes && states[entityId].attributes.friendly_name) || entityId;
+        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+        const zoneRole = (states[entityId] && states[entityId].attributes && states[entityId].attributes.zone_role) || 'hydronic';
+        zones.push({ climate: entityId, title, zoneRole });
+      }
+    }
+    for (const entityId of keys) {
+      if (!entityId.startsWith('sensor.')) continue;
+      const attrs = states[entityId] && states[entityId].attributes;
+      if (!attrs || attrs.zone_role !== 'diagnostic_only' || !attrs.zone_id) continue;
+      const zoneId = attrs.zone_id;
+      if (!zones.some((z) => z.climate === zoneId)) {
+        let title = attrs.zone_name || attrs.friendly_name || zoneId;
+        title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '').replace(/\s+(?:Energy Class|Classe Energetica)$/i, '');
+        zones.push({
+          climate: zoneId,
+          title,
+          zoneRole: 'diagnostic_only',
+          tempSensor: attrs.temp_sensor || null,
+          energyClass: entityId,
+        });
+      }
+    }
+    zones.sort((a, b) => a.title.localeCompare(b.title));
+
+    zones.forEach((z) => {
+      if (!z.zoneRole && z.climate && states[z.climate] && states[z.climate].attributes) {
+        z.zoneRole = states[z.climate].attributes.zone_role || 'hydronic';
+      }
+      const rawName = z.climate.split('.')[1] || '';
+      const slug = rawName.replace(/^multizone_thermostat_/, '');
+      const cleanSlug = slug.replace(/^zona_/, '');
+      const matchFn = (id) => isZoneEntityMatch(id, cleanSlug);
+      z.demand = keys.find((k) => k.startsWith('sensor.') && (k.includes('demand') || k.includes('fabbisogno')) && matchFn(k)) || null;
+      z.autotune = keys.find((k) => k.startsWith('sensor.') && k.includes('autotun') && (matchFn(k) || k.includes(slug))) || null;
+      z.heatingRate = keys.find((k) => k.startsWith('sensor.') && (k.includes('heating_rate') || k.includes('velocita_riscaldamento')) && matchFn(k)) || null;
+      z.coolingRate = keys.find((k) => k.startsWith('sensor.') && (k.includes('cooling_rate') || k.includes('velocita_raffrescamento')) && matchFn(k)) || null;
+      z.inertia = keys.find((k) => k.startsWith('sensor.') && (k.includes('thermal_inertia') || k.includes('inerzia_termica')) && matchFn(k)) || null;
+      z.energyClass = z.energyClass || keys.find((k) => k.startsWith('sensor.') && (k.includes('energy_class') || k.includes('classe_energetica')) && matchFn(k)) || null;
+      z.retention = keys.find((k) => k.startsWith('sensor.') && (k.includes('retention') || k.includes('ritenzione')) && matchFn(k)) || null;
+      z.sizing = keys.find((k) => k.startsWith('sensor.') && (k.includes('sizing') || k.includes('dimensionamento')) && matchFn(k)) || null;
+    });
+
+    if (this._target !== 'plant' && !zones.some((z) => z.climate === this._target)) {
+      this._target = 'plant';
+    }
+    return { plant, zones };
+  }
+
+  _getEntityIdsForTarget(plant, zones) {
+    if (this._target === 'plant') {
+      const ids = [];
+      if (plant.masterDemand) ids.push(plant.masterDemand);
+      if (plant.cycles) ids.push(plant.cycles);
+      if (plant.runtime) ids.push(plant.runtime);
+      if (plant.plantHealth) ids.push(plant.plantHealth);
+      zones.forEach((z) => { if (z.demand) ids.push(z.demand); });
+      return ids;
+    }
+    const z = zones.find((item) => item.climate === this._target);
+    if (!z) return [];
+    if (z.zoneRole === 'diagnostic_only') {
+      return [z.tempSensor, z.coolingRate, z.energyClass].filter(Boolean);
+    }
+    return [z.climate, z.demand, z.heatingRate, z.coolingRate, z.inertia].filter(Boolean);
+  }
+
+  async _ensureHistoryLoaded() {
+    if (!this._hass || typeof this._hass.callWS !== 'function') return;
+    const { plant, zones } = this._discoverPlantAndZones();
+    const hours = this._timeframe === '6h' ? 6 : (this._timeframe === '48h' ? 48 : (this._timeframe === '7d' ? 168 : 24));
+    const cacheKey = `${this._target}|${hours}`;
+    const cached = this._historyCache[cacheKey];
+    const now = Date.now();
+    if (cached && (now - cached.fetchedAt) < 60000) return;
+    if (this._pendingKey === cacheKey) return;
+
+    const entityIds = this._getEntityIdsForTarget(plant, zones);
+    if (entityIds.length === 0) return;
+
+    this._pendingKey = cacheKey;
+    try {
+      const fetchHours = this._target !== 'plant' ? Math.max(hours, 168) : hours;
+      const startTime = new Date(now - fetchHours * 3600 * 1000).toISOString();
+      const endTime = new Date(now).toISOString();
+      const res = await this._hass.callWS({
+        type: 'history/history_during_period',
+        start_time: startTime,
+        end_time: endTime,
+        entity_ids: entityIds,
+        minimal_response: false,
+        significant_changes_only: false,
+        no_attributes: false,
+      });
+      this._historyCache[cacheKey] = {
+        fetchedAt: Date.now(),
+        data: res || {},
+      };
+    } catch (err) {
+      // Fallback safely when Recorder WS is unavailable
+      this._historyCache[cacheKey] = { fetchedAt: Date.now(), data: {} };
+    } finally {
+      if (this._pendingKey === cacheKey) this._pendingKey = null;
+      this.render();
+    }
+  }
+
+  _normalizeEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const s = raw.s !== undefined ? raw.s : raw.state;
+    const a = raw.a !== undefined ? raw.a : (raw.attributes || {});
+    let tsMs = null;
+    if (typeof raw.lu === 'number') tsMs = raw.lu * 1000;
+    else if (typeof raw.lc === 'number') tsMs = raw.lc * 1000;
+    else if (raw.last_updated) tsMs = Date.parse(raw.last_updated);
+    else if (raw.last_changed) tsMs = Date.parse(raw.last_changed);
+    if (!tsMs || isNaN(tsMs)) return null;
+    return { tsMs, state: s, attrs: a || {} };
+  }
+
+  _sampleSeries(histEntries, liveStateObj, startMs, endMs, numPoints, extractorFn) {
+    const events = [];
+    if (Array.isArray(histEntries)) {
+      histEntries.forEach((r) => {
+        const norm = this._normalizeEntry(r);
+        if (norm) events.push(norm);
+      });
+    }
+    if (liveStateObj) {
+      events.push({
+        tsMs: endMs,
+        state: liveStateObj.state,
+        attrs: liveStateObj.attributes || {},
+      });
+    }
+    events.sort((a, b) => a.tsMs - b.tsMs);
+
+    const result = new Array(numPoints).fill(null);
+    if (events.length === 0) return result;
+
+    let evIdx = 0;
+    let current = null;
+    for (let i = 0; i < numPoints; i++) {
+      const tickMs = startMs + (i / Math.max(1, numPoints - 1)) * (endMs - startMs);
+      while (evIdx < events.length && events[evIdx].tsMs <= tickMs) {
+        current = events[evIdx];
+        evIdx++;
+      }
+      if (current) {
+        const v = extractorFn(current);
+        result[i] = (typeof v === 'number' && isFinite(v)) ? Math.round(v * 100) / 100 : null;
+      }
+    }
+    return result;
+  }
+
+  _buildTimeAxis(startMs, endMs, numPoints, hours) {
+    const axis = [];
+    for (let i = 0; i < numPoints; i++) {
+      const tickMs = startMs + (i / Math.max(1, numPoints - 1)) * (endMs - startMs);
+      const d = new Date(tickMs);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const label = hours >= 72 ? `${d.getDate()}/${d.getMonth() + 1} ${hh}:00` : `${hh}:${mm}`;
+      axis.push({ tsMs: tickMs, label });
+    }
+    return axis;
+  }
+
+  _extractBands(histEntries, liveStateObj, startMs, endMs, numPoints, predFn, color, label) {
+    const series = this._sampleSeries(histEntries, liveStateObj, startMs, endMs, numPoints, (ev) => predFn(ev) ? 1 : 0);
+    const bands = [];
+    series.forEach((v, idx) => {
+      if (v === 1) {
+        if (!bands.length || bands[bands.length - 1].end !== idx - 1) {
+          bands.push({ start: idx, end: idx, color, label });
+        } else {
+          bands[bands.length - 1].end = idx;
+        }
+      }
+    });
+    return bands;
+  }
+
+  _numFromState(st, attrName = null) {
+    if (!st) return null;
+    const raw = attrName ? (st.attributes ? st.attributes[attrName] : null) : st.state;
+    if (raw === null || raw === undefined || raw === 'unknown' || raw === 'unavailable') return null;
+    const f = parseFloat(raw);
+    return isNaN(f) || !isFinite(f) ? null : f;
+  }
+
+  _computeBounds(arrays, pad = 1, defaultMin = 0, defaultMax = 100) {
+    const vals = [];
+    arrays.forEach((arr) => {
+      if (Array.isArray(arr)) {
+        arr.forEach((v) => { if (typeof v === 'number' && isFinite(v)) vals.push(v); });
+      }
+    });
+    if (vals.length === 0) return [defaultMin, defaultMax];
+    let mn = Math.min(...vals);
+    let mx = Math.max(...vals);
+    if (mx - mn < 0.2) {
+      mn -= 0.5;
+      mx += 0.5;
+    }
+    return [Math.floor((mn - pad) * 2) / 2, Math.ceil((mx + pad) * 2) / 2];
+  }
+
+  _buildPlantDashboard(plant, zones, histData, hours) {
+    const states = this._hass.states || {};
+    const endMs = Date.now();
+    const startMs = endMs - hours * 3600 * 1000;
+    const N = 84;
+    const axis = this._buildTimeAxis(startMs, endMs, N, hours);
+    const unit = getTempUnit(this._hass);
+
+    const mdState = plant.masterDemand ? states[plant.masterDemand] : null;
+    const phState = plant.plantHealth ? states[plant.plantHealth] : null;
+    const cycState = plant.cycles ? states[plant.cycles] : null;
+    const runState = plant.runtime ? states[plant.runtime] : null;
+    const mdAttrs = (mdState && mdState.attributes) || {};
+    const phAttrs = (phState && phState.attributes) || {};
+    const otLive = phAttrs.opentherm || {};
+
+    let boilerType = mdAttrs.boiler_type;
+    if (!boilerType) {
+      boilerType = otLive.enabled ? 'opentherm' : 'relay';
+    }
+
+    const mdHist = plant.masterDemand ? (histData[plant.masterDemand] || []) : [];
+    const phHist = plant.plantHealth ? (histData[plant.plantHealth] || []) : [];
+    const cycHist = plant.cycles ? (histData[plant.cycles] || []) : [];
+    const runHist = plant.runtime ? (histData[plant.runtime] || []) : [];
+
+    const masterSeries = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => parseFloat(ev.state));
+    const boilerOnSeries = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+      if (ev.attrs && typeof ev.attrs.boiler_active === 'boolean') return ev.attrs.boiler_active ? 100 : 0;
+      const d = parseFloat(ev.state);
+      return (!isNaN(d) && d > 0) ? 100 : 0;
+    });
+
+    // Panel 1 & Panel 3 adapt to boilerType
+    let panel1, panel3;
+    if (boilerType === 'opentherm') {
+      const flowS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+        const raw = ev.attrs.flow_temp !== undefined ? ev.attrs.flow_temp : (ev.attrs.opentherm && ev.attrs.opentherm.flow_temperature);
+        return raw !== undefined ? celsiusToDisplay(parseFloat(raw), this._hass) : null;
+      });
+      const retS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+        const raw = ev.attrs.return_temp !== undefined ? ev.attrs.return_temp : (ev.attrs.opentherm && ev.attrs.opentherm.return_temperature);
+        return raw !== undefined ? celsiusToDisplay(parseFloat(raw), this._hass) : null;
+      });
+      const modS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.modulation_level));
+      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.outdoor_temp !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.outdoor_temp), this._hass) : null);
+      const dhwBands = this._extractBands(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.dhw_active === true, 'rgba(56, 189, 248, 0.18)', this._t('tel_dhw_band'));
+      const [yMin1, yMax1] = this._computeBounds([flowS, retS, outS], 3, 15, 75);
+      const condThresh = celsiusToDisplay(55, this._hass);
+
+      panel1 = {
+        title: `${this._t('tel_ot_chart')} (${this._timeframe})`,
+        badge: 'OPENTHERM BUS',
+        badgeColor: '#38bdf8',
+        axis, yLeftLabel: unit, yLeftMin: yMin1, yLeftMax: yMax1,
+        yRightLabel: '%', yRightMin: 0, yRightMax: 105,
+        bands: dhwBands,
+        refLines: [{ y: condThresh, axis: 'left', color: '#34d399', dash: '4,4', label: `${Math.round(condThresh)}${unit}` }],
+        series: [
+          { name: this._t('ot_flow_temp'), data: flowS, axis: 'left', color: '#f97316', width: 2.3, unit },
+          { name: this._t('ot_return_temp'), data: retS, axis: 'left', color: '#38bdf8', width: 2.0, unit },
+          { name: this._t('tel_outdoor'), data: outS, axis: 'left', color: '#a78bfa', dash: '3,3', width: 1.5, unit },
+          { name: this._t('ot_modulation'), data: modS, axis: 'right', color: '#fbbf24', fill: 'rgba(251,191,36,0.16)', width: 1.5, unit: '%' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const dtS = flowS.map((f, i) => (f !== null && retS[i] !== null) ? Math.round((f - retS[i]) * 10) / 10 : null);
+      const [dtMin, dtMax] = this._computeBounds([dtS], 2, 0, 20);
+      panel3 = {
+        title: `${this._t('tel_ot_dt_chart')} (${this._timeframe})`,
+        badge: 'ΔT = FLOW - RETURN',
+        badgeColor: '#34d399',
+        axis, yLeftLabel: unit, yLeftMin: Math.min(0, dtMin), yLeftMax: Math.max(15, dtMax),
+        yRightLabel: '%', yRightMin: 0, yRightMax: 105,
+        series: [
+          { name: 'Boiler ΔT', data: dtS, axis: 'left', color: '#38bdf8', width: 2.2, unit },
+          { name: 'Master Demand', data: masterSeries, axis: 'right', color: '#f97316', fill: 'rgba(249,115,22,0.15)', width: 1.6, unit: '%' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+    } else if (boilerType === 'heat_pump') {
+      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.outdoor_temp !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.outdoor_temp), this._hass) : null);
+      const [yMinHp, yMaxHp] = this._computeBounds([outS], 3, -5, 30);
+      const solarBands = this._extractBands(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.solar_boost_active === true, 'rgba(16, 185, 129, 0.16)', this._t('tel_solar_boost'));
+
+      panel1 = {
+        title: `${this._t('tel_hp_chart')} (${this._timeframe})`,
+        badge: mdAttrs.is_bivalent ? 'BIVALENT HP + GAS' : 'HEAT PUMP',
+        badgeColor: '#22d3ee',
+        axis, yLeftLabel: '%', yLeftMin: 0, yLeftMax: 105,
+        yRightLabel: unit, yRightMin: yMinHp, yRightMax: yMaxHp,
+        bands: solarBands,
+        series: [
+          { name: 'Master Demand', data: masterSeries, axis: 'left', color: '#22d3ee', fill: 'rgba(34,211,238,0.16)', width: 2.2, unit: '%' },
+          { name: this._t('tel_generator_on'), data: boilerOnSeries, axis: 'left', color: '#f97316', step: true, width: 1.7, unit: '%' },
+          { name: this._t('tel_outdoor'), data: outS, axis: 'right', color: '#fbbf24', dash: '4,3', width: 1.8, unit },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const socS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.battery_soc));
+      const cycS = this._sampleSeries(cycHist, cycState, startMs, endMs, N, (ev) => parseFloat(ev.state));
+      panel3 = {
+        title: `${this._t('tel_hp_sec_chart')} (${this._timeframe})`,
+        badge: 'ENERGY & CYCLES',
+        badgeColor: '#34d399',
+        axis, yLeftLabel: '%', yLeftMin: 0, yLeftMax: 105,
+        yRightLabel: 'c/h', yRightMin: 0, yRightMax: 6,
+        series: [
+          { name: 'Battery SoC %', data: socS, axis: 'left', color: '#34d399', fill: 'rgba(16,185,129,0.16)', width: 2.0, unit: '%' },
+          { name: this._t('cycles_label'), data: cycS, axis: 'right', color: '#a78bfa', width: 2.0, unit: ' c/h' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+    } else if (boilerType === 'centralized') {
+      panel1 = {
+        title: `${this._t('tel_central_chart')} (${this._timeframe})`,
+        badge: 'CENTRALIZED PLANT',
+        badgeColor: '#34d399',
+        axis, yLeftLabel: '%', yLeftMin: 0, yLeftMax: 105,
+        series: [
+          { name: 'Master Demand', data: masterSeries, axis: 'left', color: '#f97316', fill: 'rgba(249,115,22,0.16)', width: 2.3, unit: '%' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+      const runS = this._sampleSeries(runHist, runState, startMs, endMs, N, (ev) => parseFloat(ev.state));
+      panel3 = {
+        title: `${this._t('runtime_24h')} (${this._timeframe})`,
+        badge: 'CONDO RUNTIME',
+        badgeColor: '#60a5fa',
+        axis, yLeftLabel: 'h', yLeftMin: 0, yLeftMax: 24,
+        series: [
+          { name: this._t('runtime_24h'), data: runS, axis: 'left', color: '#60a5fa', fill: 'rgba(96,165,250,0.16)', width: 2.1, unit: ' h' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+    } else {
+      // Relay PWM Boiler
+      panel1 = {
+        title: `${this._t('tel_relay_chart')} (${this._timeframe})`,
+        badge: 'RELAY PWM (SINGLE PULSE • >=95% ON)',
+        badgeColor: '#38bdf8',
+        axis, yLeftLabel: '%', yLeftMin: 0, yLeftMax: 105,
+        refLines: [{ y: 95, axis: 'left', color: '#34d399', dash: '4,4', label: '95% ON' }],
+        series: [
+          { name: this._t('tel_generator_on'), data: boilerOnSeries, axis: 'left', color: '#f97316', step: true, fill: 'rgba(249,115,22,0.20)', width: 1.8, unit: '%' },
+          { name: 'Master Demand %', data: masterSeries, axis: 'left', color: '#38bdf8', width: 2.2, unit: '%' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const cycS = this._sampleSeries(cycHist, cycState, startMs, endMs, N, (ev) => parseFloat(ev.state));
+      const runS = this._sampleSeries(runHist, runState, startMs, endMs, N, (ev) => parseFloat(ev.state));
+      panel3 = {
+        title: `${this._t('tel_cycles_chart')} (${this._timeframe})`,
+        badge: 'SHORT-CYCLE GUARD (< 5 c/h)',
+        badgeColor: '#a78bfa',
+        axis, yLeftLabel: 'c/h', yLeftMin: 0, yLeftMax: 6,
+        yRightLabel: 'h', yRightMin: 0, yRightMax: 24,
+        refLines: [{ y: 5.0, axis: 'left', color: '#f87171', dash: '4,4', label: '5 c/h' }],
+        series: [
+          { name: this._t('cycles_unit'), data: cycS, axis: 'left', color: '#a78bfa', width: 2.2, unit: ' c/h' },
+          { name: this._t('runtime_24h'), data: runS, axis: 'right', color: '#34d399', fill: 'rgba(16,185,129,0.14)', width: 1.8, unit: ' h' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+    }
+
+    // Panel 2: Zone Contributions vs Master Demand
+    const palette = ['#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#f472b6', '#2dd4bf'];
+    const zSeries = [
+      { name: 'Master Demand', data: masterSeries, axis: 'left', color: '#f97316', width: 2.5, unit: '%' },
+    ];
+    zones.slice(0, 6).forEach((z, idx) => {
+      if (!z.demand) return;
+      const zS = this._sampleSeries(histData[z.demand] || [], states[z.demand], startMs, endMs, N, (ev) => parseFloat(ev.state));
+      zSeries.push({ name: z.title, data: zS, axis: 'left', color: palette[idx % palette.length], width: 1.7, unit: '%' });
+    });
+    const panel2 = {
+      title: `${this._t('tel_zone_contrib_chart')} (${this._timeframe})`,
+      badge: (mdAttrs.strategy || 'AGGREGATION').toUpperCase(),
+      badgeColor: '#60a5fa',
+      axis, yLeftLabel: '%', yLeftMin: 0, yLeftMax: 105,
+      series: zSeries,
+      emptyText: this._t('tel_waiting_history'),
+    };
+
+    const kpis = [
+      { icon: '⚙️', label: this._t('tel_kpi_backend'), val: String(boilerType).toUpperCase(), color: '#38bdf8' },
+      { icon: '📊', label: 'Master Demand', val: `${this._numFromState(mdState) !== null ? this._numFromState(mdState).toFixed(1) : '--'} %`, color: '#f97316' },
+      { icon: '🔄', label: this._t('cycles_label'), val: `${this._numFromState(cycState) !== null ? this._numFromState(cycState).toFixed(1) : '--'} ${this._t('cycles_unit')}`, color: '#34d399' },
+      { icon: '🕒', label: this._t('runtime_24h'), val: `${this._numFromState(runState) !== null ? this._numFromState(runState).toFixed(1) : '--'} ${this._t('hours')}`, color: '#60a5fa' },
+      { icon: '🏔️', label: 'Peak Zone', val: mdAttrs.peak_zone || '--', color: '#e2e8f5' },
+      { icon: 'ℹ️', label: 'Status', val: mdAttrs.boiler_status || (phState ? phState.state : '--'), color: '#cbd5e1' },
+    ];
+    if (boilerType === 'opentherm' && (mdAttrs.flow_temp !== undefined || otLive.flow_temperature !== undefined)) {
+      const fValRaw = mdAttrs.flow_temp !== undefined ? mdAttrs.flow_temp : otLive.flow_temperature;
+      const rValRaw = mdAttrs.return_temp !== undefined ? mdAttrs.return_temp : otLive.return_temperature;
+      const fNum = fValRaw !== undefined && fValRaw !== null ? parseFloat(fValRaw) : NaN;
+      const rNum = rValRaw !== undefined && rValRaw !== null ? parseFloat(rValRaw) : NaN;
+      const fVal = !isNaN(fNum) ? celsiusToDisplay(fNum, this._hass).toFixed(1) : '--';
+      const rVal = !isNaN(rNum) ? celsiusToDisplay(rNum, this._hass).toFixed(1) : '--';
+      const mVal = mdAttrs.modulation_level !== undefined ? mdAttrs.modulation_level : otLive.modulation_level;
+      kpis.push({ icon: '🌡️', label: `${this._t('ot_flow_temp')} / ${this._t('ot_return_temp')}`, val: `${fVal}${unit} / ${rVal}${unit}`, color: '#fbbf24' });
+      kpis.push({ icon: '🔥', label: this._t('ot_modulation'), val: `${mVal !== undefined ? mVal : '--'}%`, color: '#f97316' });
+    }
+
+    return {
+      mode: 'plant',
+      boilerType,
+      panels: [panel1, panel2, panel3],
+      kpis,
+      bars: null,
+    };
+  }
+
+  _buildZoneDashboard(zone, histData, hours) {
+    const states = this._hass.states || {};
+    const endMs = Date.now();
+    const startMs = endMs - hours * 3600 * 1000;
+    const N = 84;
+    const axis = this._buildTimeAxis(startMs, endMs, N, hours);
+    const axis7d = this._buildTimeAxis(endMs - 168 * 3600 * 1000, endMs, 42, 168);
+    const unit = getTempUnit(this._hass);
+
+    if (zone.zoneRole === 'diagnostic_only') {
+      const ecState = zone.energyClass ? states[zone.energyClass] : null;
+      const ecAttrs = (ecState && ecState.attributes) || {};
+      const tempSensorId = zone.tempSensor || ecAttrs.temp_sensor || null;
+      const tsState = tempSensorId ? states[tempSensorId] : null;
+      const tsHist = tempSensorId ? (histData[tempSensorId] || []) : [];
+      const tsStateUnit = (tsState && tsState.attributes && (tsState.attributes.unit_of_measurement || tsState.attributes.temperature_unit)) || '';
+      const sensorToDisplay = (v, rawUnit) => {
+        if (v === null || isNaN(v)) return null;
+        const u = String(rawUnit || tsStateUnit || '').toUpperCase();
+        if (u.includes('F')) return isFahrenheit(this._hass) ? v : ((v - 32) * 5 / 9);
+        return celsiusToDisplay(v, this._hass);
+      };
+
+      const tempS = this._sampleSeries(tsHist, tsState, startMs, endMs, N, (ev) => {
+        const v = parseFloat(ev.state);
+        const evUnit = ev.attrs && (ev.attrs.unit_of_measurement || ev.attrs.temperature_unit);
+        return sensorToDisplay(v, evUnit);
+      });
+      const [tMin, tMax] = this._computeBounds([tempS], 0.8, 16, 26);
+
+      const panel1 = {
+        title: `${this._t('temp_detected')} (${this._timeframe})`,
+        badge: this._t('zone_role_diagnostic'),
+        badgeColor: '#a78bfa',
+        axis, yLeftLabel: unit, yLeftMin: tMin, yLeftMax: tMax,
+        series: [
+          { name: this._t('temp_detected'), data: tempS, axis: 'left', color: '#a78bfa', width: 2.4, unit },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const start7 = endMs - 168 * 3600 * 1000;
+      const crS = this._sampleSeries(zone.coolingRate ? (histData[zone.coolingRate] || []) : [], zone.coolingRate ? states[zone.coolingRate] : null, start7, endMs, 42, (ev) => parseFloat(ev.state));
+      const [rMin, rMax] = this._computeBounds([crS], 0.3, 0, 2.5);
+      const kLoss = ecAttrs.k_loss ?? 0;
+
+      const panel2 = {
+        title: this._t('tel_phys_chart'),
+        badge: kLoss ? `k_loss: ${kLoss}/h` : 'THERMAL OBSERVER',
+        badgeColor: '#a78bfa',
+        axis: axis7d, yLeftLabel: `${unit}/h`, yLeftMin: Math.max(0, rMin), yLeftMax: Math.max(0.5, rMax),
+        series: [
+          { name: this._t('tel_cool_rate'), data: crS, axis: 'left', color: '#38bdf8', width: 2.1, unit: `${unit}/h` },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+
+      const curTempNum = this._numFromState(tsState);
+      const dispDiagTemp = sensorToDisplay(curTempNum, tsStateUnit);
+      const eCls = ecState ? ecState.state : '--';
+      const retH = zone.retention && states[zone.retention] ? states[zone.retention].state : '--';
+      const kpis = [
+        { icon: '🌡️', label: this._t('temp_detected'), val: dispDiagTemp !== null ? `${dispDiagTemp.toFixed(1)} ${unit}` : '--', color: '#a78bfa' },
+        { icon: '📉', label: 'Cooling / k_loss', val: `${this._numFromState(zone.coolingRate ? states[zone.coolingRate] : null) ?? '--'} ${unit}/h (${kLoss}/h)`, color: '#38bdf8' },
+        { icon: '🏆', label: `${this._t('tel_energy_ret')}`, val: `${eCls} • ${retH} ${this._t('hours')}`, color: '#34d399' },
+      ];
+      return { mode: 'zone', panels: [panel1, panel2], kpis, bars: null };
+    }
+
+    const clState = states[zone.climate];
+    const demState = zone.demand ? states[zone.demand] : null;
+    const autoState = zone.autotune ? states[zone.autotune] : null;
+    const clAttrs = (clState && clState.attributes) || {};
+    const demAttrs = (demState && demState.attributes) || {};
+    const autoAttrs = (autoState && autoState.attributes) || {};
+
+    const ctrlMode = demAttrs.control_mode || 'smart_pid';
+    const isHyst = ctrlMode === 'hysteresis';
+    const isCool = demAttrs.active_track === 'cool' || (clState && clState.state === 'cool');
+    const actType = demAttrs.actuator_type || 'trv';
+
+    const clHist = histData[zone.climate] || [];
+    const demHist = zone.demand ? (histData[zone.demand] || []) : [];
+
+    const tempS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => ev.attrs.current_temperature !== undefined ? parseFloat(ev.attrs.current_temperature) : null);
+    const targetS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => ev.attrs.temperature !== undefined ? parseFloat(ev.attrs.temperature) : null);
+    const demS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => parseFloat(ev.state));
+    const winBands = this._extractBands(demHist, demState, startMs, endMs, N, (ev) => ev.attrs && ev.attrs.window_open === true, 'rgba(148,163,184,0.22)', this._t('tel_window_open'));
+
+    const [tMin, tMax] = this._computeBounds([tempS, targetS], 0.8, 16, 26);
+
+    const c1Series = [
+      { name: this._t('temp_detected'), data: tempS, axis: 'left', color: isCool ? '#22d3ee' : '#f87171', width: 2.4, unit },
+      { name: this._t('target'), data: targetS, axis: 'left', color: '#34d399', dash: '5,4', unit },
+      { name: 'Demand %', data: demS, axis: 'right', color: '#38bdf8', fill: 'rgba(56,189,248,0.16)', width: 1.8, unit: '%' },
+    ];
+    if (actType === 'pwm_relay' || actType === 'mixed') {
+      const pwmS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => {
+        if (ev.attrs && typeof ev.attrs.pwm_output_on === 'boolean') return ev.attrs.pwm_output_on ? 100 : 0;
+        return null;
+      });
+      if (pwmS.some((v) => v !== null)) {
+        c1Series.push({ name: 'PWM ON/OFF', data: pwmS, axis: 'right', color: '#fbbf24', step: true, width: 1.6, unit: '%' });
+      }
+    }
+
+    const curTarget = this._numFromState(clState, 'temperature');
+    const hDelta = celsiusDeltaToDisplay(0.3, this._hass);
+    const hBand = (isHyst && curTarget !== null)
+      ? { minVal: curTarget - hDelta, maxVal: curTarget + hDelta, color: 'rgba(52, 211, 153, 0.14)' }
+      : null;
+
+    const panel1 = {
+      title: `${this._t('tel_temp_demand_chart')} (${this._timeframe})`,
+      badge: `${String(actType).toUpperCase()} • ${isCool ? 'COOL' : 'HEAT'}`,
+      badgeColor: isCool ? '#22d3ee' : '#38bdf8',
+      axis, yLeftLabel: unit, yLeftMin: tMin, yLeftMax: tMax,
+      yRightLabel: '%', yRightMin: 0, yRightMax: 105,
+      bands: winBands,
+      hBand,
+      series: c1Series,
+      emptyText: this._t('tel_waiting_history'),
+    };
+
+    // Panel 2: Physical Model 7d
+    const start7 = endMs - 168 * 3600 * 1000;
+    const hrS = this._sampleSeries(zone.heatingRate ? (histData[zone.heatingRate] || []) : [], zone.heatingRate ? states[zone.heatingRate] : null, start7, endMs, 42, (ev) => parseFloat(ev.state));
+    const crS = this._sampleSeries(zone.coolingRate ? (histData[zone.coolingRate] || []) : [], zone.coolingRate ? states[zone.coolingRate] : null, start7, endMs, 42, (ev) => parseFloat(ev.state));
+    const inS = this._sampleSeries(zone.inertia ? (histData[zone.inertia] || []) : [], zone.inertia ? states[zone.inertia] : null, start7, endMs, 42, (ev) => parseFloat(ev.state));
+    const [rMin, rMax] = this._computeBounds([hrS, crS], 0.3, 0, 2.5);
+    const [iMin, iMax] = this._computeBounds([inS], 0.1, 0, 0.5);
+
+    const panel2 = {
+      title: this._t('tel_phys_chart'),
+      badge: demAttrs.k_loss ? `k_loss: ${demAttrs.k_loss}/h` : 'THERMAL MODEL',
+      badgeColor: '#a78bfa',
+      axis: axis7d, yLeftLabel: `${unit}/h`, yLeftMin: Math.max(0, rMin), yLeftMax: Math.max(0.5, rMax),
+      yRightLabel: unit, yRightMin: Math.max(0, iMin), yRightMax: Math.max(0.2, iMax),
+      series: [
+        { name: this._t('tel_heat_rate'), data: hrS, axis: 'left', color: '#f87171', width: 2.1, unit: `${unit}/h` },
+        { name: this._t('tel_cool_rate'), data: crS, axis: 'left', color: '#38bdf8', width: 2.1, unit: `${unit}/h` },
+        { name: this._t('tel_inertia'), data: inS, axis: 'right', color: '#fbbf24', width: 1.9, unit },
+      ],
+      emptyText: this._t('tel_waiting_history'),
+    };
+
+    // Panel 3: PID Breakdown OR Hysteresis Error
+    let panel3;
+    if (isHyst) {
+      const hRange = celsiusDeltaToDisplay(1.0, this._hass);
+      const errS = this._sampleSeries(clHist, clState, startMs, endMs, N, (ev) => {
+        const pv = parseFloat(ev.attrs.current_temperature);
+        const sp = parseFloat(ev.attrs.temperature);
+        return (!isNaN(pv) && !isNaN(sp)) ? (sp - pv) : null;
+      });
+      panel3 = {
+        title: `${this._t('tel_hyst_chart')} (${this._timeframe})`,
+        badge: `HYSTERESIS (±${hDelta.toFixed(1)}°)`,
+        badgeColor: '#fbbf24',
+        banner: this._t('tel_hyst_banner'),
+        axis, yLeftLabel: `ΔT ${unit}`, yLeftMin: -hRange, yLeftMax: hRange,
+        yRightLabel: '%', yRightMin: 0, yRightMax: 105,
+        hBand: { minVal: -hDelta, maxVal: hDelta, color: 'rgba(251, 191, 36, 0.10)' },
+        refLines: [{ y: 0, axis: 'left', color: '#64748b', dash: '3,3', label: '0' }],
+        series: [
+          { name: 'Error (ΔT)', data: errS, axis: 'left', color: '#f87171', width: 2.1, unit },
+          { name: 'Demand %', data: demS, axis: 'right', color: '#38bdf8', step: true, fill: 'rgba(56,189,248,0.16)', width: 1.7, unit: '%' },
+        ],
+        emptyText: this._t('tel_waiting_history'),
+      };
+    } else {
+      const pS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.p_term));
+      const iS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.i_term));
+      const dS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.d_term));
+      const ffS = this._sampleSeries(demHist, demState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.weather_ff));
+      const [pMin, pMax] = this._computeBounds([pS, iS, dS, demS], 5, -30, 105);
+
+      const pidSeries = [
+        { name: 'P (p_term)', data: pS, axis: 'left', color: '#38bdf8', width: 2.0, unit: '%' },
+        { name: 'I (i_term)', data: iS, axis: 'left', color: '#f87171', width: 2.0, unit: '%' },
+        { name: 'D (d_term)', data: dS, axis: 'left', color: '#fbbf24', width: 1.8, unit: '%' },
+      ];
+      if (ffS.some((v) => v !== null && Math.abs(v) > 0.01)) {
+        pidSeries.push({ name: 'Weather FF', data: ffS, axis: 'left', color: '#a78bfa', dash: '3,3', width: 1.5, unit: '%' });
+      }
+      pidSeries.push({ name: 'Demand', data: demS, axis: 'left', color: '#34d399', width: 2.2, unit: '%' });
+
+      panel3 = {
+        title: `${this._t('tel_pid_chart')} (${this._timeframe})`,
+        badge: isCool ? 'TRACK COOL (SIMC)' : 'SMART PID (SIMC)',
+        badgeColor: isCool ? '#22d3ee' : '#34d399',
+        axis, yLeftLabel: '%', yLeftMin: Math.min(-15, pMin), yLeftMax: Math.max(100, pMax),
+        refLines: [{ y: 0, axis: 'left', color: '#64748b', dash: '3,3', label: '0%' }],
+        series: pidSeries,
+        emptyText: this._t('tel_waiting_history'),
+      };
+    }
+
+    const kpV = demAttrs.kp !== undefined ? demAttrs.kp : (autoAttrs.Kp !== undefined ? autoAttrs.Kp : clAttrs.pid_kp);
+    const kiV = demAttrs.ki !== undefined ? demAttrs.ki : (autoAttrs.Ki !== undefined ? autoAttrs.Ki : clAttrs.pid_ki);
+    const kdV = demAttrs.kd !== undefined ? demAttrs.kd : (autoAttrs.Kd !== undefined ? autoAttrs.Kd : clAttrs.pid_kd);
+    const errV = demAttrs.error;
+    const errDisp = typeof errV === 'number' ? celsiusDeltaToDisplay(errV, this._hass) : null;
+    const guardrail = autoAttrs.weekly_guardrail_status || 'idle';
+    const eCls = zone.energyClass && states[zone.energyClass] ? states[zone.energyClass].state : '--';
+    const retH = zone.retention && states[zone.retention] ? states[zone.retention].state : '--';
+
+    const kpis = [
+      { icon: '🌡️', label: 'Error (ΔT)', val: errDisp !== null ? `${errDisp >= 0 ? '+' : ''}${errDisp.toFixed(2)} ${unit}` : '--', color: '#38bdf8' },
+      { icon: '⚙️', label: 'PID (Kp / Ki / Kd)', val: (kpV !== undefined) ? `${Number(kpV).toFixed(1)} / ${Number(kiV || 0).toFixed(4)} / ${Number(kdV || 0).toFixed(1)}` : '--', color: '#e2e8f5' },
+      { icon: '🛡️', label: 'Weekly Guardrail', val: guardrail, color: guardrail === 'reverted' ? '#f87171' : '#34d399' },
+      { icon: '📉', label: 'Cooling / k_loss', val: `${this._numFromState(zone.coolingRate ? states[zone.coolingRate] : null) ?? '--'} ${unit}/h (${demAttrs.k_loss || 0}/h)`, color: '#38bdf8' },
+      { icon: '🏆', label: `${this._t('tel_energy_ret')}`, val: `${eCls} • ${retH} ${this._t('hours')}`, color: '#34d399' },
+    ];
+
+    let bars = null;
+    if (isHyst) {
+      const done = clAttrs.autotune_cycles !== undefined ? clAttrs.autotune_cycles : 0;
+      const tot = clAttrs.autotune_required_cycles !== undefined ? clAttrs.autotune_required_cycles : 3;
+      bars = { type: 'learning', title: this._t('pid_learning_status'), done, total: tot };
+    } else {
+      bars = {
+        type: 'pid_balance',
+        title: this._t('tel_pid_balance'),
+        items: [
+          { lbl: 'P', val: Number(demAttrs.p_term || 0), color: '#38bdf8' },
+          { lbl: 'I', val: Number(demAttrs.i_term || 0), color: '#f87171' },
+          { lbl: 'D', val: Number(demAttrs.d_term || 0), color: '#fbbf24' },
+          { lbl: 'FF', val: Number(demAttrs.weather_ff || 0), color: '#a78bfa' },
+        ],
+      };
+    }
+
+    return {
+      mode: 'zone',
+      panels: [panel1, panel2, panel3],
+      kpis,
+      bars,
+    };
+  }
+
+  _buildSupportSnapshot(plant, zones) {
+    const states = (this._hass && this._hass.states) ? this._hass.states : {};
+    const mdSt = plant.masterDemand ? states[plant.masterDemand] : null;
+    const phSt = plant.plantHealth ? states[plant.plantHealth] : null;
+    const cycSt = plant.cycles ? states[plant.cycles] : null;
+    const runSt = plant.runtime ? states[plant.runtime] : null;
+    const mdAttrs = (mdSt && mdSt.attributes) || {};
+    const phAttrs = (phSt && phSt.attributes) || {};
+    const lines = [
+      '=== Multizone Thermostat Telemetry Snapshot ===',
+      `Timestamp: ${new Date().toISOString()}`,
+      `Timeframe: ${this._timeframe}`,
+      '',
+      '[Plant]',
+      `boiler_type: ${mdAttrs.boiler_type || (phAttrs.opentherm && phAttrs.opentherm.enabled ? 'opentherm' : 'relay')}`,
+      `master_on: ${mdAttrs.master_on ?? '--'} | mode: ${mdAttrs.master_hvac_mode || '--'}`,
+      `master_demand: ${mdSt ? mdSt.state : '--'}% | peak_zone: ${mdAttrs.peak_zone || '--'}`,
+      `boiler_status: ${mdAttrs.boiler_status || (phSt ? phSt.state : '--')}`,
+      `cycles_per_hour: ${cycSt ? cycSt.state : '--'} | runtime_24h: ${runSt ? runSt.state : '--'}h`,
+      `anomalies: ${Array.isArray(phAttrs.anomalies) && phAttrs.anomalies.length ? phAttrs.anomalies.map((a) => `${a.zone}:${a.type || a.description}`).join('; ') : 'none'}`,
+    ];
+    if (mdAttrs.flow_temp !== undefined || (phAttrs.opentherm && phAttrs.opentherm.enabled)) {
+      const f = mdAttrs.flow_temp ?? phAttrs.opentherm?.flow_temperature;
+      const r = mdAttrs.return_temp ?? phAttrs.opentherm?.return_temperature;
+      const m = mdAttrs.modulation_level ?? phAttrs.opentherm?.modulation_level;
+      lines.push(`opentherm: flow=${f} return=${r} mod=${m}% dhw=${mdAttrs.dhw_active ?? phAttrs.opentherm?.dhw_active}`);
+    }
+
+    const activeZones = this._target === 'plant' ? zones : zones.filter((z) => z.climate === this._target);
+    activeZones.forEach((z) => {
+      const cr = z.coolingRate && states[z.coolingRate] ? states[z.coolingRate].state : '--';
+      const ecObj = z.energyClass ? states[z.energyClass] : null;
+      const ec = ecObj ? ecObj.state : '--';
+      if (z.zoneRole === 'diagnostic_only') {
+        const ecAttrs = (ecObj && ecObj.attributes) || {};
+        const tsId = z.tempSensor || ecAttrs.temp_sensor;
+        const ts = tsId && states[tsId] ? states[tsId].state : '--';
+        const ret = z.retention && states[z.retention] ? states[z.retention].state : '--';
+        lines.push('');
+        lines.push(`[Zone: ${z.title}] (role=diagnostic_only)`);
+        lines.push(`temp=${ts} sensor=${tsId || '--'}`);
+        lines.push(`thermal: cool=${cr} k_loss=${ecAttrs.k_loss ?? 0} class=${ec} retention=${ret}h`);
+        return;
+      }
+      const cl = states[z.climate];
+      const dm = z.demand ? states[z.demand] : null;
+      const at = z.autotune ? states[z.autotune] : null;
+      const ca = (cl && cl.attributes) || {};
+      const da = (dm && dm.attributes) || {};
+      const aa = (at && at.attributes) || {};
+      const hr = z.heatingRate && states[z.heatingRate] ? states[z.heatingRate].state : '--';
+      const inr = z.inertia && states[z.inertia] ? states[z.inertia].state : '--';
+      lines.push('');
+      lines.push(`[Zone: ${z.title}] (role=${z.zoneRole || ca.zone_role || 'hydronic'})`);
+      lines.push(`control_mode=${da.control_mode || '--'} track=${da.active_track || '--'} actuator=${da.actuator_type || '--'}`);
+      lines.push(`temp=${ca.current_temperature ?? '--'} target=${ca.temperature ?? '--'} step=${ca.target_temp_step ?? '--'} demand=${dm ? dm.state : '--'}% window_open=${da.window_open ?? false}`);
+      lines.push(`gains: Kp=${da.kp ?? aa.Kp ?? '--'} Ki=${da.ki ?? aa.Ki ?? '--'} Kd=${da.kd ?? aa.Kd ?? '--'} guardrail=${aa.weekly_guardrail_status || 'idle'}`);
+      lines.push(`terms: P=${da.p_term ?? '--'}% I=${da.i_term ?? '--'}% D=${da.d_term ?? '--'}% FF=${da.weather_ff ?? '--'}% err=${da.error ?? '--'} smart_stop=${da.smart_stop_offset ?? '--'}`);
+      lines.push(`thermal: heat=${hr} cool=${cr} inertia=${inr} k_loss=${da.k_loss ?? 0} class=${ec}`);
+    });
+    return lines.join('\n');
+  }
+
+  async _copySnapshot(plant, zones) {
+    const text = this._buildSupportSnapshot(plant, zones);
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (e) {}
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        copied = true;
+      } catch (e) {}
+    }
+    this._copiedNotice = true;
+    this.render();
+    setTimeout(() => {
+      this._copiedNotice = false;
+      this.render();
+    }, 2400);
+  }
+
+  render() {
+    if (!this._hass) return;
+    this._renderedOnce = true;
+
+    const { plant, zones } = this._discoverPlantAndZones();
+    const hours = this._timeframe === '6h' ? 6 : (this._timeframe === '48h' ? 48 : (this._timeframe === '7d' ? 168 : 24));
+    const cacheKey = `${this._target}|${hours}`;
+    const histData = (this._historyCache[cacheKey] && this._historyCache[cacheKey].data) || {};
+
+    let data;
+    if (this._target === 'plant') {
+      data = this._buildPlantDashboard(plant, zones, histData, hours);
+    } else {
+      const zObj = zones.find((z) => z.climate === this._target) || zones[0];
+      if (zObj) {
+        data = this._buildZoneDashboard(zObj, histData, hours);
+      } else {
+        data = this._buildPlantDashboard(plant, zones, histData, hours);
+      }
+    }
+
+    this._chartConfigs = {
+      c1: data.panels[0],
+      c2: data.panels[1],
+    };
+    if (data.panels[2]) {
+      this._chartConfigs.c3 = data.panels[2];
+    }
+
+    const isClassic = (typeof getActiveMzCardStyle === 'function' ? getActiveMzCardStyle() : 'luxury') === 'classic';
+    const cardBg = isClassic
+      ? 'background: var(--ha-card-background, #1c1d21); border: 1px solid var(--divider-color, rgba(255,255,255,0.12)); box-shadow: none;'
+      : 'background: var(--ha-card-background, rgba(16, 23, 38, 0.85)); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(56, 189, 248, 0.22); box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.55);';
+
+    let barsHtml = '';
+    if (data.bars) {
+      if (data.bars.type === 'pid_balance') {
+        barsHtml = `
+          <div class="bars-box">
+            <div class="bars-title">${escapeHtml(data.bars.title)}</div>
+            ${data.bars.items.map((it) => {
+              const pct = Math.min(100, Math.abs(it.val) * 1.4);
+              return `
+                <div class="bar-row">
+                  <span class="bar-lbl">${escapeHtml(it.lbl)}</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(0)}%;background:${it.color};"></div></div>
+                  <span class="bar-val" style="color:${it.color};">${it.val >= 0 ? '+' : ''}${it.val.toFixed(1)}%</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (data.bars.type === 'learning') {
+        const pct = Math.min(100, Math.round((data.bars.done / Math.max(1, data.bars.total)) * 100));
+        barsHtml = `
+          <div class="bars-box">
+            <div class="bars-title">${escapeHtml(data.bars.title)} (${data.bars.done}/${data.bars.total})</div>
+            <div class="bar-track" style="height:10px;margin:6px 0;"><div class="bar-fill" style="width:${pct}%;background:#fbbf24;"></div></div>
+          </div>
+        `;
+      }
+    }
+
+    const kpiTitle = data.mode === 'plant' ? this._t('tel_kpi_plant_title') : this._t('tel_kpi_zone_title');
+    const showBack = !(this._config && this._config.is_modal);
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; width: 100%; }
+        ha-card {
+          display: block; ${cardBg}
+          border-radius: var(--card-border-radius, 20px); padding: 18px 20px;
+          color: var(--primary-text-color, #e2e8f0); font-family: inherit; box-sizing: border-box;
+        }
+        .tel-top-nav {
+          display: flex; align-items: center; justify-content: space-between;
+          flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+        }
+        .nav-action-btn {
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(148, 163, 184, 0.28);
+          color: var(--primary-text-color, #e2e8f0);
+          padding: 6px 13px; border-radius: 999px;
+          font-size: 12.5px; font-weight: 700; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 6px;
+          transition: all 0.16s ease;
+        }
+        .nav-action-btn:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); }
+        .copy-btn.copied { border-color: #34d399; color: #34d399; background: rgba(16, 185, 129, 0.18); }
+        .tel-header {
+          display: flex; align-items: center; justify-content: space-between;
+          flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
+        }
+        .tel-title-wrap { display: flex; align-items: center; gap: 12px; }
+        .tel-icon {
+          width: 44px; height: 44px; border-radius: 13px;
+          background: rgba(56, 189, 248, 0.16); color: #38bdf8;
+          display: flex; align-items: center; justify-content: center;
+        }
+        .tel-title { font-size: 19px; font-weight: 800; }
+        .tel-sub { font-size: 12px; color: var(--secondary-text-color, #94a3b8); margin-top: 2px; }
+        .tf-bar { display: flex; gap: 5px; background: rgba(0,0,0,0.22); padding: 4px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.06); }
+        .tf-btn {
+          background: transparent; border: none; color: #94a3b8;
+          padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        .tf-btn.active { background: #0284c7; color: #ffffff; }
+        .pill-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 14px; }
+        .pill-btn {
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(148, 163, 184, 0.22);
+          color: #cbd5e1; border-radius: 999px;
+          padding: 6px 13px; font-size: 12.5px; font-weight: 700;
+          cursor: pointer; transition: all 0.16s ease;
+        }
+        .pill-btn:hover { border-color: #38bdf8; color: #ffffff; }
+        .pill-btn.active {
+          background: rgba(14, 165, 233, 0.24);
+          border-color: #38bdf8; color: #ffffff;
+        }
+        .grid-2x2 {
+          display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px; align-items: stretch;
+        }
+        @media (max-width: 980px) { .grid-2x2 { grid-template-columns: 1fr; } }
+        .chart-card {
+          background: rgba(255, 255, 255, 0.025);
+          border: 1px solid rgba(255, 255, 255, 0.07);
+          border-radius: 14px; padding: 12px 14px;
+          display: flex; flex-direction: column; height: 100%; box-sizing: border-box;
+        }
+        .chart-head {
+          display: flex; align-items: center; justify-content: space-between;
+          flex-wrap: wrap; gap: 6px; margin-bottom: 6px;
+        }
+        .chart-title { font-size: 13.5px; font-weight: 800; }
+        .chart-badge {
+          font-size: 10px; font-weight: 800; padding: 2px 8px;
+          border-radius: 6px; border: 1px solid; letter-spacing: 0.3px;
+        }
+        .chart-banner {
+          font-size: 11.5px; font-weight: 600; color: #cbd5e1;
+          background: rgba(148,163,184,0.12); border: 1px solid rgba(148,163,184,0.22);
+          border-radius: 8px; padding: 5px 9px; margin-bottom: 6px;
+        }
+        .chart-empty { padding: 48px 16px; text-align: center; color: #94a3b8; font-size: 13px; }
+        .chart-svg-wrap { position: relative; width: 100%; }
+        .chart-svg { width: 100%; height: auto; display: block; cursor: crosshair; }
+        .chart-tooltip {
+          position: absolute; top: 8px; pointer-events: none;
+          background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(56, 189, 248, 0.45);
+          border-radius: 10px; padding: 7px 10px; font-size: 11px; color: #f8fafc;
+          box-shadow: 0 8px 24px rgba(0,0,0,0.45); z-index: 20; white-space: nowrap;
+        }
+        .chart-legend {
+          display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px;
+          padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.05);
+          font-size: 11px; color: #cbd5e1;
+        }
+        .chart-leg-item { display: inline-flex; align-items: center; gap: 5px; }
+        .chart-leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+        .kpi-panel {
+          background: rgba(255, 255, 255, 0.025);
+          border: 1px solid rgba(255, 255, 255, 0.07);
+          border-radius: 14px; padding: 14px 16px;
+          display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .kpi-panel-title { font-size: 14px; font-weight: 800; margin-bottom: 10px; }
+        .kpi-list { display: flex; flex-direction: column; gap: 7px; }
+        .kpi-row {
+          display: flex; justify-content: space-between; align-items: center;
+          gap: 8px; font-size: 12.5px; padding-bottom: 6px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .kpi-row:last-child { border-bottom: none; padding-bottom: 0; }
+        .kpi-k { color: var(--secondary-text-color, #94a3b8); font-weight: 600; }
+        .kpi-v { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+        .bars-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+        .bars-title { font-size: 12px; font-weight: 800; color: #cbd5e1; margin-bottom: 7px; }
+        .bar-row { display: grid; grid-template-columns: 28px 1fr 56px; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11.5px; }
+        .bar-lbl { font-weight: 800; color: #94a3b8; }
+        .bar-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 999px; }
+        .bar-val { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+      </style>
+      <ha-card>
+        <div class="tel-top-nav">
+          <div>
+            ${showBack ? `<button type="button" class="nav-action-btn" id="tel-back-btn">← ${escapeHtml(this._t('tel_back_diag'))}</button>` : ''}
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="nav-action-btn copy-btn ${this._copiedNotice ? 'copied' : ''}" id="copy_snapshot_btn">
+              ${this._copiedNotice ? `✓ ${escapeHtml(this._t('tel_copied'))}` : `📋 ${escapeHtml(this._t('tel_copy_snapshot'))}`}
+            </button>
+          </div>
+        </div>
+
+        <div class="tel-header">
+          <div class="tel-title-wrap">
+            <div class="tel-icon"><ha-icon icon="mdi:chart-areaspline"></ha-icon></div>
+            <div>
+              <div class="tel-title">${escapeHtml(this._t('tel_title'))}</div>
+              <div class="tel-sub">${escapeHtml(this._t('tel_sub'))}</div>
+            </div>
+          </div>
+          <div class="tf-bar">
+            ${['6h', '24h', '48h', '7d'].map((tf) => `
+              <button type="button" class="tf-btn ${this._timeframe === tf ? 'active' : ''}" data-tf="${tf}">${escapeHtml(tf)}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="pill-bar">
+          <button type="button" class="pill-btn ${this._target === 'plant' ? 'active' : ''}" data-target="plant">🏭 ${escapeHtml(this._t('central_plant'))}</button>
+          ${zones.map((z) => `
+            <button type="button" class="pill-btn ${this._target === z.climate ? 'active' : ''}" data-target="${escapeHtml(z.climate)}">${escapeHtml(z.title)}</button>
+          `).join('')}
+        </div>
+
+        <div class="grid-2x2">
+          <div>${mzBuildSvgChart(data.panels[0], 'c1')}</div>
+          <div>${mzBuildSvgChart(data.panels[1], 'c2')}</div>
+          ${data.panels[2] ? `<div>${mzBuildSvgChart(data.panels[2], 'c3')}</div>` : ''}
+          <div class="kpi-panel">
+            <div>
+              <div class="kpi-panel-title">${escapeHtml(kpiTitle)}</div>
+              <div class="kpi-list">
+                ${data.kpis.map((k) => `
+                  <div class="kpi-row">
+                    <span class="kpi-k">${k.icon} ${escapeHtml(k.label)}</span>
+                    <span class="kpi-v" style="color:${k.color};">${escapeHtml(k.val)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            ${barsHtml}
+          </div>
+        </div>
+      </ha-card>
+    `;
+
+    const backBtn = this.shadowRoot.getElementById('tel-back-btn');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => {
+        navigateOrFallbackModal(this, 'diagnostica', () => openMzStandaloneModal('diagnostics', this._hass));
+      });
+    }
+    const copyBtn = this.shadowRoot.getElementById('copy_snapshot_btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => this._copySnapshot(plant, zones));
+    }
+    this.shadowRoot.querySelectorAll('[data-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._target = btn.dataset.target;
+        this._consumedTarget = this._target;
+        try { sessionStorage.setItem('mz_telemetry_target', this._target); } catch (e) {}
+        this.render();
+        this._ensureHistoryLoaded();
+      });
+    });
+    this.shadowRoot.querySelectorAll('[data-tf]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._timeframe = btn.dataset.tf;
+        this.render();
+        this._ensureHistoryLoaded();
+      });
+    });
+    mzBindChartTooltips(this.shadowRoot, this._chartConfigs);
+  }
+}
+
+if (!customElements.get('multizone-thermostat-telemetry-card')) {
+  customElements.define('multizone-thermostat-telemetry-card', MultizoneThermostatTelemetryCard);
+}
 class MultizoneThermostatSchedulerCard extends HTMLElement {
   getCardSize() { return 6; }
 
@@ -6657,6 +10322,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this._lastHaScheduleJson = "";
     this._rendered = false;
     this._refreshTimer = null;
+    this._presetRefreshTimer = null;
     this._toastTimer = null;
   }
 
@@ -6666,12 +10332,20 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    const currentMasterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(hass) : 'heat';
     if (!this._rendered) {
       this.render();
       this._rendered = true;
+      this._lastMasterHvacMode = currentMasterMode;
       const raw = this._extractHaScheduleStatus();
       this._lastHaScheduleJson = raw ? JSON.stringify(raw) : "";
     } else {
+      let masterModeChanged = false;
+      if (this._lastMasterHvacMode && currentMasterMode !== this._lastMasterHvacMode) {
+        masterModeChanged = true;
+      }
+      this._lastMasterHvacMode = currentMasterMode;
+
       const raw = this._extractHaScheduleStatus();
       const currentJson = raw ? JSON.stringify(raw) : "";
       if (currentJson && currentJson !== this._lastHaScheduleJson) {
@@ -6682,6 +10356,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         this.renderEditor();
         this.renderPresetMatrixTable();
       } else {
+        if (masterModeChanged) {
+          this.renderPresetMatrixTable();
+          this.renderLiveZones();
+        }
         this.updateDynamicState();
       }
     }
@@ -6697,6 +10375,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     if (this._refreshTimer) {
       clearInterval(this._refreshTimer);
       this._refreshTimer = null;
+    }
+    if (this._presetRefreshTimer) {
+      clearTimeout(this._presetRefreshTimer);
+      this._presetRefreshTimer = null;
     }
     if (this._toastTimer) {
       clearTimeout(this._toastTimer);
@@ -6780,16 +10462,78 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const zones = [];
     const seenClimates = new Set();
 
+    const getRates = (climateId, cState) => {
+      let heatingRate = (cState.attributes && typeof cState.attributes.heating_rate === 'number')
+        ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass)
+        : null;
+      let coolingRate = (cState.attributes && typeof cState.attributes.cooling_rate === 'number')
+        ? celsiusDeltaToDisplay(cState.attributes.cooling_rate, this._hass)
+        : null;
+
+      if ((heatingRate === null || coolingRate === null) && this._hass && this._hass.states) {
+        const slug = climateId.replace("climate.multizone_thermostat_", "").replace("climate.", "");
+        const cleanSlug = slug.replace(/^zona_/, "");
+        const isSlugMatch = (id) => {
+          if (typeof isZoneEntityMatch === 'function') return isZoneEntityMatch(id, cleanSlug);
+          const objId = (id.includes('.') ? id.split('.')[1] : id).toLowerCase();
+          const cSlug = cleanSlug.toLowerCase();
+          let stripped = objId.replace(/^(multizone_thermostat_|zona_|zone_)/, '');
+          if (stripped === cSlug) return true;
+          const sfxs = ['_heating_rate', '_velocita_riscaldamento', '_cooling_rate', '_velocita_raffrescamento'];
+          for (const sfx of sfxs) {
+            if (stripped.endsWith(sfx) && stripped.slice(0, -sfx.length) === cSlug) return true;
+          }
+          return objId.endsWith('_' + cSlug) || objId.endsWith('_zona_' + cSlug);
+        };
+
+        if (coolingRate === null) {
+          const cRateEntity = Object.keys(this._hass.states).find(k =>
+            k.startsWith('sensor.') && k.includes('cooling_rate') && isSlugMatch(k) &&
+            !['unavailable', 'unknown'].includes(this._hass.states[k].state)
+          );
+          if (cRateEntity) {
+            const stObj = this._hass.states[cRateEntity];
+            const parsed = parseFloat(stObj.state);
+            const uom = String((stObj.attributes && stObj.attributes.unit_of_measurement) || '');
+            if (!isNaN(parsed)) {
+              coolingRate = uom.includes('°F') ? parsed : celsiusDeltaToDisplay(parsed, this._hass);
+            }
+          }
+        }
+
+        if (heatingRate === null) {
+          const hRateEntity = Object.keys(this._hass.states).find(k =>
+            k.startsWith('sensor.') && k.includes('heating_rate') && isSlugMatch(k) &&
+            !['unavailable', 'unknown'].includes(this._hass.states[k].state)
+          );
+          if (hRateEntity) {
+            const stObj = this._hass.states[hRateEntity];
+            const parsed = parseFloat(stObj.state);
+            const uom = String((stObj.attributes && stObj.attributes.unit_of_measurement) || '');
+            if (!isNaN(parsed)) {
+              heatingRate = uom.includes('°F') ? parsed : celsiusDeltaToDisplay(parsed, this._hass);
+            }
+          }
+        }
+      }
+
+      return {
+        heatingRate: heatingRate !== null ? heatingRate : (isFahrenheit(this._hass) ? 1.8 : 1.0),
+        coolingRate: coolingRate
+      };
+    };
+
     for (const eid of Object.keys(this._hass.states)) {
       if (!eid.startsWith('select.') && !eid.startsWith('switch.')) continue;
       const s = this._hass.states[eid];
-      if (eid.includes('pid_') || s.attributes?.multizone_type === 'pid_manual_unlock') continue;
+      if (eid.includes('pid_') || eid.includes('split_') || s.attributes?.multizone_type === 'pid_manual_unlock') continue;
       const climateId = s.attributes ? s.attributes.climate_entity : null;
       if (climateId && this._hass.states[climateId] && !seenClimates.has(climateId)) {
         seenClimates.add(climateId);
         const cState = this._hass.states[climateId];
         let name = cState.attributes.friendly_name || climateId;
         name = name.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+        const { heatingRate, coolingRate } = getRates(climateId, cState);
         zones.push({
           id: climateId,
           climate: climateId,
@@ -6798,7 +10542,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
           target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
           hvac_mode: cState.state,
-          heating_rate: typeof cState.attributes.heating_rate === 'number' ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass) : celsiusDeltaToDisplay(1.0, this._hass),
+          heating_rate: heatingRate,
+          cooling_rate: coolingRate,
           manual_override: !!cState.attributes.schedule_manual_override,
           override_until: cState.attributes.schedule_override_until || null,
           smart_start: !!cState.attributes.smart_start_active,
@@ -6814,6 +10559,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           const cState = this._hass.states[eid];
           let name = cState.attributes.friendly_name || eid;
           name = name.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const { heatingRate, coolingRate } = getRates(eid, cState);
           zones.push({
             id: eid,
             climate: eid,
@@ -6822,7 +10568,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
             target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
             hvac_mode: cState.state,
-            heating_rate: typeof cState.attributes.heating_rate === 'number' ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass) : celsiusDeltaToDisplay(1.0, this._hass),
+            heating_rate: heatingRate,
+            cooling_rate: coolingRate,
             manual_override: !!cState.attributes.schedule_manual_override,
             override_until: cState.attributes.schedule_override_until || null,
             smart_start: !!cState.attributes.smart_start_active,
@@ -6837,14 +10584,29 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
   }
 
   _resolvePresetTemp(zoneId, preset) {
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
     const sched = this._getScheduleStatus();
+    let rawC = null;
     if (sched.preset_matrix && sched.preset_matrix[preset]) {
       if (typeof sched.preset_matrix[preset][zoneId] === 'number') {
-        return celsiusToDisplay(sched.preset_matrix[preset][zoneId], this._hass);
+        rawC = sched.preset_matrix[preset][zoneId];
       }
     }
-    const defaults = { comfort: 21.0, eco: 19.0, sleep: 17.0, away: 15.0 };
-    return celsiusToDisplay(defaults[preset] || 20.0, this._hass);
+    if (rawC === null && this._hass && zoneId && this._hass.states[zoneId]) {
+      const zState = this._hass.states[zoneId];
+      if (isCoolMode && zState.attributes && zState.attributes.presets_cool && typeof zState.attributes.presets_cool[preset] === 'number') {
+        rawC = zState.attributes.presets_cool[preset];
+      } else if (zState.attributes && zState.attributes.presets && typeof zState.attributes.presets[preset] === 'number') {
+        rawC = zState.attributes.presets[preset];
+      }
+    }
+    if (rawC === null) {
+      const defaults = isCoolMode
+        ? { comfort: 24.5, eco: 26.5, sleep: 25.5, away: 28.0 }
+        : { comfort: 21.0, eco: 19.0, sleep: 17.0, away: 15.0 };
+      rawC = defaults[preset] || (isCoolMode ? 25.0 : 20.0);
+    }
+    return celsiusToDisplay(rawC, this._hass);
   }
 
   render() {
@@ -6856,6 +10618,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           font-family: var(--paper-font-body1_-_font-family, sans-serif);
         }
         ha-card {
+          display: block;
           padding: 20px;
           border-radius: var(--card-border-radius);
           background-color: var(--card-background-color, #1e293b);
@@ -7769,6 +11532,12 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
   }
 
   updateDynamicState() {
+    const currentMasterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(this._hass) : 'heat';
+    if (this._lastMasterHvacMode && currentMasterMode !== this._lastMasterHvacMode) {
+      this.renderPresetMatrixTable();
+      this.renderLiveZones();
+    }
+    this._lastMasterHvacMode = currentMasterMode;
     this.renderHeader();
     this.renderLiveZones();
     if (!this._activeModal) {
@@ -7794,8 +11563,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       const expDate = new Date(sched.profile_expires_at);
       const expStr = isNaN(expDate.getTime()) ? String(sched.profile_expires_at) : expDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       expiryHtml = `
-        <span class="badge badge-amber badge-btn" id="btn-cancel-expiry" title="Annulla scadenza">
-          ⏳ Fino a ${expStr} ✕
+        <span class="badge badge-amber badge-btn" id="btn-cancel-expiry" title="${escapeHtml(getTranslation(this._hass, 'sched_cancel_expiry') || 'Cancel expiration')}">
+          ⏳ ${escapeHtml(expStr)} ✕
         </span>
       `;
     }
@@ -7805,8 +11574,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     if (sr && sr.active) {
       const arr = sr.arrival_time ? sr.arrival_time.substring(0, 5) : '';
       srHtml = `
-        <span class="badge badge-orange badge-btn" id="btn-cancel-sr" title="Annulla Smart Return">
-          🚗 Rientro ore ${arr} ✕
+        <span class="badge badge-orange badge-btn" id="btn-cancel-sr" title="${escapeHtml(getTranslation(this._hass, 'sched_cancel_sr') || 'Cancel Smart Return')}">
+          🚗 ${escapeHtml(getTranslation(this._hass, 'sched_return_at') || 'Return at')} ${escapeHtml(arr)} ✕
         </span>
       `;
     }
@@ -7815,10 +11584,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       <div class="header-bar">
         <div class="header-title-box">
           <ha-icon icon="mdi:calendar-clock"></ha-icon>
-          <div class="header-title">${this._t('sched_title')}</div>
+          <div class="header-title">${escapeHtml(this._t('sched_title'))}</div>
           <div class="header-badges">
             <button class="badge ${enabled ? 'badge-green' : 'badge-gray'} badge-btn" id="btn-toggle-sched">
-              ${enabled ? '🟢 ' + this._t('sched_active') : '⚪ ' + this._t('sched_paused')}
+              ${enabled ? '🟢 ' + escapeHtml(this._t('sched_active')) : '⚪ ' + escapeHtml(this._t('sched_paused'))}
             </button>
             <span class="badge badge-blue">
               ${profPrefix} ${escapeHtml(profName)}
@@ -7902,18 +11671,22 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const container = this.shadowRoot.querySelector('#zones-container');
     if (!container) return;
 
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
     const zones = this._getZones();
     if (zones.length === 0) {
-      container.innerHTML = `<div style="opacity:0.6; margin-bottom: 20px;">Nessuna zona termostato configurata.</div>`;
+      container.innerHTML = `<div style="opacity:0.6; margin-bottom: 20px;">${getTranslation(this._hass, 'sched_no_zones') || 'No thermostat zones configured.'}</div>`;
       return;
     }
 
     container.innerHTML = `
       <div class="live-zones-grid">
         ${zones.map(z => {
+          const safeClimate = escapeHtml(z.climate);
+          const safeName = escapeHtml(z.name);
+          const unit = getTempUnit(this._hass);
           let badgeHtml = '';
           if (z.hvac_mode === 'off') {
-            badgeHtml = `<span class="badge badge-gray" style="color: #f87171;">⛔ ${this._t('sched_explicit_off')}</span>`;
+            badgeHtml = `<span class="badge badge-gray" style="color: #f87171;">⛔ ${escapeHtml(this._t('sched_explicit_off'))}</span>`;
           } else if (z.manual_override) {
             let untilStr = '';
             if (z.override_until) {
@@ -7921,40 +11694,41 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               untilStr = isNaN(d.getTime()) ? String(z.override_until) : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             }
             badgeHtml = `
-              <span class="badge badge-amber badge-btn btn-clear-zone-override" data-zone="${z.climate}" title="${this._t('sched_restore')}">
-                ✋ ${z.target_temp.toFixed(1)}${getTempUnit(this._hass)} ${untilStr ? this._t('sched_override_until') + ' ' + untilStr : ''} ✕
+              <span class="badge badge-amber badge-btn btn-clear-zone-override" data-zone="${safeClimate}" title="${escapeHtml(this._t('sched_restore'))}">
+                ✋ ${z.target_temp.toFixed(1)}${unit} ${untilStr ? escapeHtml(this._t('sched_override_until')) + ' ' + escapeHtml(untilStr) : ''} ✕
               </span>
             `;
           } else if (z.smart_start) {
-            badgeHtml = `<span class="badge badge-orange">🔥 Smart Start ${escapeHtml(z.smart_start_detail || '')}</span>`;
+            badgeHtml = `<span class="badge badge-orange">${isCoolMode ? '❄️' : '🔥'} Smart Start ${escapeHtml(z.smart_start_detail || '')}</span>`;
           } else {
-            badgeHtml = `<span class="badge badge-green">🌿 ${z.target_temp.toFixed(1)}${getTempUnit(this._hass)}</span>`;
+            badgeHtml = `<span class="badge badge-green">🌿 ${z.target_temp.toFixed(1)}${unit}</span>`;
           }
 
           const isOff = z.hvac_mode === 'off';
+          const zoneRate = (isCoolMode && typeof z.cooling_rate === 'number') ? z.cooling_rate : z.heating_rate;
           return `
-            <div class="zone-card" data-zone="${z.climate}">
+            <div class="zone-card" data-zone="${safeClimate}">
               <div class="zone-card-top">
-                <span class="zone-card-title">${escapeHtml(z.name)}</span>
+                <span class="zone-card-title">${safeName}</span>
                 ${badgeHtml}
               </div>
               <div class="zone-card-mid">
                 <div class="temp-display">
-                  <span class="current-temp">${z.current_temp.toFixed(1)}${getTempUnit(this._hass)}</span>
+                  <span class="current-temp">${z.current_temp.toFixed(1)}${unit}</span>
                   <span style="opacity:0.6;">➔</span>
-                  <span class="target-temp">${z.target_temp.toFixed(1)}${getTempUnit(this._hass)}</span>
+                  <span class="target-temp">${z.target_temp.toFixed(1)}${unit}</span>
                 </div>
                 <div class="temp-controls">
-                  <button class="btn-circle btn-temp-down" data-zone="${z.climate}" data-target="${z.target_temp}">-</button>
-                  <button class="btn-circle btn-temp-up" data-zone="${z.climate}" data-target="${z.target_temp}">+</button>
-                  <button class="btn ${isOff ? 'btn-primary' : 'btn-danger'}" data-zone="${z.climate}" data-action="toggle-power" style="padding: 4px 10px; font-size: 0.75rem;">
-                    ${isOff ? this._t('sched_turn_on') : 'OFF'}
+                  <button class="btn-circle btn-temp-down" data-zone="${safeClimate}" data-target="${z.target_temp}">-</button>
+                  <button class="btn-circle btn-temp-up" data-zone="${safeClimate}" data-target="${z.target_temp}">+</button>
+                  <button class="btn ${isOff ? 'btn-primary' : 'btn-danger'}" data-zone="${safeClimate}" data-action="toggle-power" style="padding: 4px 10px; font-size: 0.75rem;">
+                    ${isOff ? escapeHtml(this._t('sched_turn_on')) : 'OFF'}
                   </button>
                 </div>
               </div>
               <div class="zone-card-bottom">
-                <span>⚡ Inerzia: ${z.heating_rate.toFixed(1)} ${getTempUnit(this._hass)}/h</span>
-                <span title="${z.climate}">${z.climate.replace('climate.', '')}</span>
+                <span>⚡ Inerzia: ${(typeof zoneRate === 'number' && !isNaN(zoneRate)) ? zoneRate.toFixed(1) : '--'} ${unit}/h</span>
+                <span title="${safeClimate}">${escapeHtml(z.climate.replace('climate.', ''))}</span>
               </div>
             </div>
           `;
@@ -8014,7 +11788,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         const cid = btn.getAttribute('data-zone');
         const z = zones.find(item => item.climate === cid);
         if (z && this._hass) {
-          const nextMode = z.hvac_mode === 'off' ? 'heat' : 'off';
+          const nextMode = z.hvac_mode === 'off' ? (isCoolMode ? 'cool' : 'heat') : 'off';
           this._hass.callService('climate', 'set_hvac_mode', { entity_id: cid, hvac_mode: nextMode });
         }
       });
@@ -8033,6 +11807,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const container = this.shadowRoot.querySelector('#editor-container');
     if (!container) return;
 
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
     const sched = this._getScheduleStatus();
     const activeProf = sched.active_profile || 'standard';
     const isBgEdit = this._editorProfileId !== activeProf;
@@ -8069,7 +11844,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               else if (pId === 'holiday') icon = "🎉";
               const isActive = this._editorProfileId === pId;
               return `
-                <button class="profile-tab ${isActive ? 'active' : ''}" data-profile="${pId}">
+                <button class="profile-tab ${isActive ? 'active' : ''}" data-profile="${escapeHtml(pId)}">
                   ${icon} ${escapeHtml(pLabel)}
                 </button>
               `;
@@ -8082,7 +11857,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
                 <option value="eco" ${currentBaseline === 'eco' ? 'selected' : ''}>🌿 ${escapeHtml(this._t('preset_eco'))}</option>
                 <option value="sleep" ${currentBaseline === 'sleep' ? 'selected' : ''}>🌙 ${escapeHtml(this._t('preset_sleep'))}</option>
                 <option value="away" ${currentBaseline === 'away' ? 'selected' : ''}>🚶 ${escapeHtml(this._t('preset_away'))}</option>
-                <option value="comfort" ${currentBaseline === 'comfort' ? 'selected' : ''}>🔥 ${escapeHtml(this._t('preset_comfort'))}</option>
+                <option value="comfort" ${currentBaseline === 'comfort' ? 'selected' : ''}>${isCoolMode ? '❄️' : '🔥'} ${escapeHtml(this._t('preset_comfort'))}</option>
               </select>
             </div>
             <button class="btn" id="btn-duplicate-profile">
@@ -8342,12 +12117,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         const left = (g.startMin / 1440) * 100;
         const width = ((g.endMin - g.startMin) / 1440) * 100;
         if (width < 2) return '';
-        const presetClass = 'block-' + g.preset;
-        const baseWord = this._t('sched_base_tag');
+        const presetClass = 'block-' + escapeHtml(g.preset);
+        const safePreset = escapeHtml(g.preset);
+        const baseWord = escapeHtml(this._t('sched_base_tag'));
         return `
           <div class="time-block baseline-block ${presetClass}" style="left: ${left}%; width: ${width}%;"
-               title="${g.preset.toUpperCase()} (${baseWord}): ${g.start} - ${g.end}">
-            ${g.preset.substring(0, 3).toUpperCase()} (${baseWord})
+               title="${safePreset.toUpperCase()} (${baseWord}): ${escapeHtml(g.start)} - ${escapeHtml(g.end)}">
+            ${safePreset.substring(0, 3).toUpperCase()} (${baseWord})
           </div>
         `;
       }).join('');
@@ -8357,7 +12133,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const generalRowHtml = zones.length > 0 ? `
       <div class="matrix-row general-master-row" data-zone="__all__">
         <div class="room-label-box">
-          <span class="room-title" title="${this._t('sched_all_zones_row')}">🏠 ${this._t('sched_all_zones_row')}</span>
+          <span class="room-title" title="${escapeHtml(this._t('sched_all_zones_row'))}">🏠 ${escapeHtml(this._t('sched_all_zones_row'))}</span>
         </div>
         <div class="timeline-track" data-zone="__all__">
           ${gridAndLine}
@@ -8365,13 +12141,16 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           ${generalBlocks.map(b => {
             const left = (b.startMin / 1440) * 100;
             const width = Math.max(1.5, ((b.endMin - b.startMin) / 1440) * 100);
-            const presetClass = 'block-' + b.preset;
+            const presetClass = 'block-' + escapeHtml(b.preset);
+            const safePreset = escapeHtml(b.preset);
+            const safeStart = escapeHtml(b.start);
+            const safeEnd = escapeHtml(b.end);
             const prefix = b.mixed ? '⚡ ' : '';
             return `
               <div class="time-block ${presetClass}" style="left: ${left}%; width: ${width}%;"
-                   data-zone="__all__" data-start="${b.start}" data-end="${b.end}" data-preset="${b.preset}"
-                   title="${b.preset.toUpperCase()}: ${b.start} - ${b.end}${b.mixed ? ' (Mixed)' : ''}">
-                ${prefix}${b.preset.substring(0, 3).toUpperCase()} ${b.start}-${b.end}
+                   data-zone="__all__" data-start="${safeStart}" data-end="${safeEnd}" data-preset="${safePreset}"
+                   title="${safePreset.toUpperCase()}: ${safeStart} - ${safeEnd}${b.mixed ? ' (Mixed)' : ''}">
+                ${prefix}${safePreset.substring(0, 3).toUpperCase()} ${safeStart}-${safeEnd}
               </div>
             `;
           }).join('')}
@@ -8380,6 +12159,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     ` : '';
 
     const zonesRowsHtml = zones.map(z => {
+      const safeClimate = escapeHtml(z.climate);
+      const safeName = escapeHtml(z.name);
       const blocks = daySchedule[z.climate] || daySchedule[z.id] || [];
       let overrideBlockHtml = '';
       if (isToday && manualOverrides[z.climate]) {
@@ -8393,27 +12174,27 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           const ovEnd = Math.min(1440, Math.max(nowMinutes + 15, untilMin));
           const left = (nowMinutes / 1440) * 100;
           const width = Math.max(2.0, ((ovEnd - nowMinutes) / 1440) * 100);
-          const ovDisplayTemp = celsiusToDisplay(Number(ov.target_temp), this._hass);
-          const ovUnit = getTempUnit(this._hass);
+          const ovVal = celsiusToDisplay(Number(ov.target_temp), this._hass);
+          const ovStr = (!isNaN(ovVal) ? ovVal.toFixed(1) : '--') + getTempUnit(this._hass);
           overrideBlockHtml = `
             <div class="time-block manual-override-block" style="left: ${left}%; width: ${width}%;"
-                 data-zone="${z.climate}" data-override="1"
-                 title="Override manuale attivo: ${ovDisplayTemp.toFixed(1)}${ovUnit}">
-              ✋ ${ovDisplayTemp.toFixed(1)}${ovUnit}
+                 data-zone="${safeClimate}" data-override="1"
+                 title="Override manuale attivo: ${ovStr}">
+              ✋ ${ovStr}
             </div>
           `;
         }
       }
 
       return `
-        <div class="matrix-row" data-zone="${z.climate}">
+        <div class="matrix-row" data-zone="${safeClimate}">
           <div class="room-label-box">
-            <span class="room-title" title="${escapeHtml(z.name)}">${escapeHtml(z.name)}</span>
-            <button class="room-copy-btn btn-copy-room" data-zone="${z.climate}" title="Copia/Incolla programmazione stanza">
+            <span class="room-title" title="${safeName}">${safeName}</span>
+            <button class="room-copy-btn btn-copy-room" data-zone="${safeClimate}" title="${escapeHtml(getTranslation(this._hass, 'sched_copy_room_title') || 'Copy/Paste room schedule')}">
               📋
             </button>
           </div>
-          <div class="timeline-track" data-zone="${z.climate}">
+          <div class="timeline-track" data-zone="${safeClimate}">
             ${gridAndLine}
             ${renderBaselineGapsHtml(blocks)}
             ${blocks.map((b, idx) => {
@@ -8421,11 +12202,15 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               const endMin = (b.end === '23:59' || b.end === '24:00') ? 1440 : this._toMinutes(b.end);
               const left = (startMin / 1440) * 100;
               const width = Math.max(1.5, ((endMin - startMin) / 1440) * 100);
-              const presetClass = 'block-' + (b.preset || 'comfort');
+              const rawPreset = b.preset || 'comfort';
+              const presetClass = 'block-' + escapeHtml(rawPreset);
+              const safePreset = escapeHtml(rawPreset);
+              const safeStart = escapeHtml(b.start);
+              const safeEnd = escapeHtml(b.end);
               return `
                 <div class="time-block ${presetClass}" style="left: ${left}%; width: ${width}%;"
-                     data-zone="${z.climate}" data-index="${idx}" title="${(b.preset || 'comfort').toUpperCase()}: ${b.start} - ${b.end}">
-                  ${(b.preset || 'comfort').substring(0, 3).toUpperCase()} ${b.start}-${b.end}
+                     data-zone="${safeClimate}" data-index="${idx}" title="${safePreset.toUpperCase()}: ${safeStart} - ${safeEnd}">
+                  ${safePreset.substring(0, 3).toUpperCase()} ${safeStart}-${safeEnd}
                 </div>
               `;
             }).join('')}
@@ -8472,7 +12257,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         e.stopPropagation();
         const cid = block.getAttribute('data-zone');
         if (block.hasAttribute('data-override')) {
-          if (this._hass && confirm("Rimuovere l'override manuale temporaneo per questa stanza?")) {
+          if (this._hass && confirm(getTranslation(this._hass, 'sched_confirm_clear_override') || "Remove temporary manual override for this room?")) {
             this._hass.callService('multizone_thermostat', 'clear_zone_override', {
               entity_id: cid
             });
@@ -8520,7 +12305,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         sourceZone: zoneId,
         blocks: JSON.parse(JSON.stringify(blocks))
       };
-      alert("Programmazione stanza copiata! Clicca di nuovo 📋 su un'altra stanza per incollare.");
+      alert(getTranslation(this._hass, 'sched_copied_alert') || "Room schedule copied! Click 📋 again on another room to paste.");
     } else {
       if (!prof.days) prof.days = {};
       if (!prof.days[this._selectedDay]) prof.days[this._selectedDay] = {};
@@ -8656,7 +12441,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         profile_id: profileId,
         name: profObj.name || profileId,
         baseline_preset: profObj.baseline_preset || 'eco',
-        days: profObj.days || {}
+        days: profObj.days || {},
+        profile: profObj
       });
       this._showSaveToast(this._t('sched_save_ok') || '✅ Schedule saved', false);
     } catch (err) {
@@ -8685,6 +12471,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const container = this.shadowRoot.querySelector('#preset-matrix-container');
     if (!container) return;
 
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
     const zones = this._getZones();
     if (zones.length === 0) {
       container.innerHTML = '';
@@ -8698,25 +12485,27 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             <span style="font-size:1.15rem;">🌡️</span>
             <div>
               <div style="font-weight:600; font-size:0.925rem;">Temperature Preset Standard</div>
-              <div style="font-size:0.75rem; opacity:0.65;">Valori di riferimento in sola lettura sincronizzati dai Preset Standard dell'impianto</div>
+              <div style="font-size:0.75rem; opacity:0.65;">Valori di riferimento sincronizzati dai Preset Standard dell'impianto (${isCoolMode ? 'Raffrescamento ❄️' : 'Riscaldamento 🔥'})</div>
             </div>
           </div>
         </div>
         <div class="preset-summary-grid">
           ${zones.map(z => {
+            const safeClimate = escapeHtml(z.climate);
+            const safeName = escapeHtml(z.name);
+            const unit = getTempUnit(this._hass);
             const cVal = this._resolvePresetTemp(z.climate, 'comfort');
             const eVal = this._resolvePresetTemp(z.climate, 'eco');
             const sVal = this._resolvePresetTemp(z.climate, 'sleep');
             const aVal = this._resolvePresetTemp(z.climate, 'away');
-            const u = getTempUnit(this._hass);
             return `
               <div class="preset-summary-zone-card">
-                <div class="preset-zone-name">${escapeHtml(z.name)}</div>
+                <div class="preset-zone-name">${safeName}</div>
                 <div class="preset-badges-row">
-                  <span class="preset-badge badge-comfort" title="${escapeHtml(this._t('preset_comfort'))}">🔥 ${cVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-eco" title="${escapeHtml(this._t('preset_eco'))}">🌿 ${eVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-sleep" title="${escapeHtml(this._t('preset_sleep'))}">🌙 ${sVal.toFixed(1)}${u}</span>
-                  <span class="preset-badge badge-away" title="${escapeHtml(this._t('preset_away'))}">🚶 ${aVal.toFixed(1)}${u}</span>
+                  <span class="preset-badge badge-comfort ${isCoolMode ? 'cool' : ''}" style="${isCoolMode ? 'background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);' : ''} cursor:pointer;" data-zone="${safeClimate}" data-preset="comfort" data-temp="${cVal}" title="${escapeHtml(this._t('preset_comfort'))}">${isCoolMode ? '❄️' : '🔥'} ${cVal.toFixed(1)}${unit}</span>
+                  <span class="preset-badge badge-eco" style="cursor:pointer;" data-zone="${safeClimate}" data-preset="eco" data-temp="${eVal}" title="${escapeHtml(this._t('preset_eco'))}">🌿 ${eVal.toFixed(1)}${unit}</span>
+                  <span class="preset-badge badge-sleep" style="cursor:pointer;" data-zone="${safeClimate}" data-preset="sleep" data-temp="${sVal}" title="${escapeHtml(this._t('preset_sleep'))}">🌙 ${sVal.toFixed(1)}${unit}</span>
+                  <span class="preset-badge badge-away" style="cursor:pointer;" data-zone="${safeClimate}" data-preset="away" data-temp="${aVal}" title="${escapeHtml(this._t('preset_away'))}">🚶 ${aVal.toFixed(1)}${unit}</span>
                 </div>
               </div>
             `;
@@ -8724,6 +12513,95 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         </div>
       </div>
     `;
+
+    container.querySelectorAll('.preset-badge').forEach(badge => {
+      badge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const zoneId = badge.getAttribute('data-zone');
+        const preset = badge.getAttribute('data-preset');
+        const temp = parseFloat(badge.getAttribute('data-temp'));
+        const zone = zones.find(z => z.climate === zoneId);
+        this.openPresetModal(zone || { climate: zoneId, name: zoneId }, preset, temp);
+      });
+    });
+  }
+
+  openPresetModal(zone, preset, currentTemp) {
+    this._activeModal = 'preset';
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
+    const isF = isFahrenheit(this._hass);
+    const unit = getTempUnit(this._hass);
+    const zoneState = this._hass && this._hass.states ? this._hass.states[zone.climate] : null;
+    const rawStep = zoneState?.attributes?.target_temp_step;
+    const zoneStep = (typeof rawStep === 'number' && !isNaN(rawStep) && rawStep > 0)
+      ? rawStep
+      : (isF ? 1 : 0.5);
+    const safeTemp = (typeof currentTemp === 'number' && !isNaN(currentTemp))
+      ? currentTemp
+      : celsiusToDisplay(isCoolMode ? 24.5 : 20.0, this._hass);
+    const modalContainer = this.shadowRoot.querySelector('#modal-container');
+    if (!modalContainer) return;
+
+    const presetLabels = {
+      comfort: { label: this._t('preset_comfort'), icon: isCoolMode ? '❄️' : '🔥', color: isCoolMode ? '#38bdf8' : '#f87171' },
+      eco: { label: this._t('preset_eco'), icon: '🌿', color: '#4ade80' },
+      sleep: { label: this._t('preset_sleep'), icon: '🌙', color: '#60a5fa' },
+      away: { label: this._t('preset_away'), icon: '🚶', color: '#cbd5e1' }
+    };
+    const pInfo = presetLabels[preset] || { label: preset, icon: '🌡️', color: '#38bdf8' };
+
+    modalContainer.innerHTML = `
+      <div class="modal-overlay" id="modal-backdrop">
+        <div class="modal-box" style="max-width: 400px;">
+          <div class="modal-title">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span>${pInfo.icon}</span>
+              <span>Preset ${escapeHtml(pInfo.label)} - ${escapeHtml(zone.name)}</span>
+            </div>
+            <button class="modal-close-btn" id="btn-close-modal">&times;</button>
+          </div>
+          <div class="form-group">
+            <label class="form-label">${escapeHtml(getTranslation(this._hass, 'sched_plant_mode') || 'Plant Mode:')}</label>
+            <div style="font-weight:600; color: ${isCoolMode ? '#38bdf8' : '#fb923c'}; margin-bottom: 8px;">
+              ${isCoolMode ? escapeHtml(getTranslation(this._hass, 'sched_cool_mode_label') || '❄️ Cooling (Cool)') : escapeHtml(getTranslation(this._hass, 'sched_heat_mode_label') || '🔥 Heating (Heat)')}
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">${escapeHtml(getTranslation(this._hass, 'target_temp') || 'Target Temperature')} (${unit}):</label>
+            <input type="number" id="input-preset-temp" class="text-input" step="${zoneStep}" min="${isF ? '41' : '5'}" max="${isF ? '95' : '35'}" value="${safeTemp.toFixed(1)}" style="font-size:1.2rem; font-weight:700; text-align:center; padding:8px;">
+          </div>
+          <div class="modal-actions">
+            <button class="btn" id="btn-cancel-modal">${escapeHtml(getTranslation(this._hass, 'btn_cancel') || 'Cancel')}</button>
+            <button class="btn btn-primary" id="btn-save-preset">${escapeHtml(getTranslation(this._hass, 'btn_save') || 'Save')}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    modalContainer.querySelector('#btn-close-modal')?.addEventListener('click', () => this.closeModal());
+    modalContainer.querySelector('#btn-cancel-modal')?.addEventListener('click', () => this.closeModal());
+    modalContainer.querySelector('#modal-backdrop')?.addEventListener('click', (e) => {
+      if (e.target.id === 'modal-backdrop') this.closeModal();
+    });
+
+    modalContainer.querySelector('#btn-save-preset')?.addEventListener('click', () => {
+      const input = modalContainer.querySelector('#input-preset-temp');
+      const val = parseFloat(input?.value);
+      if (!isNaN(val) && this._hass) {
+        this._hass.callService('multizone_thermostat', 'set_preset_temperature', {
+          entity_id: zone.climate,
+          preset: preset,
+          temperature: val,
+          hvac_mode: isCoolMode ? 'cool' : 'heat'
+        });
+      }
+      this.closeModal();
+      if (this._presetRefreshTimer) clearTimeout(this._presetRefreshTimer);
+      this._presetRefreshTimer = setTimeout(() => {
+        this._presetRefreshTimer = null;
+        this.renderPresetMatrixTable();
+      }, 300);
+    });
   }
   /* ==================== MODALS ==================== */
 
@@ -8740,6 +12618,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const modalContainer = this.shadowRoot.querySelector('#modal-container');
     if (!modalContainer) return;
 
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
     const zones = this._getZones();
     const sched = this._getScheduleStatus();
     const prof = sched.profiles?.[this._editorProfileId] || {};
@@ -8912,7 +12791,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             <div class="sub-label" style="margin-bottom:8px;">${escapeHtml(this._t('sched_general_preset_desc'))}</div>
             <div class="general-preset-grid">
               <button type="button" class="general-preset-card preset-card-comfort ${initialGeneralPreset === 'comfort' ? 'active' : ''}" data-preset="comfort">
-                <div class="preset-card-icon">🔥</div>
+                <div class="preset-card-icon">${isCoolMode ? '❄️' : '🔥'}</div>
                 <div class="preset-card-name">${escapeHtml(this._t('preset_comfort'))}</div>
               </button>
               <button type="button" class="general-preset-card preset-card-eco ${initialGeneralPreset === 'eco' ? 'active' : ''}" data-preset="eco">
@@ -8944,18 +12823,20 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
                 const aTemp = this._resolvePresetTemp(z.climate, 'away');
                 const baseTemp = this._resolvePresetTemp(z.climate, currentBaseline);
                 const initialVal = initialZoneChoices[z.climate] || 'inherit';
+                const safeClimate = escapeHtml(z.climate);
+                const safeName = escapeHtml(z.name);
 
                 return `
-                  <div class="zone-exception-row" data-zone="${z.climate}">
-                    <div class="zone-exception-name" title="${escapeHtml(z.name)}">🏠 ${escapeHtml(z.name)}</div>
+                  <div class="zone-exception-row" data-zone="${safeClimate}">
+                    <div class="zone-exception-name" title="${safeName}">🏠 ${safeName}</div>
                     <div class="zone-exception-control">
-                      <select class="zone-override-select" data-zone="${z.climate}">
+                      <select class="zone-override-select" data-zone="${safeClimate}">
                         <option value="inherit" ${initialVal === 'inherit' ? 'selected' : ''}>🔗 ${escapeHtml(this._t('sched_follow_general'))}</option>
-                        <option value="comfort" ${initialVal === 'comfort' ? 'selected' : ''}>🔥 ${escapeHtml(this._t('preset_comfort'))} (${cTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="comfort" ${initialVal === 'comfort' ? 'selected' : ''}>${isCoolMode ? '❄️' : '🔥'} ${escapeHtml(this._t('preset_comfort'))} (${cTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
                         <option value="eco" ${initialVal === 'eco' ? 'selected' : ''}>🌿 ${escapeHtml(this._t('preset_eco'))} (${eTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
                         <option value="sleep" ${initialVal === 'sleep' ? 'selected' : ''}>🌙 ${escapeHtml(this._t('preset_sleep'))} (${sTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
                         <option value="away" ${initialVal === 'away' ? 'selected' : ''}>🚶 ${escapeHtml(this._t('preset_away'))} (${aTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
-                        <option value="none" ${initialVal === 'none' ? 'selected' : ''}>${escapeHtml(this._t('sched_no_change_baseline'))} (${baseTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
+                        <option value="none" ${initialVal === 'none' ? 'selected' : ''}>${escapeHtml(getTranslation(this._hass, 'sched_no_change_baseline') || '⏸️ No change / Baseline')} (${baseTemp.toFixed(1)}${getTempUnit(this._hass)})</option>
                       </select>
                     </div>
                   </div>
@@ -8968,14 +12849,14 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           <div class="modal-actions">
             ${isEdit ? `
               <button type="button" class="btn btn-danger" id="btn-delete-slot">
-                🗑️ ${escapeHtml(this._t('sched_delete_slot'))}
+                🗑️ ${getTranslation(this._hass, 'sched_delete') || 'Delete'}
               </button>
             ` : ''}
             <button type="button" class="btn" id="btn-cancel-modal">
-              ${escapeHtml(this._t('btn_cancel'))}
+              ${getTranslation(this._hass, 'btn_cancel') || 'Cancel'}
             </button>
             <button type="button" class="btn btn-primary" id="btn-save-slot">
-              ${escapeHtml(this._t('sched_save_slot'))}
+              ${getTranslation(this._hass, 'sched_save_slot') || '💾 Save Slot'}
             </button>
           </div>
         </div>
@@ -8985,11 +12866,11 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     // Dynamic inherit labels updater
     const updateZoneSelectLabels = (genPreset) => {
       const pInfo = {
-        comfort: { label: this._t('preset_comfort'), icon: '🔥' },
+        comfort: { label: this._t('preset_comfort'), icon: isCoolMode ? '❄️' : '🔥' },
         eco: { label: this._t('preset_eco'), icon: '🌿' },
         sleep: { label: this._t('preset_sleep'), icon: '🌙' },
         away: { label: this._t('preset_away'), icon: '🚶' }
-      }[genPreset] || { label: this._t('preset_comfort'), icon: '🔥' };
+      }[genPreset] || { label: this._t('preset_comfort'), icon: isCoolMode ? '❄️' : '🔥' };
 
       modalContainer.querySelectorAll('.zone-override-select').forEach(sel => {
         const zid = sel.getAttribute('data-zone');
@@ -9158,7 +13039,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             <select id="activate-profile-select">
               ${profilesList.map(pId => {
                 const p = sched.profiles?.[pId];
-                return `<option value="${pId}" ${currentActive === pId ? 'selected' : ''}>${p?.name || pId.toUpperCase()}</option>`;
+                return `<option value="${escapeHtml(pId)}" ${currentActive === pId ? 'selected' : ''}>${escapeHtml(p?.name || pId.toUpperCase())}</option>`;
               }).join('')}
             </select>
           </div>
@@ -9189,14 +13070,14 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
               <label class="form-label">Profilo di Ripristino (Fallback):</label>
               <select id="activate-fallback-select">
                 ${profilesList.map(pId => {
-                  return `<option value="${pId}" ${pId === 'standard' ? 'selected' : ''}>${pId.toUpperCase()}</option>`;
+                  return `<option value="${escapeHtml(pId)}" ${pId === 'standard' ? 'selected' : ''}>${escapeHtml(pId.toUpperCase())}</option>`;
                 }).join('')}
               </select>
             </div>
           </div>
 
           <div class="modal-actions">
-            <button class="btn" id="btn-cancel-modal">Annulla</button>
+            <button class="btn" id="btn-cancel-modal">${escapeHtml(getTranslation(this._hass, 'btn_cancel') || 'Cancel')}</button>
             <button class="btn btn-primary" id="btn-confirm-activate">Attiva Profilo</button>
           </div>
         </div>
@@ -9266,6 +13147,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     const modalContainer = this.shadowRoot.querySelector('#modal-container');
     if (!modalContainer) return;
 
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
     const zones = this._getZones();
     const now = new Date();
     const defArr = new Date(now.getTime() + 2 * 3600 * 1000);
@@ -9281,32 +13163,32 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
           <div style="display:flex; gap:12px;">
             <div class="form-group" style="flex:1;">
-              <label class="form-label">Orario di Rientro Previsto:</label>
+              <label class="form-label">${getTranslation(this._hass, 'sched_arrival_label') || 'Expected Arrival Time:'}</label>
               <input type="time" id="sr-arrival-time" value="${defArrStr}">
             </div>
             <div class="form-group" style="flex:1;">
-              <label class="form-label">Preset Obiettivo:</label>
+              <label class="form-label">${getTranslation(this._hass, 'preset') || 'Preset'}:</label>
               <select id="sr-preset-select">
-                <option value="comfort" selected>🔥 Comfort</option>
+                <option value="comfort" selected>${isCoolMode ? '❄️' : '🔥'} Comfort</option>
                 <option value="eco">🌿 Eco</option>
               </select>
             </div>
           </div>
 
           <div style="display:flex; gap:6px; margin-bottom:12px;">
-            <button class="btn" id="btn-sr-add-1h" style="padding:4px 8px; font-size:0.8rem;">+1 ora</button>
-            <button class="btn" id="btn-sr-add-2h" style="padding:4px 8px; font-size:0.8rem;">+2 ore</button>
-            <button class="btn" id="btn-sr-add-3h" style="padding:4px 8px; font-size:0.8rem;">+3 ore</button>
+            <button class="btn" id="btn-sr-add-1h" style="padding:4px 8px; font-size:0.8rem;">+1h</button>
+            <button class="btn" id="btn-sr-add-2h" style="padding:4px 8px; font-size:0.8rem;">+2h</button>
+            <button class="btn" id="btn-sr-add-3h" style="padding:4px 8px; font-size:0.8rem;">+3h</button>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Radar Termico & Accensione Scaglionata (Anteprima Live):</label>
+            <label class="form-label">${getTranslation(this._hass, 'sched_smart_return') || 'Smart Return'}:</label>
             <div class="radar-list" id="sr-radar-preview"></div>
           </div>
 
           <div class="modal-actions">
-            <button class="btn" id="btn-cancel-modal">Annulla</button>
-            <button class="btn btn-amber" id="btn-confirm-sr">🔥 Pianifica Rientro</button>
+            <button class="btn" id="btn-cancel-modal">${getTranslation(this._hass, 'btn_cancel') || 'Cancel'}</button>
+            <button class="btn btn-amber" id="btn-confirm-sr">${isCoolMode ? '❄️' : '🔥'} ${getTranslation(this._hass, 'sched_plan_return') || 'Plan Return'}</button>
           </div>
         </div>
       </div>
@@ -9334,11 +13216,16 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       const plan = zones.map(z => {
         const targetTemp = this._resolvePresetTemp(z.climate, chosenPreset);
         const curTemp = z.current_temp;
-        const delta = Math.max(0, targetTemp - curTemp);
-        const rate = z.heating_rate > 0.05 ? z.heating_rate : celsiusDeltaToDisplay(1.0, this._hass);
-        const reqMin = Math.ceil((delta / rate) * 60);
+        const delta = isCoolMode ? Math.max(0, curTemp - targetTemp) : Math.max(0, targetTemp - curTemp);
+        const rate = (isCoolMode && typeof z.cooling_rate === 'number' && z.cooling_rate > 0.05)
+          ? z.cooling_rate
+          : (z.heating_rate > 0.05 ? z.heating_rate : 1.0);
+        const reqMin = Math.min(360, Math.round((delta / rate) * 60));
         const ignDate = new Date(arrDate.getTime() - reqMin * 60000);
-        const ignStr = String(ignDate.getHours()).padStart(2, '0') + ':' + String(ignDate.getMinutes()).padStart(2, '0');
+        const now = new Date();
+        const ignStr = ignDate <= now
+          ? ' Subito (Immediata)'
+          : String(ignDate.getHours()).padStart(2, '0') + ':' + String(ignDate.getMinutes()).padStart(2, '0');
         return {
           zone: z,
           targetTemp,
@@ -9355,12 +13242,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
       previewList.innerHTML = plan.map(item => {
         const isReady = item.reqMin <= 0;
+        const unit = getTempUnit(this._hass);
         return `
           <div class="radar-item">
             <div class="radar-item-left">
               <strong>${escapeHtml(item.zone.name)}</strong>
               <span style="font-size:0.8rem; opacity:0.8;">
-                Attuale: ${item.curTemp.toFixed(1)}${getTempUnit(this._hass)} ➔ Target: ${item.targetTemp.toFixed(1)}${getTempUnit(this._hass)} (Δ ${item.delta.toFixed(1)}${getTempUnit(this._hass)}, ${item.rate.toFixed(1)}${getTempUnit(this._hass)}/h)
+                Attuale: ${item.curTemp.toFixed(1)}${unit} ➔ Target: ${item.targetTemp.toFixed(1)}${unit} (Δ ${item.delta.toFixed(1)}${unit}, ${item.rate.toFixed(1)}${unit}/h)
               </span>
             </div>
             <div class="radar-item-right">
@@ -9368,7 +13256,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
                 <span class="badge badge-green" style="font-size:0.75rem;">✅ In temperatura</span>
               ` : `
                 <span class="badge badge-orange" style="font-size:0.75rem;">⏱️ ${item.reqMin} min</span>
-                <span style="font-size:0.75rem; font-weight:700; color:#fcd34d;">Accensione: ${item.ignStr}</span>
+                <span style="font-size:0.75rem; font-weight:700; color:#fcd34d;">Accensione: ${escapeHtml(item.ignStr.trim())}</span>
               `}
             </div>
           </div>
@@ -9425,7 +13313,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
           <div class="form-group">
             <label class="form-label">Profilo Sorgente:</label>
-            <input type="text" value="${this._editorProfileId}" disabled style="opacity:0.7;">
+            <input type="text" value="${escapeHtml(this._editorProfileId)}" disabled style="opacity:0.7;">
           </div>
 
           <div class="form-group">
@@ -9439,7 +13327,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           </div>
 
           <div class="modal-actions">
-            <button class="btn" id="btn-cancel-modal">Annulla</button>
+            <button class="btn" id="btn-cancel-modal">${escapeHtml(getTranslation(this._hass, 'btn_cancel') || 'Cancel')}</button>
             <button class="btn btn-primary" id="btn-confirm-dup">Duplica</button>
           </div>
         </div>
@@ -9465,6 +13353,14 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           target_name: targetName
         });
       }
+
+      const sched = JSON.parse(JSON.stringify(this._getScheduleStatus()));
+      if (!sched.profiles) sched.profiles = {};
+      const srcProf = sched.profiles[this._editorProfileId] || { name: this._editorProfileId, baseline_preset: 'eco', days: {} };
+      const clonedProf = JSON.parse(JSON.stringify(srcProf));
+      clonedProf.name = targetName;
+      sched.profiles[targetId] = clonedProf;
+      this._localScheduleCache = sched;
 
       this._editorProfileId = targetId;
       this.closeModal();
@@ -10030,6 +13926,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     const view = await this.generateView(info);
     const schedView = await this.generateSchedulerView(info);
     const diagView = await this.generateDiagnosticView(info);
+    const telView = await this.generateTelemetryView(info);
     return {
       title: "Multizone Thermostat",
       views: [
@@ -10055,6 +13952,29 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
           subview: true,
           panel: true,
           cards: diagView.cards,
+        },
+        {
+          title: "Grafici & Telemetria",
+          path: "telemetria",
+          icon: "mdi:chart-areaspline",
+          subview: true,
+          panel: true,
+          cards: telView.cards,
+        }
+      ]
+    };
+  }
+
+  static async generateTelemetryView(info) {
+    return {
+      cards: [
+        {
+          type: "vertical-stack",
+          cards: [
+            {
+              type: "custom:multizone-thermostat-telemetry-card"
+            }
+          ]
         }
       ]
     };
@@ -10085,7 +14005,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     for (const entityId of Object.keys(hass.states)) {
       if (entityId.startsWith("select.") || entityId.startsWith("switch.")) {
         const stateObj = hass.states[entityId];
-        if (entityId.includes("pid_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
+        if (entityId.includes("pid_") || entityId.includes("split_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
         const climateId = stateObj.attributes ? stateObj.attributes.climate_entity : null;
         if (climateId) {
           const climateState = hass.states[climateId];
@@ -10100,6 +14020,39 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
         }
       }
     }
+
+    // Fallback: discover climate.multizone_thermostat_* not yet found
+    for (const entityId of Object.keys(hass.states)) {
+      const isFallbackMatch = entityId.startsWith("climate.multizone_thermostat_") ||
+        (entityId.startsWith("climate.") && (hass.states[entityId]?.attributes?.hybrid_zone === true || this._hass?.states?.[entityId]?.attributes?.hybrid_zone === true));
+      if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
+        const climateState = hass.states[entityId];
+        if (climateState) {
+          let title = climateState.attributes.friendly_name || entityId;
+          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          zones.push({
+            climate: entityId,
+            title: title,
+          });
+        }
+      }
+    }
+
+    // Also discover diagnostic_only zones (no climate entity; exposed via Energy Class sensor)
+    for (const entityId of Object.keys(hass.states)) {
+      if (!entityId.startsWith("sensor.")) continue;
+      const attrs = hass.states[entityId]?.attributes;
+      if (attrs && attrs.zone_role === "diagnostic_only" && attrs.zone_id) {
+        if (!zones.some(z => z.climate === attrs.zone_id || z.entity === entityId)) {
+          zones.push({
+            climate: attrs.zone_id,
+            entity: entityId,
+            title: attrs.zone_name || attrs.zone_id,
+          });
+        }
+      }
+    }
+
     zones.sort((a, b) => a.title.localeCompare(b.title));
 
     let columns = parseInt(strategyConfig.columns, 10);
@@ -10109,7 +14062,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
 
     const zoneCards = zones.map(zone => ({
       type: "custom:multizone-thermostat-zone-energy-card",
-      entity: zone.climate,
+      entity: zone.entity || zone.climate,
       title: zone.title,
       border_radius: "20px",
     }));
@@ -10150,7 +14103,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     for (const entityId of Object.keys(hass.states)) {
       if (entityId.startsWith("select.") || entityId.startsWith("switch.")) {
         const stateObj = hass.states[entityId];
-        if (entityId.includes("pid_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
+        if (entityId.includes("pid_") || entityId.includes("split_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
         const climateId = stateObj.attributes ? stateObj.attributes.climate_entity : null;
         if (climateId) {
           const climateState = hass.states[climateId];
@@ -10170,6 +14123,25 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
               title: title,
             });
           }
+        }
+      }
+    }
+
+    // Fallback: discover climate.multizone_thermostat_* not yet found
+    for (const entityId of Object.keys(hass.states)) {
+      const isFallbackMatch = entityId.startsWith("climate.multizone_thermostat_") ||
+        (entityId.startsWith("climate.") && (hass.states[entityId]?.attributes?.hybrid_zone === true || this._hass?.states?.[entityId]?.attributes?.hybrid_zone === true));
+      if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
+        const climateState = hass.states[entityId];
+        if (climateState) {
+          let title = climateState.attributes.friendly_name || entityId;
+          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const discoveredSwitch = typeof autoDiscoverSwitch === 'function' ? autoDiscoverSwitch(hass, entityId) : "";
+          zones.push({
+            climate: entityId,
+            switch: discoveredSwitch || null,
+            title: title,
+          });
         }
       }
     }
@@ -10267,6 +14239,11 @@ window.customStrategies.push({
   name: "Multizone Thermostat Scheduler",
   description: "Auto-generated scheduler and Smart Return view for your heating zones."
 });
+window.customStrategies.push({
+  type: "multizone-thermostat-telemetry",
+  name: "Multizone Thermostat Telemetry",
+  description: "Auto-generated native plant and PID telemetry charts view."
+});
 
 class MultizoneThermostatViewStrategy extends MultizoneThermostatDashboardStrategy {}
 class MultizoneThermostatDiagnosticViewStrategy extends HTMLElement {
@@ -10277,6 +14254,11 @@ class MultizoneThermostatDiagnosticViewStrategy extends HTMLElement {
 class MultizoneThermostatSchedulerViewStrategy extends HTMLElement {
   static async generateView(info) {
     return MultizoneThermostatDashboardStrategy.generateSchedulerView(info);
+  }
+}
+class MultizoneThermostatTelemetryViewStrategy extends HTMLElement {
+  static async generateView(info) {
+    return MultizoneThermostatDashboardStrategy.generateTelemetryView(info);
   }
 }
 
@@ -10291,5 +14273,8 @@ if (!customElements.get("ll-strategy-view-multizone-thermostat-diagnostics")) {
 }
 if (!customElements.get("ll-strategy-view-multizone-thermostat-scheduler")) {
   customElements.define("ll-strategy-view-multizone-thermostat-scheduler", MultizoneThermostatSchedulerViewStrategy);
+}
+if (!customElements.get("ll-strategy-view-multizone-thermostat-telemetry")) {
+  customElements.define("ll-strategy-view-multizone-thermostat-telemetry", MultizoneThermostatTelemetryViewStrategy);
 }
 

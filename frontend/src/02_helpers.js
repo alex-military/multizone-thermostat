@@ -53,12 +53,15 @@ function isZoneEntityMatch(id, slug) {
     }
   }
 
+  // Legacy patterns where entity ends with _<cleanSlug> or _zona_<cleanSlug>
+  // e.g. ciclo_di_lavoro_zona_salotto or modalita_zona_salotto
   if (objId.endsWith('_' + cleanSlug) || objId.endsWith('_zona_' + cleanSlug) || objId.endsWith('_zone_' + cleanSlug)) {
     return true;
   }
 
   return false;
 }
+
 // Helper function to check whether an auxiliary switch/select should never be treated as zone mode
 function _isAuxiliaryZoneEntity(entityId, stateObj) {
   if (!entityId) return false;
@@ -87,33 +90,43 @@ function autoDiscoverSwitch(hass, climateId) {
   // Fallback: check if the entityId contains the climate device name AND is a zone_mode entity
   const rawName = climateId.split('.')[1] || "";
   const slug = rawName.replace(/^multizone_thermostat_/, "");
+  const cleanSlug = slug.replace(/^zona_/, "");
+  const isSlugMatch = (id) => isZoneEntityMatch(id, cleanSlug);
+
+  let legacySlugSwitchFallback = "";
   for (const entityId of Object.keys(hass.states)) {
     const stateObj = hass.states[entityId];
     if (_isAuxiliaryZoneEntity(entityId, stateObj)) continue;
+    if (!isSlugMatch(entityId)) continue;
     if (entityId.startsWith("select.") &&
-        (entityId.includes(slug) || (rawName && entityId.includes(rawName))) &&
-        (entityId.includes("mode") || entityId.includes("zone"))) {
+        (entityId.includes("mode") || entityId.includes("zone") || entityId.includes("modalita"))) {
       return entityId;
     }
+    if (entityId.startsWith("switch.") &&
+        (entityId.includes("mode") || entityId.includes("modalita") || entityId.includes("bypass")) &&
+        !legacySlugSwitchFallback) {
+      legacySlugSwitchFallback = entityId;
+    }
   }
+  if (legacySlugSwitchFallback) return legacySlugSwitchFallback;
 
   return "";
 }
 
 // Helper function to auto-discover the master switch entity
 function findMasterEntity(hass) {
-  if (!hass) return null;
+  if (!hass || !hass.states) return null;
   
   // Search for switch with multizone_type: master attribute
   const found = Object.keys(hass.states).find(key => {
     const state = hass.states[key];
-    return state.attributes && state.attributes.multizone_type === "master";
+    return state && state.attributes && state.attributes.multizone_type === "master";
   });
   if (found) return found;
 
   // Fallback to name search
   return Object.keys(hass.states).find(key => {
-    return key.startsWith('switch.') && key.includes('heating_master');
+    return key.startsWith('switch.') && (key.includes('heating_master') || key.includes('master_control'));
   }) || null;
 }
 
@@ -121,14 +134,14 @@ function findMasterEntity(hass) {
 function findBoilerEntity(hass) {
   if (!hass || !hass.states) return null;
 
-  // 1. boiler_switch attribute exposed by the master switch
+  // 1. Check master switch attribute boiler_switch
   const masterId = findMasterEntity(hass);
   if (masterId && hass.states[masterId] && hass.states[masterId].attributes) {
     const bSwitch = hass.states[masterId].attributes.boiler_switch;
     if (bSwitch && hass.states[bSwitch]) return bSwitch;
   }
 
-  // 2. boiler_entity_id attribute exposed by the zone climate entities
+  // 2. Check climate entity attributes for boiler_entity_id
   for (const key of Object.keys(hass.states)) {
     if (key.startsWith('climate.')) {
       const attrs = hass.states[key].attributes || {};
@@ -138,15 +151,15 @@ function findBoilerEntity(hass) {
     }
   }
 
-  // 3. Fallback: name search
-  return Object.keys(hass.states).find(key =>
-    key.startsWith('switch.') && (key.includes('boiler') || key.includes('caldaia'))
-  ) || null;
+  // 3. Fallback name search
+  return Object.keys(hass.states).find(key => {
+    return key.startsWith('switch.') && (key.includes('boiler') || key.includes('caldaia'));
+  }) || null;
 }
 
 // Helper function to auto-discover the preset select entity
 function findPresetEntity(hass) {
-  if (!hass) return null;
+  if (!hass || !hass.states) return null;
   
   // Robust method: find the select entity that has our specific global presets
   const found = Object.keys(hass.states).find(key => {
@@ -154,9 +167,9 @@ function findPresetEntity(hass) {
     const state = hass.states[key];
     if (state && state.attributes && state.attributes.options) {
       const opts = state.attributes.options;
-        if (opts.includes('manual') && opts.includes('comfort') && opts.includes('sleep')) {
-          return true;
-        }
+      if (opts.includes('manual') && opts.includes('comfort') && opts.includes('sleep')) {
+        return true;
+      }
     }
     return false;
   });
@@ -168,5 +181,61 @@ function findPresetEntity(hass) {
   }) || null;
 }
 
+
+// Helper function to auto-discover Heat Source Priority entity (select)
+function findHeatSourcePriorityEntity(hass) {
+  if (!hass || !hass.states) return null;
+  const found = Object.keys(hass.states).find(key => {
+    return key.startsWith('select.') && key.includes('heat_source_priority');
+  });
+  if (found) return found;
+
+  return Object.keys(hass.states).find(key => {
+    if (!key.startsWith('select.')) return false;
+    const st = hass.states[key];
+    if (st && st.attributes && Array.isArray(st.attributes.options)) {
+      const opts = st.attributes.options;
+      return opts.includes('auto') && opts.includes('hybrid') && opts.includes('combined');
+    }
+    return false;
+  }) || null;
+}
+
+// Helper function to auto-discover Master Operation Mode entity (select)
+function findMasterOperationModeEntity(hass) {
+  if (!hass || !hass.states) return null;
+  // 1. Exact match on select name
+  const found = Object.keys(hass.states).find(key => {
+    return key.startsWith('select.') && (key.includes('master_operation_mode') || key.includes('master_hvac_mode'));
+  });
+  if (found) return found;
+
+  // 2. Select with options ['heat', 'cool']
+  return Object.keys(hass.states).find(key => {
+    if (!key.startsWith('select.')) return false;
+    const st = hass.states[key];
+    if (st && st.attributes && Array.isArray(st.attributes.options)) {
+      const opts = st.attributes.options;
+      return opts.includes('heat') && opts.includes('cool') && opts.length === 2;
+    }
+    return false;
+  }) || null;
+}
+
+// Helper function to get current master HVAC mode ('heat' or 'cool')
+function getMasterHVACMode(hass) {
+  if (!hass || !hass.states) return 'heat';
+  const opSelect = findMasterOperationModeEntity(hass);
+  if (opSelect && hass.states[opSelect]) {
+    const s = hass.states[opSelect].state;
+    if (s === 'heat' || s === 'cool') return s;
+  }
+  const masterSwitch = findMasterEntity(hass);
+  if (masterSwitch && hass.states[masterSwitch]) {
+    const attrs = hass.states[masterSwitch].attributes || {};
+    if (attrs.master_hvac_mode) return attrs.master_hvac_mode;
+  }
+  return 'heat';
+}
 
 /* ==================== BUTTON CARD CLASS ==================== */

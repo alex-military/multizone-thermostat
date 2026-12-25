@@ -10,9 +10,13 @@ from homeassistant.components.climate import HVACMode
 from homeassistant.const import ATTR_TEMPERATURE
 from homeassistant.core import Event
 
+from custom_components.multizone_thermostat.boiler.heat_pump_backend import CentralHeatPumpBackend
 from custom_components.multizone_thermostat.boiler.opentherm_backend import OpenThermBoilerBackend
 from custom_components.multizone_thermostat.boiler.relay_backend import RelayBoilerBackend
-from custom_components.multizone_thermostat.boiler.valve_readiness import is_trv_reported_closed
+from custom_components.multizone_thermostat.boiler.valve_readiness import (
+    evaluate_trvs_ready,
+    is_trv_reported_closed,
+)
 from custom_components.multizone_thermostat.config_flow.schemas import (
     get_add_zone_schema,
     get_options_edit_zone_schema,
@@ -84,6 +88,7 @@ async def test_demand_driven_bounded_overdrive_open_and_close():
 
     clock = {"now": 100.0}
     with patch("custom_components.multizone_thermostat.sync_manager.time.monotonic", side_effect=lambda: clock["now"]):
+        # Demand 50% -> open target = min(35.0, 19.5 + 1.5, 20.0 + 1.5) = 21.0
         mgr._coordinator.get_zone_demand.return_value = 50.0
         await mgr.async_sync_trvs(
             master_hvac_mode=HVACMode.HEAT,
@@ -94,8 +99,11 @@ async def test_demand_driven_bounded_overdrive_open_and_close():
         )
         assert mgr.demand_valve_open is True
         mgr.hass.services.async_call.assert_awaited_once()
-        assert mgr.hass.services.async_call.await_args_list[-1].args[2]["temperature"] == 21.0
+        call_args = mgr.hass.services.async_call.await_args_list[-1]
+        assert call_args.args[1] == "set_temperature"
+        assert call_args.args[2]["temperature"] == 21.0
 
+        # Respect TRV max_temp clamp (20.5)
         mgr.hass.services.async_call.reset_mock()
         trv_state.attributes["max_temp"] = 20.5
         trv_state.attributes[ATTR_TEMPERATURE] = 21.0
@@ -108,6 +116,7 @@ async def test_demand_driven_bounded_overdrive_open_and_close():
         )
         assert mgr.hass.services.async_call.await_args_list[-1].args[2]["temperature"] == 20.5
 
+        # Advance past 60s debounce -> demand 0% -> bounded close min(20.0, 19.5 - 1.0) = 18.5
         mgr.hass.services.async_call.reset_mock()
         trv_state.attributes["max_temp"] = 35.0
         clock["now"] = 170.0
@@ -141,27 +150,32 @@ async def test_demand_driven_hysteresis_debounce_and_idle_no_chatter():
 
     clock = {"now": 100.0}
     with patch("custom_components.multizone_thermostat.sync_manager.time.monotonic", side_effect=lambda: clock["now"]):
+        # Opens at >= 5% demand
         await mgr.async_sync_trvs(HVACMode.HEAT, 20.0, 20.0, False, True, zone_demand=40.0)
         assert mgr.demand_valve_open is True
         trv_state.attributes[ATTR_TEMPERATURE] = 21.5
 
+        # 20s later: demand 0% is held open by 60s debounce
         clock["now"] = 120.0
         mgr.hass.services.async_call.reset_mock()
         await mgr.async_sync_trvs(HVACMode.HEAT, 20.0, 20.0, False, True, zone_demand=0.0)
         assert mgr.demand_valve_open is True
         mgr.hass.services.async_call.assert_not_awaited()
 
+        # 70s later: switches closed and sends 19.0
         clock["now"] = 170.0
         await mgr.async_sync_trvs(HVACMode.HEAT, 20.0, 20.0, False, True, zone_demand=0.0)
         assert mgr.demand_valve_open is False
         assert mgr.hass.services.async_call.await_args_list[-1].args[2]["temperature"] == 19.0
         trv_state.attributes[ATTR_TEMPERATURE] = 19.0
 
+        # Flicker in deadband (4% < 5%) stays closed even after debounce
         clock["now"] = 240.0
         mgr.hass.services.async_call.reset_mock()
         await mgr.async_sync_trvs(HVACMode.HEAT, 20.0, 20.0, False, True, zone_demand=4.0)
         assert mgr.demand_valve_open is False
 
+        # Warm passive drift to 21.5 C while idle (both with uncalibrated TRV via idle_closed_limit and matching TRV via out_target >= curr): NO upward RF write!
         await mgr.async_sync_trvs(HVACMode.HEAT, 20.0, 21.5, False, True, zone_demand=0.0)
         mgr.hass.services.async_call.assert_not_awaited()
         trv_state.attributes["current_temperature"] = 21.5
@@ -211,6 +225,7 @@ async def test_demand_driven_physical_sync_relative_delta():
     await mgr.async_sync_trvs(HVACMode.HEAT, 20.0, 20.0, False, True, zone_demand=60.0)
     assert mgr._last_known_trv_targets["climate.trv_1"] == 21.5
 
+    # Echo ACK from TRV reaching boosted target
     echo_event = Event(
         "state_changed",
         {
@@ -221,6 +236,7 @@ async def test_demand_driven_physical_sync_relative_delta():
     )
     assert await mgr.process_trv_change(echo_event, None, HVACMode.HEAT, 5.0, 35.0) == (None, None)
 
+    # Physical knob +1.0 C (21.5 -> 22.5)
     knob_event = Event(
         "state_changed",
         {
@@ -275,8 +291,8 @@ def test_is_trv_reported_closed_and_hvac_action_fallback():
 
 
 @pytest.mark.asyncio
-async def test_hydraulic_guard_opentherm_and_relay():
-    """Verify HOLD_TRV_CLOSED + valve_delay on cold starts across OpenTherm and Relay backends."""
+async def test_hydraulic_guard_opentherm_relay_and_heat_pump():
+    """Verify HOLD_TRV_CLOSED + valve_delay on cold starts across OpenTherm, Relay, and Heat Pump (HEAT only)."""
     hass = MagicMock()
     hass.services.async_call = AsyncMock()
     coord = MagicMock()
@@ -284,12 +300,15 @@ async def test_hydraulic_guard_opentherm_and_relay():
     coord.get_zone_mode.return_value = ZONE_MODE_PRIMARY
     coord.get_zone_demand.return_value = 60.0
     coord.weather_sensor_id = None
+    coord.has_mixing_valve = False
     coord.is_dhw_active = False
+    coord.master_hvac_mode = HVACMode.HEAT
     coord.plant_diagnostics = MagicMock()
     coord.plant_diagnostics.get_opentherm_diagnostics.return_value = {}
     coord.plant_diagnostics._current_boiler_start = None
     coord.get_persistent_data.return_value = 0.0
 
+    # 1. OpenTherm cold-start hold with hvac_action="idle"
     trv_state = MagicMock(state="heat", attributes={"hvac_action": "idle"})
     ot_state = MagicMock(state="off", attributes={"temperature": 35.0})
     states = {"climate.trv_1": trv_state, "climate.opentherm": ot_state, "switch.boiler": MagicMock(state="off")}
@@ -302,6 +321,7 @@ async def test_hydraulic_guard_opentherm_and_relay():
         assert ot.status_reason.startswith("HOLD_TRV_CLOSED")
         hass.services.async_call.assert_not_awaited()
 
+        # Once TRV opens (hvac_action="heating"), valve_delay holds for 15s then ignites
         trv_state.attributes["hvac_action"] = "heating"
         await ot.async_update(60.0, "Salotto", False)
         assert ot.status_reason.startswith("WAITING_VALVES")
@@ -312,17 +332,32 @@ async def test_hydraulic_guard_opentherm_and_relay():
         assert ot.status_reason.startswith("MODULATING")
         hass.services.async_call.assert_awaited()
 
+        # Running OpenTherm boiler must NEVER hold/cut off if TRV briefly reports closed
         hass.services.async_call.reset_mock()
         ot_state.state = "heat"
         trv_state.attributes["hvac_action"] = "idle"
         await ot.async_update(50.0, "Salotto", False)
         assert ot.status_reason.startswith("MODULATING")
 
+    # 2. Relay backend also honors hvac_action fallback
     trv_state.attributes["hvac_action"] = "idle"
     with patch("custom_components.multizone_thermostat.boiler.relay_backend.time.monotonic", side_effect=lambda: clock["now"]):
         relay = RelayBoilerBackend(hass, coord, "switch.boiler", 0, 0, 0)
         await relay.async_update(60.0, "Salotto", False)
         assert relay.status_reason.startswith("HOLD_TRV_CLOSED")
+
+    # 3. CentralHeatPumpBackend holds in HEAT mode only, NOT in COOL mode
+    hp_state = MagicMock(state="off", attributes={"temperature": 25.0})
+    states["climate.hp"] = hp_state
+    with patch("custom_components.multizone_thermostat.boiler.heat_pump_backend.time.monotonic", side_effect=lambda: clock["now"]):
+        hp = CentralHeatPumpBackend(hass, coord, "climate", "climate.hp", 25.0, 55.0, valve_delay=0)
+        hass.services.async_call.reset_mock()
+        await hp.async_update(60.0, "Salotto", False, "heat")
+        assert hp.status_reason.startswith("HOLD_TRV_CLOSED")
+        hass.services.async_call.assert_not_awaited()
+
+        await hp.async_update(60.0, "Salotto", False, "cool")
+        assert hp.status_reason.startswith("HP_COOL")
 
 
 def test_anomaly_trv_not_opening_non_blocking():
@@ -342,6 +377,7 @@ def test_anomaly_trv_not_opening_non_blocking():
     coord.get_zone_demand.return_value = 45.0
     coord.get_zone_current_temp.return_value = 18.5
     coord.get_zone_target_temp.return_value = 21.0
+    coord.master_hvac_mode = "heat"
     coord.zone_manager.get_zone.return_value = coord.zones[0]
     coord.zone_manager.is_passive_heat_allowed.return_value = False
     coord.get_persistent_data.return_value = None
@@ -367,16 +403,18 @@ def test_anomaly_trv_not_opening_non_blocking():
         assert evaluate_zone_anomalies(coord, hass, cid, state, boiler_on=True)[0] == ANOMALY_NONE
         clock["now"] = 1200.0
         assert evaluate_zone_anomalies(coord, hass, cid, state, boiler_on=True)[0] == ANOMALY_NONE
-        clock["now"] = 1310.0
+        clock["now"] = 1310.0  # > 300s
         anom, details = evaluate_zone_anomalies(coord, hass, cid, state, boiler_on=True)
         assert anom == ANOMALY_TRV_NOT_OPENING
         assert "closed/idle" in details
         assert ANOMALY_TRV_NOT_OPENING in ANOMALY_LABELS
 
+        # Non-blocking: must NOT be flagged as critical sensor fault
         engine = PlantDiagnosticsEngine(coord)
         engine._zone_anomaly_state[cid] = dict(state)
         assert engine.has_critical_sensor_fault(cid) is False
 
+        # Opening TRV resets diagnostic back to ANOMALY_NONE
         trv_state.attributes["position"] = 60
         assert evaluate_zone_anomalies(coord, hass, cid, state, boiler_on=True)[0] == ANOMALY_NONE
         assert state["trv_closed_start_time"] is None

@@ -14,23 +14,25 @@ from ..const import (
     CONF_ZONE_NAME,
     DEFAULT_BASELINE_PRESET,
     DEFAULT_PRESET_TEMPS,
+    DEFAULT_COOLING_PRESET_TEMPS,
     DEFAULT_SCHEDULE_PROFILE,
     DEFAULT_SMART_START_HEATING_RATE,
+    GLOBAL_PRESET_AWAY,
+    GLOBAL_PRESET_SLEEP,
     KEY_ACTIVE_PROFILE,
     KEY_AUTO_NIGHT_MODE,
     KEY_FALLBACK_PROFILE,
     KEY_GEOFENCING_TOGGLE,
     KEY_MANUAL_OVERRIDES,
+    KEY_PRE_NIGHT_PRESET,
     KEY_PROFILE_EXPIRES_AT,
     KEY_SCHEDULE_PROFILES,
     KEY_SCHEDULER_ENABLED,
     KEY_SMART_RETURN,
     MAX_SMART_START_HOURS,
     SCHEDULE_DAYS,
-    GLOBAL_PRESET_AWAY,
-    GLOBAL_PRESET_SLEEP,
     ZONE_MODE_BYPASS,
-    from_celsius,
+    is_diagnostic_zone,
     make_zone_entity_id,
     resolve_zone_id_safe,
 )
@@ -71,6 +73,11 @@ class ScheduleProfileManager:
     def hass(self):
         """Get Home Assistant instance from coordinator."""
         return self.coordinator.hass
+
+    @property
+    def storage(self) -> ScheduleProfileStorage:
+        """Return the schedule storage engine."""
+        return self._storage
 
     @property
     def scheduler_enabled(self) -> bool:
@@ -155,7 +162,7 @@ class ScheduleProfileManager:
                             if dt.tzinfo is None:
                                 return dt.replace(tzinfo=tz)
                             return dt.astimezone(tz)
-                    except Exception:
+                    except (ValueError, TypeError, KeyError, AttributeError):
                         pass
 
         try:
@@ -225,20 +232,26 @@ class ScheduleProfileManager:
             await self.async_evaluate_schedule(now)
         self._notify_climates()
 
+    def _record_diag(self, event_type: str, details: dict[str, Any] | None = None) -> None:
+        """Record a diagnostic event on the coordinator if available."""
+        try:
+            self.coordinator.record_diagnostic_event(event_type, details)
+        except AttributeError:
+            pass
+
     def check_profile_expiry(self, now: datetime) -> bool:
         """Check if active profile has expired and revert to fallback if so."""
         expired, old_profile, fallback = self._storage.check_profile_expiry(now)
         if expired:
             self._active_smart_starts.clear()
-            if hasattr(self.coordinator, "record_diagnostic_event"):
-                self.coordinator.record_diagnostic_event(
-                    "SCHEDULE_PROFILE_EXPIRED",
-                    {
-                        "expired_profile": old_profile,
-                        "fallback_profile": fallback,
-                        "expired_at": now.isoformat(),
-                    },
-                )
+            self._record_diag(
+                "SCHEDULE_PROFILE_EXPIRED",
+                {
+                    "expired_profile": old_profile,
+                    "fallback_profile": fallback,
+                    "expired_at": now.isoformat(),
+                },
+            )
             return True
         return False
 
@@ -246,9 +259,24 @@ class ScheduleProfileManager:
         """Get current temperature for zone from climate entity or HA state."""
         return self._smart_return_planner.get_zone_current_temp(climate_id)
 
-    def _get_zone_heating_rate(self, climate_id: str) -> float:
+    def get_zone_heating_rate(self, climate_id: str) -> float:
         """Get zone heating rate from thermal model or default fallback."""
         return self._smart_return_planner.get_zone_heating_rate(climate_id)
+
+    def _get_zone_heating_rate(self, climate_id: str) -> float:
+        """Backward-compatible alias for get_zone_heating_rate."""
+        return self.get_zone_heating_rate(climate_id)
+
+    def get_zone_cooling_rate(self, climate_id: str) -> float:
+        """Get zone cooling rate from thermal model or default fallback."""
+        try:
+            return self._smart_return_planner.get_zone_cooling_rate(climate_id)
+        except AttributeError:
+            return 0.5
+
+    def _get_zone_cooling_rate(self, climate_id: str) -> float:
+        """Backward-compatible alias for get_zone_cooling_rate."""
+        return self.get_zone_cooling_rate(climate_id)
 
     def _parse_arrival_time(self, arrival_time: str | datetime, now: datetime) -> datetime:
         """Parse arrival time string or datetime relative to now."""
@@ -260,9 +288,10 @@ class ScheduleProfileManager:
         preset: str = "comfort",
         zones: list[str] | None = None,
         now: datetime | None = None,
+        hvac_mode: str | None = None,
     ) -> dict[str, dict[str, Any]]:
-        """Calculate the Thermal Radar plan with staggered preheating start times."""
-        return self._smart_return_planner.calculate_plan(arrival_time, preset, zones, now)
+        """Calculate the Thermal Radar plan with staggered preheating or precooling start times."""
+        return self._smart_return_planner.calculate_plan(arrival_time, preset, zones, now, hvac_mode=hvac_mode)
 
     async def async_set_smart_return(
         self,
@@ -272,8 +301,7 @@ class ScheduleProfileManager:
         now: datetime | None = None,
     ) -> dict[str, Any]:
         """Schedule Smart Return and trigger immediate plan calculation and ignition."""
-        if now is None:
-            now = dt_util.now()
+        now = self._as_local(now)
         arrival_dt = self._parse_arrival_time(arrival_time, now)
         norm_zones = (
             [z if z.startswith("climate.") else make_zone_entity_id(z) for z in zones]
@@ -288,15 +316,14 @@ class ScheduleProfileManager:
             "created_at": now.isoformat(),
         }
         await self.async_save_to_storage()
-        if hasattr(self.coordinator, "record_diagnostic_event"):
-            self.coordinator.record_diagnostic_event(
-                "SMART_RETURN_SCHEDULED",
-                {
-                    "arrival_time": arrival_dt.isoformat(),
-                    "preset": preset,
-                    "zones": norm_zones,
-                },
-            )
+        self._record_diag(
+            "SMART_RETURN_SCHEDULED",
+            {
+                "arrival_time": arrival_dt.isoformat(),
+                "preset": preset,
+                "zones": norm_zones,
+            },
+        )
         await self.async_evaluate_schedule(now)
         self._notify_climates()
         return self.calculate_smart_return_plan(arrival_dt, preset, norm_zones, now)
@@ -305,8 +332,7 @@ class ScheduleProfileManager:
         """Cancel active Smart Return."""
         self.smart_return = None
         await self.async_save_to_storage()
-        if hasattr(self.coordinator, "record_diagnostic_event"):
-            self.coordinator.record_diagnostic_event("SMART_RETURN_CANCELLED")
+        self._record_diag("SMART_RETURN_CANCELLED")
         await self.async_evaluate_schedule(now)
         self._notify_climates()
 
@@ -316,18 +342,32 @@ class ScheduleProfileManager:
         """Convert block start/end strings to datetime objects relative to ref_date."""
         return self._slot_engine.parse_block_times(block, ref_date)
 
-    def _resolve_preset_temp(self, preset: str, climate_id: str) -> float:
-        """Resolve preset temperature for a zone."""
-        if hasattr(self.coordinator, "zone_manager") and hasattr(
-            self.coordinator.zone_manager, "get_preset_temperature"
-        ):
-            t = self.coordinator.zone_manager.get_preset_temperature(preset, climate_id)
-            if t is not None:
-                return float(t)
+    def _resolve_preset_temp(
+        self, preset: str, climate_id: str, hvac_mode: str | None = None
+    ) -> float:
+        """Resolve preset temperature for a zone and mode."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        master_mode = str(
+            hvac_mode if hvac_mode is not None else getattr(self.coordinator, "master_hvac_mode", "heat")
+        ).lower()
+        zone_mgr = getattr(self.coordinator, "zone_manager", None)
+        if zone_mgr is not None:
+            try:
+                try:
+                    t = zone_mgr.get_preset_temperature(preset, climate_id, hvac_mode=master_mode)
+                except TypeError:
+                    t = zone_mgr.get_preset_temperature(preset, climate_id)
+                if t is not None:
+                    return float(t)
+            except AttributeError:
+                pass
+        if master_mode == "cool":
+            return float(DEFAULT_COOLING_PRESET_TEMPS.get(preset, 24.5))
         return float(DEFAULT_PRESET_TEMPS.get(preset, 20.0))
 
     def evaluate_zone_slot(self, climate_id: str, now: datetime) -> dict[str, Any]:
         """Evaluate active schedule profile for a specific zone at time now."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         profile = self.profiles.get(self.active_profile, {})
         return self._slot_engine.evaluate_zone_slot(profile, climate_id, now)
 
@@ -335,6 +375,7 @@ class ScheduleProfileManager:
         self, climate_id: str, now: datetime, horizon_hours: int = 24
     ) -> list[dict[str, Any]]:
         """Return chronological list of upcoming scheduled blocks within horizon_hours."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         profile = self.profiles.get(self.active_profile, {})
         return self._slot_engine.get_upcoming_blocks(profile, climate_id, now, horizon_hours)
 
@@ -342,6 +383,10 @@ class ScheduleProfileManager:
         self, climate_id: str, target_temp: float, now: datetime | None = None
     ) -> None:
         """Record manual override for zone lasting until current slot changes/expires."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
+        if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(climate_id):
+            return
         now = self._as_local(now)
         slot = self.evaluate_zone_slot(climate_id, now)
         until_dt = slot["until"]
@@ -361,6 +406,7 @@ class ScheduleProfileManager:
         if climate_id is None:
             self.manual_overrides.clear()
         else:
+            climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
             self.manual_overrides.pop(climate_id, None)
         coro = self.async_evaluate_schedule(now)
         if hasattr(self.hass, "async_create_task"):
@@ -382,52 +428,73 @@ class ScheduleProfileManager:
 
     async def _async_wake_master(self) -> None:
         """Wake up master heating switch if disabled."""
-        is_master_on = True
-        if hasattr(self.coordinator, "get_master_state"):
-            is_master_on = bool(self.coordinator.get_master_state())
-        elif hasattr(self.coordinator, "master_enabled"):
-            is_master_on = bool(getattr(self.coordinator, "master_enabled", True))
+        coord = self.coordinator
+        try:
+            is_master_on = bool(coord.get_master_state())
+        except AttributeError:
+            is_master_on = bool(getattr(coord, "master_enabled", True))
 
         if not is_master_on:
             _LOGGER.info("Smart Return: turning ON master heating switch")
-            if hasattr(self.coordinator, "master_enabled"):
-                self.coordinator.master_enabled = True
-            if hasattr(self.coordinator, "set_master_state"):
-                self.coordinator.set_master_state(True)
-            master_sw = getattr(self.coordinator, "_master_switch", None)
-            if master_sw and hasattr(master_sw, "async_write_ha_state"):
+            try:
+                coord.master_enabled = True
+            except AttributeError:
+                pass
+            try:
+                coord.set_master_state(True)
+            except AttributeError:
+                pass
+            master_sw = getattr(coord, "_master_switch", None)
+            if master_sw is not None:
                 try:
                     master_sw.async_write_ha_state()
                 except Exception as ex:
                     _LOGGER.debug("Could not write state for master switch: %s", ex)
 
     async def _async_wake_zone(self, climate_id: str, climate_ent: Any | None = None) -> None:
-        """Wake up a zone to HVACMode.HEAT if currently off."""
-        _LOGGER.info("Smart Return: waking up zone %s to HVACMode.HEAT", climate_id)
+        """Wake up a zone to target HVACMode based on master_hvac_mode if currently off."""
+        coord = self.coordinator
+        master_mode = str(getattr(coord, "master_hvac_mode", "heat")).lower()
+        target_mode = HVACMode.COOL if master_mode == "cool" else HVACMode.HEAT
+
         if climate_ent is None:
-            climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(climate_id)
+            climate_ent = getattr(coord, "_climate_entities", {}).get(climate_id)
+
         if climate_ent is not None:
-            if hasattr(climate_ent, "_hvac_mode"):
-                climate_ent._hvac_mode = HVACMode.HEAT
-            if hasattr(climate_ent, "async_set_hvac_mode"):
+            supported = getattr(climate_ent, "hvac_modes", None) or getattr(climate_ent, "_attr_hvac_modes", None)
+            if supported and target_mode not in supported:
+                if HVACMode.HEAT in supported:
+                    target_mode = HVACMode.HEAT
+                else:
+                    non_off = [m for m in supported if m != HVACMode.OFF]
+                    if non_off:
+                        target_mode = non_off[0]
+
+        _LOGGER.info("Smart Return: waking up zone %s to %s", climate_id, target_mode)
+        if climate_ent is not None:
+            try:
+                climate_ent._hvac_mode = target_mode
+            except AttributeError:
+                pass
+            set_mode_fn = getattr(climate_ent, "async_set_hvac_mode", None)
+            if set_mode_fn is not None:
                 try:
-                    res = climate_ent.async_set_hvac_mode(HVACMode.HEAT)
+                    res = set_mode_fn(target_mode)
                     if inspect.isawaitable(res):
                         await res
                 except Exception as ex:
                     _LOGGER.debug("Error calling async_set_hvac_mode on %s: %s", climate_id, ex)
-            elif hasattr(climate_ent, "async_write_ha_state"):
+            else:
                 try:
                     climate_ent.async_write_ha_state()
-                except Exception:
+                except (ValueError, TypeError, AttributeError, RuntimeError):
                     pass
-        if hasattr(self.coordinator, "_async_set_hvac_mode"):
-            try:
-                res = self.coordinator._async_set_hvac_mode(climate_id, HVACMode.HEAT)
-                if inspect.isawaitable(res):
-                    await res
-            except Exception as ex:
-                _LOGGER.debug("Error calling coordinator._async_set_hvac_mode for %s: %s", climate_id, ex)
+        try:
+            res = coord._async_set_hvac_mode(climate_id, target_mode)
+            if inspect.isawaitable(res):
+                await res
+        except Exception as ex:
+            _LOGGER.debug("Error calling coordinator._async_set_hvac_mode for %s: %s", climate_id, ex)
 
     async def async_evaluate_schedule(self, now: datetime | None = None) -> None:
         """Evaluate active schedule profile, smart start, and smart return across all zones."""
@@ -445,7 +512,7 @@ class ScheduleProfileManager:
             if arrival_dt is None and arrival_raw:
                 try:
                     arrival_dt = datetime.fromisoformat(arrival_raw)
-                except Exception:
+                except (ValueError, TypeError):
                     pass
             if arrival_dt is not None:
                 check_now = now
@@ -462,11 +529,14 @@ class ScheduleProfileManager:
                     # Wake up master if disabled
                     await self._async_wake_master()
 
-                    # Ensure plan zones are in HVACMode.HEAT
+                    # Ensure plan zones are in target HVACMode (skip non-cooling zones in cool mode)
+                    master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
                     all_zones_list = getattr(self.coordinator, "zones", [])
                     for z in all_zones_list:
                         cid = z.get("climate_id") or make_zone_entity_id(z.get(CONF_ZONE_NAME, ""))
                         if sr_zones is None or cid in sr_zones:
+                            if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(cid):
+                                continue
                             z_mode = None
                             if hasattr(self.coordinator, "get_zone_mode"):
                                 z_mode = self.coordinator.get_zone_mode(cid)
@@ -475,50 +545,53 @@ class ScheduleProfileManager:
                             if z_mode != ZONE_MODE_BYPASS:
                                 await self._async_wake_zone(cid)
 
-                    if not self.scheduler_enabled and hasattr(self.coordinator, "zone_manager"):
-                        zone_mgr = self.coordinator.zone_manager
-                        if sr_zones is None:
-                            await zone_mgr.async_set_global_preset(sr_preset)
-                        else:
-                            from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
-                            from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
+                    if not self.scheduler_enabled:
+                        zone_mgr = getattr(self.coordinator, "zone_manager", None)
+                        if zone_mgr is not None:
+                            if sr_zones is None:
+                                await zone_mgr.async_set_global_preset(sr_preset)
+                            else:
+                                from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
+                                from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
+                                from ..const import from_celsius
 
-                            for cid in sr_zones:
-                                z_mode = None
-                                if hasattr(self.coordinator, "get_zone_mode"):
-                                    z_mode = self.coordinator.get_zone_mode(cid)
-                                elif hasattr(zone_mgr, "get_zone_mode"):
-                                    z_mode = zone_mgr.get_zone_mode(cid)
-                                if z_mode == ZONE_MODE_BYPASS:
-                                    continue
-                                sr_target = self._resolve_preset_temp(sr_preset, cid)
-                                if sr_target is None:
-                                    continue
-                                t_val = float(sr_target)
-                                climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(cid)
-                                apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
-                                if inspect.iscoroutinefunction(apply_fn):
-                                    await apply_fn(t_val)
-                                else:
-                                    if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
-                                        climate_ent._target_temperature = t_val
-                                    get_real = getattr(self.coordinator, "get_real_entity_id", None)
-                                    resolved = get_real(cid) if callable(get_real) else None
-                                    real_cid = resolved if isinstance(resolved, str) and resolved else cid
-                                    if hasattr(self.hass, "services") and self.hass.services:
-                                        await self.hass.services.async_call(
-                                            CLIMATE_DOMAIN,
-                                            SERVICE_SET_TEMPERATURE,
-                                            {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
-                                            blocking=False,
-                                        )
+                                for cid in sr_zones:
+                                    if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(cid):
+                                        continue
+                                    z_mode = None
+                                    if hasattr(self.coordinator, "get_zone_mode"):
+                                        z_mode = self.coordinator.get_zone_mode(cid)
+                                    elif hasattr(zone_mgr, "get_zone_mode"):
+                                        z_mode = zone_mgr.get_zone_mode(cid)
+                                    if z_mode == ZONE_MODE_BYPASS:
+                                        continue
+                                    sr_target = self._resolve_preset_temp(sr_preset, cid, hvac_mode=master_mode)
+                                    if sr_target is None:
+                                        continue
+                                    t_val = float(sr_target)
+                                    climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(cid)
+                                    apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+                                    if inspect.iscoroutinefunction(apply_fn):
+                                        await apply_fn(t_val)
+                                    else:
+                                        if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
+                                            climate_ent._target_temperature = t_val
+                                        get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                                        resolved = get_real(cid) if callable(get_real) else None
+                                        real_cid = resolved if isinstance(resolved, str) and resolved else cid
+                                        if hasattr(self.hass, "services") and self.hass.services:
+                                            await self.hass.services.async_call(
+                                                CLIMATE_DOMAIN,
+                                                SERVICE_SET_TEMPERATURE,
+                                                {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
+                                                blocking=False,
+                                            )
                     self.smart_return = None
                     await self.async_save_to_storage()
-                    if hasattr(self.coordinator, "record_diagnostic_event"):
-                        self.coordinator.record_diagnostic_event(
-                            "SMART_RETURN_COMPLETED",
-                            {"preset": sr_preset, "completed_at": now.isoformat()},
-                        )
+                    self._record_diag(
+                        "SMART_RETURN_COMPLETED",
+                        {"preset": sr_preset, "completed_at": now.isoformat()},
+                    )
 
         if not self.scheduler_enabled and self.smart_return is None:
             if self.schedule_overrides or self.smart_start_info:
@@ -529,7 +602,37 @@ class ScheduleProfileManager:
 
         old_overrides = dict(self.schedule_overrides)
         old_smart_start = dict(self.smart_start_info)
+        prev_manual_overrides = copy.deepcopy(self.manual_overrides)
         self.smart_start_info.clear()
+
+        # Check external priority presets before weekly slot evaluation
+        zone_manager = getattr(self.coordinator, "zone_manager", None)
+        cur_gp = getattr(zone_manager, "current_global_preset", None) if zone_manager else None
+        routine_mgr = getattr(self.coordinator, "routine_manager", None)
+        cal_mgr = getattr(self.coordinator, "calendar_manager", None)
+        try:
+            raw_geo = self.coordinator.get_persistent_data(KEY_GEOFENCING_TOGGLE, True)
+            geo_enabled = raw_geo if isinstance(raw_geo, bool) else True
+        except AttributeError:
+            geo_enabled = True
+        last_presence = getattr(routine_mgr, "_last_known_presence", None) if routine_mgr else None
+        is_geofence_away = bool(
+            geo_enabled
+            and routine_mgr is not None
+            and getattr(routine_mgr, "presence_sensor", None)
+            and isinstance(last_presence, str)
+            and routine_mgr._is_state_away(last_presence)
+        )
+        external_away = is_geofence_away or (cur_gp == GLOBAL_PRESET_AWAY)
+        auto_night_raw = (
+            self.coordinator.get_persistent_data(KEY_AUTO_NIGHT_MODE, False)
+            if hasattr(self.coordinator, "get_persistent_data")
+            else False
+        )
+        external_sleep = (cur_gp == GLOBAL_PRESET_SLEEP) and (auto_night_raw is True)
+        cal_active_preset = getattr(cal_mgr, "active_global_preset", None) if cal_mgr is not None else None
+        has_cal_preset = isinstance(cal_active_preset, str) and bool(cal_active_preset)
+        external_preset_active = external_away or external_sleep or has_cal_preset
 
         # Calculate Smart Return plan if active
         sr_plan = {}
@@ -543,9 +646,20 @@ class ScheduleProfileManager:
         scheduled_zone_presets: list[str] = []
 
         for zone in zones:
+            if is_diagnostic_zone(zone):
+                continue
             climate_id = zone.get("climate_id") or make_zone_entity_id(
                 zone.get(CONF_ZONE_NAME, "")
             )
+
+            # In cooling mode, apply hourly/schedule override only to zones that support cooling
+            master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
+            if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(climate_id):
+                self.schedule_overrides.pop(climate_id, None)
+                self.manual_overrides.pop(climate_id, None)
+                self.smart_start_info.pop(climate_id, None)
+                self._active_smart_starts.pop(climate_id, None)
+                continue
 
             # Check if climate entity is in HVACMode.OFF
             is_off = False
@@ -556,8 +670,9 @@ class ScheduleProfileManager:
                     or getattr(climate_ent, "_hvac_mode", None) == HVACMode.OFF
                 ):
                     is_off = True
-            if not is_off and hasattr(self.hass, "states") and self.hass.states:
-                st = self.hass.states.get(climate_id)
+            states = self.hass.states if self.hass else None
+            if not is_off and states:
+                st = states.get(climate_id)
                 if st is not None and st.state in (HVACMode.OFF, "off"):
                     is_off = True
 
@@ -570,7 +685,7 @@ class ScheduleProfileManager:
                 if ign_dt is None and ign_raw:
                     try:
                         ign_dt = datetime.fromisoformat(ign_raw)
-                    except Exception:
+                    except (ValueError, TypeError):
                         pass
                 if ign_dt is not None:
                     check_now = now
@@ -580,11 +695,13 @@ class ScheduleProfileManager:
                         ign_dt = ign_dt.replace(tzinfo=check_now.tzinfo)
 
                     if check_now >= ign_dt:
-                        z_mode = None
-                        if hasattr(self.coordinator, "get_zone_mode"):
+                        try:
                             z_mode = self.coordinator.get_zone_mode(climate_id)
-                        elif hasattr(self.coordinator, "zone_manager") and hasattr(self.coordinator.zone_manager, "get_zone_mode"):
-                            z_mode = self.coordinator.zone_manager.get_zone_mode(climate_id)
+                        except AttributeError:
+                            try:
+                                z_mode = self.coordinator.zone_manager.get_zone_mode(climate_id)
+                            except AttributeError:
+                                z_mode = None
 
                         if z_mode != ZONE_MODE_BYPASS:
                             # Wake up master and zone if off
@@ -594,17 +711,18 @@ class ScheduleProfileManager:
                                 is_off = False
 
                             sr_target = float(item["target_temp"])
-                            sr_preset_name = str(self.smart_return.get("preset", "comfort")).lower()
-                            scheduled_zone_presets.append(sr_preset_name)
                             self.schedule_overrides[climate_id] = sr_target
                             self.smart_start_info[climate_id] = {
                                 "target_temp": sr_target,
-                                "preset": sr_preset_name,
+                                "preset": self.smart_return.get("preset", "comfort"),
                                 "block_start": item["arrival_time"],
                                 "preheat_start": item["ignition_time"],
                                 "heating_rate": item["heating_rate"],
                                 "source": "smart_return",
                             }
+                            scheduled_zone_presets.append(
+                                str(self.smart_return.get("preset", "comfort")).lower()
+                            )
                             continue
 
             # 2. Explicit OFF check:
@@ -618,36 +736,13 @@ class ScheduleProfileManager:
 
             # 3. Manual override check (only when scheduler is enabled)
             slot = self.evaluate_zone_slot(climate_id, now)
-            has_valid_manual_override = False
-            if self.scheduler_enabled and climate_id in self.manual_overrides:
-                ov = self.manual_overrides[climate_id]
-                ov_until_str = ov.get("until")
-                ov_slot_id = ov.get("slot_id")
-
-                is_expired = False
-                if ov_until_str:
-                    until_dt = dt_util.parse_datetime(ov_until_str)
-                    if until_dt is None:
-                        try:
-                            until_dt = datetime.fromisoformat(ov_until_str)
-                        except Exception:
-                            is_expired = True
-                    if until_dt is not None:
-                        check_now = now
-                        if until_dt.tzinfo is not None and check_now.tzinfo is None:
-                            check_now = check_now.replace(tzinfo=until_dt.tzinfo)
-                        elif until_dt.tzinfo is None and check_now.tzinfo is not None:
-                            until_dt = until_dt.replace(tzinfo=check_now.tzinfo)
-                        if check_now >= until_dt:
-                            is_expired = True
-
-                if is_expired or (ov_slot_id and ov_slot_id != slot["slot_id"]):
-                    self.manual_overrides.pop(climate_id, None)
-                else:
-                    self.schedule_overrides[climate_id] = float(ov["target_temp"])
-                    has_valid_manual_override = True
-
-            if has_valid_manual_override:
+            valid_override = (
+                self.storage.get_valid_manual_override(climate_id, slot["slot_id"], now)
+                if self.scheduler_enabled
+                else None
+            )
+            if valid_override is not None:
+                self.schedule_overrides[climate_id] = valid_override
                 self._active_smart_starts.pop(climate_id, None)
                 continue
 
@@ -660,66 +755,35 @@ class ScheduleProfileManager:
 
             # 5. Weekly scheduler baseline & Predictive Smart Start
             if self.scheduler_enabled:
+                if external_preset_active:
+                    self.schedule_overrides.pop(climate_id, None)
+                    self._active_smart_starts.pop(climate_id, None)
+                    continue
                 self.schedule_overrides[climate_id] = float(slot["target_temp"])
 
                 # Check predictive smart start for upcoming block
                 upcoming = self.get_upcoming_blocks(climate_id, now, horizon_hours=12)
                 future_blocks = [b for b in upcoming if b["start_dt"] > now]
                 if future_blocks:
-                    smart_start_found = False
-                    for next_b in future_blocks:
-                        block_start_iso = next_b["start_dt"].isoformat()
-
-                        active_ss = self._active_smart_starts.get(climate_id)
-                        is_already_preheating = (
-                            active_ss is not None
-                            and active_ss.get("block_start") == block_start_iso
-                            and now < next_b["start_dt"]
-                            and active_ss.get("target_temp") == float(next_b["target_temp"])
-                        )
-
-                        if is_already_preheating:
-                            self.schedule_overrides[climate_id] = float(next_b["target_temp"])
-                            self.smart_start_info[climate_id] = active_ss
-                            smart_start_found = True
-                            break
-                        elif next_b["target_temp"] > slot["target_temp"]:
-                            curr_temp = self._get_zone_current_temp(climate_id)
-                            if curr_temp is not None and curr_temp < next_b["target_temp"]:
-                                heating_rate = self._get_zone_heating_rate(climate_id)
-                                hours_needed = min(
-                                    MAX_SMART_START_HOURS,
-                                    (next_b["target_temp"] - curr_temp) / heating_rate,
-                                )
-                                if next_b["start_dt"].tzinfo is not None:
-                                    preheat_dt = (
-                                        next_b["start_dt"].astimezone(timezone.utc)
-                                        - timedelta(hours=hours_needed)
-                                    ).astimezone(next_b["start_dt"].tzinfo)
-                                else:
-                                    preheat_dt = next_b["start_dt"] - timedelta(hours=hours_needed)
-                                check_now = now
-                                if preheat_dt.tzinfo is not None and check_now.tzinfo is None:
-                                    check_now = check_now.replace(tzinfo=preheat_dt.tzinfo)
-                                elif preheat_dt.tzinfo is None and check_now.tzinfo is not None:
-                                    preheat_dt = preheat_dt.replace(tzinfo=check_now.tzinfo)
-
-                                if check_now >= preheat_dt:
-                                    ss_info = {
-                                        "target_temp": float(next_b["target_temp"]),
-                                        "preset": next_b["preset"],
-                                        "block_start": block_start_iso,
-                                        "preheat_start": preheat_dt.isoformat(),
-                                        "heating_rate": round(heating_rate, 2),
-                                        "source": "schedule",
-                                    }
-                                    self.schedule_overrides[climate_id] = float(next_b["target_temp"])
-                                    self.smart_start_info[climate_id] = ss_info
-                                    self._active_smart_starts[climate_id] = ss_info
-                                    smart_start_found = True
-                                    break
-
-                    if not smart_start_found:
+                    master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
+                    is_cool = (master_mode == "cool")
+                    active_ss = self._active_smart_starts.get(climate_id)
+                    ss_info = self._smart_return_planner.evaluate_predictive_smart_start(
+                        climate_id,
+                        slot,
+                        future_blocks,
+                        active_ss,
+                        now,
+                        is_cool=is_cool,
+                        get_current_temp_fn=self._get_zone_current_temp,
+                        get_heating_rate_fn=self._get_zone_heating_rate,
+                        get_cooling_rate_fn=self._get_zone_cooling_rate,
+                    )
+                    if ss_info:
+                        self.schedule_overrides[climate_id] = float(ss_info["target_temp"])
+                        self.smart_start_info[climate_id] = ss_info
+                        self._active_smart_starts[climate_id] = ss_info
+                    else:
                         self._active_smart_starts.pop(climate_id, None)
                 else:
                     self._active_smart_starts.pop(climate_id, None)
@@ -732,51 +796,32 @@ class ScheduleProfileManager:
                 )
                 scheduled_zone_presets.append(zone_preset_name)
 
+        if self.manual_overrides != prev_manual_overrides:
+            await self.async_save_to_storage()
+
         preset_synced = False
-        zone_manager = getattr(self.coordinator, "zone_manager", None)
         if (
             self.scheduler_enabled
             and scheduled_zone_presets
             and zone_manager is not None
-            and hasattr(zone_manager, "set_global_preset")
+            and not is_geofence_away
+            and not external_preset_active
         ):
-            routine_mgr = getattr(self.coordinator, "routine_manager", None)
-            cal_mgr = getattr(self.coordinator, "calendar_manager", None)
-            geo_enabled = True
-            if hasattr(self.coordinator, "get_persistent_data"):
-                raw_geo = self.coordinator.get_persistent_data(KEY_GEOFENCING_TOGGLE, True)
-                if isinstance(raw_geo, bool):
-                    geo_enabled = raw_geo
-            last_presence = getattr(routine_mgr, "_last_known_presence", None) if routine_mgr else None
-            is_away_active = (
-                geo_enabled
-                and routine_mgr is not None
-                and getattr(routine_mgr, "presence_sensor", None)
-                and isinstance(last_presence, str)
-                and routine_mgr._is_state_away(last_presence)
+            counts: dict[str, int] = {}
+            for p in scheduled_zone_presets:
+                counts[p] = counts.get(p, 0) + 1
+            priority = {"comfort": 0, "eco": 1, "sleep": 2, "away": 3}
+            dominant_preset = min(
+                counts.keys(),
+                key=lambda p: (-counts[p], priority.get(p, 99)),
             )
-            cur_gp = getattr(zone_manager, "current_global_preset", None)
-            auto_night_raw = (
-                self.coordinator.get_persistent_data(KEY_AUTO_NIGHT_MODE, False)
-                if hasattr(self.coordinator, "get_persistent_data")
-                else False
-            )
-            external_sleep = (cur_gp == GLOBAL_PRESET_SLEEP) and (auto_night_raw is True)
-            cal_active_preset = getattr(cal_mgr, "active_global_preset", None) if cal_mgr is not None else None
-            has_cal_preset = isinstance(cal_active_preset, str) and bool(cal_active_preset)
-            external_preset_active = is_away_active or (cur_gp == GLOBAL_PRESET_AWAY) or external_sleep or has_cal_preset
-            if not external_preset_active:
-                counts: dict[str, int] = {}
-                for p in scheduled_zone_presets:
-                    counts[p] = counts.get(p, 0) + 1
-                priority = {"comfort": 0, "eco": 1, "sleep": 2, "away": 3}
-                dominant_preset = min(
-                    counts.keys(),
-                    key=lambda p: (-counts[p], priority.get(p, 99)),
-                )
-                if cur_gp != dominant_preset and cur_gp != GLOBAL_PRESET_AWAY:
+            cur_gp_now = getattr(zone_manager, "current_global_preset", None)
+            try:
+                if cur_gp_now != dominant_preset and cur_gp_now != GLOBAL_PRESET_AWAY:
                     zone_manager.set_global_preset(dominant_preset)
                     preset_synced = True
+            except AttributeError:
+                pass
 
         target_changed = old_overrides != self.schedule_overrides
         smart_start_changed = old_smart_start != self.smart_start_info
@@ -787,6 +832,7 @@ class ScheduleProfileManager:
         """Return currently scheduled effective target temperature for zone, or None."""
         if not self.scheduler_enabled and self.smart_return is None:
             return None
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         return self.schedule_overrides.get(climate_id)
 
     def get_state_summary(self, now: datetime | None = None) -> dict[str, Any]:
@@ -826,34 +872,35 @@ class ScheduleProfileManager:
 
     def _notify_climates(self, climate_ids: set[str] | list[str] | None = None) -> None:
         """Notify climate entities, switches and selects."""
-        if hasattr(self.coordinator, "calendar_manager") and hasattr(
-            self.coordinator.calendar_manager, "_notify_climates_and_sync_trvs"
-        ):
-            self.coordinator.calendar_manager._notify_climates_and_sync_trvs(climate_ids)
-        else:
-            target_ids = (
-                climate_ids
-                if climate_ids is not None
-                else list(getattr(self.coordinator, "_climate_callbacks", {}).keys())
-            )
+        coord = self.coordinator
+        cal_mgr = getattr(coord, "calendar_manager", None)
+        if cal_mgr is not None:
+            try:
+                cal_mgr._notify_climates_and_sync_trvs(climate_ids)
+            except AttributeError:
+                cal_mgr = None
+        if cal_mgr is None:
+            callbacks = getattr(coord, "_climate_callbacks", {})
+            target_ids = climate_ids if climate_ids is not None else list(callbacks.keys())
             for cid in target_ids:
-                cb = getattr(self.coordinator, "_climate_callbacks", {}).get(cid)
+                cb = callbacks.get(cid)
                 if cb:
                     cb()
 
-        for attr in ("_master_switch", "_scheduler_switch"):
-            sw = getattr(self.coordinator, attr, None)
-            if sw and hasattr(sw, "async_write_ha_state"):
-                sw.async_write_ha_state()
+        for attr in ("_master_switch", "_scheduler_switch", "_profile_select", "_schedule_select"):
+            ent = getattr(coord, attr, None)
+            if ent is not None:
+                try:
+                    ent.async_write_ha_state()
+                except AttributeError:
+                    pass
 
-        for attr in ("_profile_select", "_schedule_select"):
-            sel = getattr(self.coordinator, attr, None)
-            if sel and hasattr(sel, "async_write_ha_state"):
-                sel.async_write_ha_state()
-
-        selects = getattr(self.coordinator, "_select_entities", {})
+        selects = getattr(coord, "_select_entities", {})
         if isinstance(selects, dict):
             for key in ("schedule_profile", "global_preset"):
                 sel_ent = selects.get(key)
-                if sel_ent and hasattr(sel_ent, "async_write_ha_state"):
-                    sel_ent.async_write_ha_state()
+                if sel_ent is not None:
+                    try:
+                        sel_ent.async_write_ha_state()
+                    except AttributeError:
+                        pass

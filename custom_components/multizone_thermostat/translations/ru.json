@@ -5,7 +5,8 @@
         "title": "Многозонный термостат — Режим котла",
         "description": "Выберите, как вы хотите управлять вашей системой центрального отопления (Реле ВКЛ/ВЫКЛ или OpenTherm Модуляция).",
         "data": {
-          "boiler_mode": "Режим управления котлом"
+          "enable_gas_heater": "Gas / Combustion Boiler",
+          "enable_heat_pump": "Electric Heat Pump (PDC)"
         }
       },
       "weather": {
@@ -30,8 +31,11 @@
           "temp_sensor": "Датчик температуры зоны",
           "target_temperature": "Базовая целевая температура",
           "target_temp_step": "Шаг изменения заданной температуры",
+          "emitter_type": "Тип отопительного прибора",
+          "humidity_sensor": "Датчик влажности (необязательно)",
           "invert_switch": "Инвертировать логику реле (Нормально открытый привод - NO)",
-          "invert_valve": "Инвертировать положение клапана (Нормально открытый / Инверсный)"
+          "invert_valve": "Инвертировать положение клапана (Нормально открытый / Инверсный)",
+          "zone_role": "Роль зоны"
         },
         "sections": {
           "trv_settings": {
@@ -74,18 +78,34 @@
               "allow_passive_heat": "Разрешить пассивный нагрев (фанкойл без клапана / мезонин)",
               "weight": "Тепловой вес зоны (Площадь / Мощность радиаторов)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
           "name": "Понятное имя для этой зоны",
           "temp_sensor": "Основной датчик температуры окружающей среды зоны",
           "target_temperature": "Целевая температура по умолчанию для этой зоны",
-          "target_temp_step": "Шаг регулировки целевой температуры в этой зоне (0.5° стандартный или 0.1° точный для датчиков высокого разрешения)"
+          "target_temp_step": "Шаг регулировки целевой температуры в этой зоне (0.5° стандартный или 0.1° точный для датчиков высокого разрешения)",
+          "humidity_sensor": "Дополнительный датчик влажности помещения для защиты от точки росы при охлаждении",
+          "zone_role": "Гидравлическая (котел/ТН), Только диагностика (только датчик температуры, без термостата/котла) или Независимая (автономный обогреватель вне центрального котла)",
+          "emitter_type": "Радиаторы, фанкойлы или тёплый пол (ШИМ 30 мин, кривая 25–40 °C). При наличии смесительного клапана (если котлу нужно > 40 °C) включите «Смесительный клапан установлен» в настройках котла / OpenTherm."
         }
       },
       "trv_calibration": {
         "title": "Настройка TRV (Смещение / Внешняя температура)",
-        "description": "Для каждого TRV в зоне {zone_name} выберите сущность смещения (`local_temperature_calibration`) или сущность внешней температуры (`external_temperature_input`). При желании выберите сущность `select` источника датчика (`...__sensor_select`, например `temperature_sensor_select`) для автоматического переключения remote/local при сбое датчика. Если оставить пустым, будет использоваться компенсация целевой температуры."
+        "description": "Для каждого TRV в зоне {zone_name} выберите сущность смещения (`local_temperature_calibration`) или сущность внешней температуры (`external_temperature_input`). При желании выберите сущность `select` источника датчика (`...__sensor_select`, например `temperature_sensor_select`) для автоматического переключения remote/local при сбое датчика. Если оставить пустым, будет использоваться компенсация целевой температуры.",
+        "data": {}
       },
       "another_zone": {
         "title": "Добавить еще одну зону?",
@@ -104,7 +124,8 @@
       },
       "confirm": {
         "title": "Подтверждение конфигурации",
-        "description": "Готово к настройке Multizone Thermostat.\n\n**Зоны ({zones_count}):**\n{zones_list}\n\nНажмите «Отправить», чтобы создать интеграцию."
+        "description": "Готово к настройке Multizone Thermostat.\n\n**Зоны ({zones_count}):**\n{zones_list}\n\nНажмите «Отправить», чтобы создать интеграцию.",
+        "data": {}
       },
       "boiler_relay": {
         "title": "Настройка реле котла",
@@ -126,7 +147,8 @@
           "opentherm_min_temp": "Минимальная температура воды (°C)",
           "opentherm_max_temp": "Максимальная температура воды (°C)",
           "opentherm_ch_switch": "Переключатель активации отопления CH (опционально)",
-          "dhw_active_sensor": "Датчик активности ГВС (опционально)"
+          "dhw_active_sensor": "Датчик активности ГВС (опционально)",
+          "has_mixing_valve": "Смесительный клапан установлен (для теплого пола)"
         },
         "data_description": {
           "dhw_active_sensor": "Датчик, сообщающий об активном нагреве горячей воды (ГВС). Если не указан, используется автоопределение (EMS-ESP/OpenTherm)."
@@ -153,6 +175,49 @@
             }
           }
         }
+      },
+      "boiler_mode": {
+        "title": "Gas Boiler Mode",
+        "description": "Select how you want to control your gas boiler (Relay ON/OFF or OpenTherm Modulating).",
+        "data": {
+          "boiler_mode": "Boiler Control Mode"
+        }
+      },
+      "heat_pump": {
+        "title": "Central Heat Pump (PDC) Setup",
+        "description": "Configure your central hydronic heat pump entity and temperature limits.",
+        "data": {
+          "heat_pump_type": "Heat Pump Control Type",
+          "heat_pump_entity": "Heat Pump Entity",
+          "heat_pump_min_temp": "Minimum Flow Water Temperature (°C)",
+          "heat_pump_max_temp": "Maximum Flow Water Temperature (°C)",
+          "heat_pump_ch_switch": "Heating Enable Switch (Optional)",
+          "heat_pump_cooling": "Включить режим охлаждения",
+          "hp_cool_min_temp": "Минимальная температура воды на охлаждение (°C)",
+          "hp_cool_max_temp": "Максимальная температура воды на охлаждение (°C)",
+          "has_mixing_valve": "Смесительный клапан установлен (для теплого пола)"
+        }
+      },
+      "energy_management": {
+        "title": "Solar Self-Consumption & Energy Management",
+        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "data": {
+          "energy_management_enabled": "Enable Solar Energy Management",
+          "solar_power_sensor": "Solar Production Power Sensor (W)",
+          "grid_export_sensor": "Grid Export Power Sensor (W)",
+          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
+          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
+          "solar_export_threshold": "Surplus Export Threshold (W)",
+          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "solar_min_run_time": "Мин. время солнечного цикла анти-тактования (мин)",
+          "solar_overheat_offset": "Смещение теплового накопления Solar / EMHASS (+°C)",
+          "battery_power_sensor": "Battery Power Sensor (W, optional)",
+          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
+          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
+          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
+          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
+          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+        }
       }
     },
     "abort": {
@@ -166,7 +231,10 @@
       "presence_sensor_required": "Датчик присутствия обязателен при включённом геофенсинге.",
       "invalid_temp_range": "Минимальная температура должна быть ниже максимальной.",
       "no_actuators_selected": "Необходимо выбрать хотя бы одну сущность climate или switch для зоны.",
-      "zone_name_exists": "Зона с таким именем уже существует."
+      "zone_name_exists": "Зона с таким именем уже существует.",
+      "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
+      "hp_temps_invalid": "Минимальная температура отопления/охлаждения ТН должна быть ниже максимальной.",
+      "temp_sensor_required": "Для зоны «Только диагностика» требуется датчик температуры."
     }
   },
   "options": {
@@ -176,6 +244,17 @@
         "description": "Настроено зон: **{zones_count}**\n\nЧто бы вы хотели изменить?",
         "data": {
           "action": "Действие"
+        },
+        "menu_options": {
+          "change_boiler": "Изменить котел / режим системы",
+          "edit_heat_pump": "Настроить тепловой насос (ТН)",
+          "edit_energy_management": "Настроить управление солнечной энергией",
+          "add_zone": "Добавить зону",
+          "edit_zone": "Редактировать зону",
+          "remove_zone": "Удалить зону",
+          "edit_weather_comp": "Настроить датчик наружной температуры",
+          "edit_geofencing": "Настроить геозоны",
+          "edit_calendar": "Редактировать общий календарь"
         }
       },
       "change_boiler": {
@@ -205,8 +284,11 @@
           "target_temperature": "Base Target Temperature",
           "target_temp_step": "Шаг изменения заданной температуры",
           "sensor_timeout_min": "Тайм-аут сторожевого таймера датчика (минуты)",
+          "emitter_type": "Тип отопительного прибора",
+          "humidity_sensor": "Датчик влажности (необязательно)",
           "invert_switch": "Инвертировать логику реле (Нормально открытый привод - NO)",
-          "invert_valve": "Инвертировать положение клапана (Нормально открытый / Инверсный)"
+          "invert_valve": "Инвертировать положение клапана (Нормально открытый / Инверсный)",
+          "zone_role": "Роль зоны"
         },
         "sections": {
           "trv_settings": {
@@ -249,6 +331,18 @@
               "allow_passive_heat": "Разрешить пассивный нагрев (фанкойл без клапана / мезонин)",
               "weight": "Тепловой вес зоны (Площадь / Мощность радиаторов)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
@@ -258,7 +352,10 @@
           "sensor_timeout_min": "Максимальное время без обновлений перед переходом в безопасный режим",
           "name": "Понятное имя для этой зоны (заполняется из имени объекта климата)",
           "trv_preset_sync": "Автоматически синхронизировать режим пресета при изменении режима HVAC (для физических клапанов TRV)",
-          "target_temp_step": "Шаг регулировки целевой температуры в этой зоне (0.5° стандартный или 0.1° точный для датчиков высокого разрешения)"
+          "humidity_sensor": "Дополнительный датчик влажности помещения для защиты от точки росы при охлаждении",
+          "target_temp_step": "Шаг регулировки целевой температуры в этой зоне (0.5° стандартный или 0.1° точный для датчиков высокого разрешения)",
+          "zone_role": "Гидравлическая (котел/ТН), Только диагностика (только датчик температуры, без термостата/котла) или Независимая (автономный обогреватель вне центрального котла)",
+          "emitter_type": "Радиаторы, фанкойлы или тёплый пол (ШИМ 30 мин, кривая 25–40 °C). При наличии смесительного клапана (если котлу нужно > 40 °C) включите «Смесительный клапан установлен» в настройках котла / OpenTherm."
         }
       },
       "remove_zone": {
@@ -276,8 +373,11 @@
           "temp_sensor": "Zone Temperature Sensor",
           "target_temperature": "Base Target Temperature",
           "target_temp_step": "Шаг изменения заданной температуры",
+          "emitter_type": "Тип отопительного прибора",
+          "humidity_sensor": "Датчик влажности (необязательно)",
           "invert_switch": "Инвертировать логику реле (Нормально открытый привод - NO)",
-          "invert_valve": "Инвертировать положение клапана (Нормально открытый / Инверсный)"
+          "invert_valve": "Инвертировать положение клапана (Нормально открытый / Инверсный)",
+          "zone_role": "Роль зоны"
         },
         "sections": {
           "trv_settings": {
@@ -320,10 +420,25 @@
               "allow_passive_heat": "Разрешить пассивный нагрев (фанкойл без клапана / мезонин)",
               "weight": "Тепловой вес зоны (Площадь / Мощность радиаторов)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
-          "target_temp_step": "Шаг регулировки целевой температуры в этой зоне (0.5° стандартный или 0.1° точный для датчиков высокого разрешения)"
+          "humidity_sensor": "Дополнительный датчик влажности помещения для защиты от точки росы при охлаждении",
+          "target_temp_step": "Шаг регулировки целевой температуры в этой зоне (0.5° стандартный или 0.1° точный для датчиков высокого разрешения)",
+          "zone_role": "Гидравлическая (котел/ТН), Только диагностика (только датчик температуры, без термостата/котла) или Независимая (автономный обогреватель вне центрального котла)",
+          "emitter_type": "Радиаторы, фанкойлы или тёплый пол (ШИМ 30 мин, кривая 25–40 °C). При наличии смесительного клапана (если котлу нужно > 40 °C) включите «Смесительный клапан установлен» в настройках котла / OpenTherm."
         }
       },
       "edit_geofencing": {
@@ -336,11 +451,13 @@
       },
       "trv_calibration_add": {
         "title": "Настройка TRV (Смещение / Внешняя температура) (Добавление)",
-        "description": "Для каждого TRV в зоне {zone_name} выберите сущность смещения (`local_temperature_calibration`) или сущность внешней температуры (`external_temperature_input`). При желании выберите сущность `select` источника датчика (`...__sensor_select`, например `temperature_sensor_select`) для автоматического переключения remote/local при сбое датчика. Если оставить пустым, будет использоваться компенсация целевой температуры."
+        "description": "Для каждого TRV в зоне {zone_name} выберите сущность смещения (`local_temperature_calibration`) или сущность внешней температуры (`external_temperature_input`). При желании выберите сущность `select` источника датчика (`...__sensor_select`, например `temperature_sensor_select`) для автоматического переключения remote/local при сбое датчика. Если оставить пустым, будет использоваться компенсация целевой температуры.",
+        "data": {}
       },
       "trv_calibration_edit": {
         "title": "Настройка TRV (Смещение / Внешняя температура) (Редактирование)",
-        "description": "Для каждого TRV в зоне {zone_name} выберите сущность смещения (`local_temperature_calibration`) или сущность внешней температуры (`external_temperature_input`). При желании выберите сущность `select` источника датчика (`...__sensor_select`, например `temperature_sensor_select`) для автоматического переключения remote/local при сбое датчика. Если оставить пустым, будет использоваться компенсация целевой температуры."
+        "description": "Для каждого TRV в зоне {zone_name} выберите сущность смещения (`local_temperature_calibration`) или сущность внешней температуры (`external_temperature_input`). При желании выберите сущность `select` источника датчика (`...__sensor_select`, например `temperature_sensor_select`) для автоматического переключения remote/local при сбое датчика. Если оставить пустым, будет использоваться компенсация целевой температуры.",
+        "data": {}
       },
       "edit_weather_comp": {
         "title": "Датчик наружной температуры (погодная компенсация)",
@@ -369,7 +486,8 @@
           "opentherm_min_temp": "Минимальная температура воды (°C)",
           "opentherm_max_temp": "Максимальная температура воды (°C)",
           "opentherm_ch_switch": "Переключатель активации отопления CH (опционально)",
-          "dhw_active_sensor": "Датчик активности ГВС (опционально)"
+          "dhw_active_sensor": "Датчик активности ГВС (опционально)",
+          "has_mixing_valve": "Смесительный клапан установлен (для теплого пола)"
         },
         "data_description": {
           "dhw_active_sensor": "Датчик, сообщающий об активном нагреве горячей воды (ГВС). Если не указан, используется автоопределение (EMS-ESP/OpenTherm)."
@@ -396,6 +514,48 @@
             }
           }
         }
+      },
+      "edit_energy_management": {
+        "title": "Solar Self-Consumption & Energy Management",
+        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "data": {
+          "energy_management_enabled": "Enable Solar Energy Management",
+          "solar_power_sensor": "Solar Production Power Sensor (W)",
+          "grid_export_sensor": "Grid Export Power Sensor (W)",
+          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
+          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
+          "solar_export_threshold": "Surplus Export Threshold (W)",
+          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "solar_min_run_time": "Мин. время солнечного цикла анти-тактования (мин)",
+          "solar_overheat_offset": "Смещение теплового накопления Solar / EMHASS (+°C)",
+          "battery_power_sensor": "Battery Power Sensor (W, optional)",
+          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
+          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
+          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
+          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
+          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+        }
+      },
+      "edit_heat_pump": {
+        "title": "Редактировать тепловой насос",
+        "description": "Настройка параметров центрального теплового насоса и температурных пределов.",
+        "data": {
+          "enable_heat_pump": "Включить тепловой насос",
+          "heat_pump_type": "Тип управления тепловым насосом",
+          "heat_pump_entity": "Сущность теплового насоса",
+          "heat_pump_cooling": "Включить режим охлаждения",
+          "heat_pump_min_temp": "Минимальная температура подачи (°C)",
+          "heat_pump_max_temp": "Максимальная температура подачи (°C)",
+          "hp_cool_min_temp": "Минимальная температура воды на охлаждение (°C)",
+          "hp_cool_max_temp": "Максимальная температура воды на охлаждение (°C)",
+          "heat_pump_ch_switch": "Переключатель нагрева (Опционально)",
+          "has_mixing_valve": "Смесительный клапан установлен (для теплого пола)"
+        }
+      },
+      "trv_calibration": {
+        "title": "Конфигурация TRV (Датчик смещения)",
+        "description": "Выберите сущности калибровки для каждого TRV в зоне {zone_name}.",
+        "data": {}
       }
     },
     "abort": {
@@ -403,20 +563,30 @@
       "no_climates_available": "Все доступные климатические сущности уже настроены как зоны.",
       "no_temp_sensors_found": "В Home Assistant не найдено датчиков температуры.",
       "no_switches_found": "В Home Assistant не найдено сущностей переключателей.",
-      "no_virtual_thermostats": "Виртуальные термостаты не настроены."
+      "no_virtual_thermostats": "Виртуальные термостаты не настроены.",
+      "zone_not_found": "Выбранная зона не найдена."
     },
     "error": {
       "zone_name_required": "Имя зоны не может быть пустым.",
       "presence_sensor_required": "Датчик присутствия обязателен при включённом геофенсинге.",
       "invalid_temp_range": "Минимальная температура должна быть ниже максимальной.",
       "no_actuators_selected": "Необходимо выбрать хотя бы одну сущность climate или switch для зоны.",
-      "zone_name_exists": "Зона с таким именем уже существует."
+      "zone_name_exists": "Зона с таким именем уже существует.",
+      "hp_temps_invalid": "Минимальная температура отопления/охлаждения ТН должна быть ниже максимальной.",
+      "no_plants_selected": "Необходимо выбрать хотя бы один источник тепла (Газовый котел, Тепловой насос или Сплит-систему).",
+      "temp_sensor_required": "Для зоны «Только диагностика» требуется датчик температуры."
     }
   },
   "entity": {
     "switch": {
       "master": {
         "name": "Главный выключатель отопления (Heating Master)"
+      },
+      "master_allow_split_heating": {
+        "name": "Разрешить обогрев сплит-системой"
+      },
+      "master_allow_split_cooling": {
+        "name": "Разрешить охлаждение сплит-системой"
       }
     },
     "select": {
@@ -437,6 +607,55 @@
           "weighted_average": "Взвешенное среднее",
           "sum_capped": "Кумулятивная сумма (ограничено 100%)"
         }
+      },
+      "master_heat_source_priority": {
+        "name": "Приоритет источника тепла",
+        "state": {
+          "auto": "Автоматический (Излишки ВИЭ, Буст и ИИ)",
+          "hybrid": "Ручной гибридный (Сплит где есть, Газ для остальных)",
+          "combined": "Ручной комбинированный (Газ + Сплит одновременно)",
+          "gas_only": "Ручной только газ (Сплит заблокирован)",
+          "electric_only": "Ручной только электро (Котёл заблокирован)",
+          "gas_priority": "Приоритет газа (Котел основной, тепловой насос/сплит вторичный)",
+          "electric_priority": "Приоритет электричества (Тепловой насос/сплит основной, котел вторичный)"
+        }
+      },
+      "master_operation_mode": {
+        "name": "Режим работы Мастер",
+        "state": {
+          "heat": "Отопление",
+          "cool": "Охлаждение"
+        }
+      },
+      "schedule_profile": {
+        "name": "Профиль расписания"
+      }
+    },
+    "sensor": {
+      "energy_class": {
+        "name": "Класс энергоэффективности"
+      }
+    }
+  },
+  "selector": {
+    "action": {
+      "options": {
+        "change_boiler": "Изменить котел / режим системы",
+        "edit_heat_pump": "Настроить тепловой насос (ТН)",
+        "edit_energy_management": "Настроить управление солнечной энергией",
+        "add_zone": "Добавить зону",
+        "edit_zone": "Редактировать зону",
+        "remove_zone": "Удалить зону",
+        "edit_weather_comp": "Настроить датчик наружной температуры",
+        "edit_geofencing": "Настроить геозоны",
+        "edit_calendar": "Редактировать общий календарь"
+      }
+    },
+    "emitter_type": {
+      "options": {
+        "radiator": "Радиаторы",
+        "underfloor": "Теплый пол",
+        "fancoil": "Фанкойлы"
       }
     }
   }

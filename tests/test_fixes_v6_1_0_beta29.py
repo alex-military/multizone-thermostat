@@ -1,4 +1,4 @@
-"""Regression & feature tests for v6.0.32 manual OpenTherm telemetry sensor overrides."""
+"""Regression & feature tests for v6.1.0-beta.29 manual OpenTherm telemetry sensor overrides."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -11,6 +11,7 @@ from custom_components.multizone_thermostat.config_flow.options_flow import Mult
 from custom_components.multizone_thermostat.const import (
     CONF_BOILER_MODE,
     CONF_DHW_ACTIVE_SENSOR,
+    CONF_ENABLE_GAS_HEATER,
     CONF_OPENTHERM_CH_SWITCH,
     CONF_OPENTHERM_ENTITY,
     CONF_OPENTHERM_FAULT_SENSOR,
@@ -25,6 +26,7 @@ from custom_components.multizone_thermostat.const import (
     MODE_OPENTHERM,
 )
 from custom_components.multizone_thermostat.coordinator import MultizoneCoordinator
+from custom_components.multizone_thermostat.plant_config import PlantConfig
 from custom_components.multizone_thermostat.plant_diagnostics.anomalies import get_opentherm_diagnostics
 
 
@@ -50,16 +52,15 @@ def test_opentherm_manual_overrides_take_priority_over_attributes_and_discovery(
                 "fault_code": "E99",
             },
         ),
-        # Noisy companion entities that should be overridden
         "sensor.ot_companion_fault": SimpleNamespace(state="F01", attributes={}),
         "sensor.ot_companion_pressure": SimpleNamespace(state="0.8", attributes={}),
         "sensor.ot_companion_return_temp": SimpleNamespace(state="61.0", attributes={}),
         "sensor.ot_companion_modulation": SimpleNamespace(state="15.0", attributes={}),
         "binary_sensor.ot_companion_flame": SimpleNamespace(state="on", attributes={}),
-        # Explicit manual override entities (including Fahrenheit conversion)
+        # Explicit manual override entities (including F->C and kPa->bar normalization)
         "sensor.manual_flow": SimpleNamespace(state="122.0", attributes={"unit_of_measurement": "°F"}),  # 50.0 C
         "sensor.manual_return": SimpleNamespace(state="104.0", attributes={"unit_of_measurement": "°F"}),  # 40.0 C
-        "sensor.manual_pressure": SimpleNamespace(state="1.65", attributes={}),
+        "sensor.manual_pressure": SimpleNamespace(state="165.0", attributes={"unit_of_measurement": "kPa"}),  # 1.65 bar
         "sensor.manual_modulation": SimpleNamespace(state="48.5", attributes={}),
         "binary_sensor.manual_flame": SimpleNamespace(state="off", attributes={}),
         "binary_sensor.manual_fault": SimpleNamespace(state="off", attributes={}),
@@ -101,7 +102,6 @@ def test_opentherm_manual_overrides_take_priority_over_attributes_and_discovery(
     assert diag["fault_code"] is None
     assert diag["condensing_optimal"] is True
 
-    # Flip manual flame ON and manual fault active
     states_map["binary_sensor.manual_flame"] = SimpleNamespace(state="on", attributes={})
     states_map["binary_sensor.manual_fault"] = SimpleNamespace(state="E42", attributes={})
     with (
@@ -184,7 +184,6 @@ def test_opentherm_all_overrides_none_keeps_auto_discovery_intact():
     coord = MagicMock()
     coord.opentherm_entity = "climate.std_ot"
     coord.dhw_active_sensor = None
-    # Intentionally leave 6 attributes as MagicMock / unset to also guard MagicMock truthiness
     with patch("homeassistant.helpers.entity_registry.async_get", return_value=ent_reg):
         diag = get_opentherm_diagnostics(coord, hass)
 
@@ -206,6 +205,7 @@ async def test_options_flow_opentherm_manual_sensors_roundtrip_and_clear():
     entry = MagicMock()
     entry.entry_id = "entry_ot_manual"
     entry.data = {
+        CONF_ENABLE_GAS_HEATER: True,
         CONF_BOILER_MODE: MODE_OPENTHERM,
         CONF_OPENTHERM_ENTITY: "climate.my_ot",
         CONF_OPENTHERM_MIN_TEMP: 35.0,
@@ -221,7 +221,6 @@ async def test_options_flow_opentherm_manual_sensors_roundtrip_and_clear():
 
     await flow.async_step_init()
 
-    # 1. Save with nested opentherm_sensors section
     res = await flow.async_step_boiler_opentherm({
         CONF_OPENTHERM_ENTITY: "climate.my_ot",
         CONF_OPENTHERM_MIN_TEMP: 30.0,
@@ -246,7 +245,6 @@ async def test_options_flow_opentherm_manual_sensors_roundtrip_and_clear():
     assert saved[CONF_OPENTHERM_FLAME_SENSOR] == "binary_sensor.m_flame"
     assert saved[CONF_OPENTHERM_FAULT_SENSOR] == "sensor.m_fault"
 
-    # 2. Reload flow from saved config and edit another step (calendar) -> preserves manual OT sensors
     entry.data = saved
     flow2 = MultizoneOptionsFlow()
     flow2.hass = hass
@@ -259,7 +257,6 @@ async def test_options_flow_opentherm_manual_sensors_roundtrip_and_clear():
     assert saved2[CONF_OPENTHERM_FLOW_TEMP_SENSOR] == "sensor.m_flow"
     assert saved2[CONF_OPENTHERM_FAULT_SENSOR] == "sensor.m_fault"
 
-    # 3. Clear opentherm_sensors -> keys removed to re-enable auto-discovery
     res3 = await flow2.async_step_boiler_opentherm({
         CONF_OPENTHERM_ENTITY: "climate.my_ot",
         CONF_OPENTHERM_MIN_TEMP: 30.0,
@@ -280,13 +277,14 @@ async def test_options_flow_opentherm_manual_sensors_roundtrip_and_clear():
 
 
 @pytest.mark.asyncio
-async def test_config_flow_opentherm_manual_sensors_confirm_and_coordinator():
-    """Verify initial config flow saves manual OT sensors and coordinator exposes them."""
+async def test_config_flow_opentherm_manual_sensors_confirm_and_plant_config():
+    """Verify initial config flow saves manual OT sensors and PlantConfig + Coordinator expose them."""
     flow = MultizoneConfigFlow()
     flow.hass = MagicMock()
     flow.async_step_add_zone = AsyncMock(return_value={"type": "form", "step_id": "add_zone"})
     flow.async_create_entry = MagicMock(side_effect=lambda title, data: {"type": "create_entry", "data": data})
 
+    flow._enable_gas = True
     flow._boiler_mode = MODE_OPENTHERM
     await flow.async_step_boiler_opentherm({
         CONF_OPENTHERM_ENTITY: "number.ot_ch_setpoint",
@@ -314,9 +312,17 @@ async def test_config_flow_opentherm_manual_sensors_confirm_and_coordinator():
     assert created_data[CONF_OPENTHERM_FAULT_SENSOR] == "sensor.fault"
 
     entry = SimpleNamespace(entry_id="test_entry", data=created_data, options={})
+    cfg = PlantConfig.from_entry(entry)
+    assert cfg.opentherm_flow_temp_sensor == "sensor.flow"
+    assert cfg.opentherm_return_temp_sensor == "sensor.ret"
+    assert cfg.opentherm_pressure_sensor == "sensor.press"
+    assert cfg.opentherm_modulation_sensor == "sensor.mod"
+    assert cfg.opentherm_flame_sensor == "binary_sensor.flame"
+    assert cfg.opentherm_fault_sensor == "sensor.fault"
+
     hass = MagicMock()
     hass.data = {}
-    with patch("custom_components.multizone_thermostat.coordinator.Store", return_value=MagicMock()):
+    with patch("custom_components.multizone_thermostat.storage.storage_manager.Store", return_value=MagicMock()):
         coord = MultizoneCoordinator(hass, entry)
 
     assert coord.opentherm_flow_temp_sensor == "sensor.flow"

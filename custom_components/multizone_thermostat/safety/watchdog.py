@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 from ..const import CONF_ZONE_CLIMATES, to_celsius
+from ..plant_config import get_zone_climates
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -22,15 +23,19 @@ class SensorWatchdog:
         """Initialize sensor watchdog."""
         self.hass = hass
 
-    def is_sensor_stale(self, last_update: float | datetime, timeout_seconds: float) -> bool:
+    def is_sensor_stale(self, last_update: float | datetime | None, timeout_seconds: float) -> bool:
         """Return True if time elapsed since last update exceeds timeout."""
+        if last_update is None:
+            return True
         if timeout_seconds <= 0:
             return False
         if isinstance(last_update, datetime):
             now_dt = dt_util.utcnow()
+            if last_update.tzinfo is None:
+                last_update = last_update.replace(tzinfo=timezone.utc)
             lu = dt_util.as_utc(last_update)
             return (now_dt - lu).total_seconds() > timeout_seconds
-        if last_update > 1e8:
+        if last_update > 1e9:
             return (time.time() - last_update) > timeout_seconds
         return (time.monotonic() - last_update) > timeout_seconds
 
@@ -40,14 +45,14 @@ class SensorWatchdog:
         if not ha:
             return None
 
-        trv_entities = zone.get(CONF_ZONE_CLIMATES, [])
+        trv_entities = get_zone_climates(zone)
         if not trv_entities:
             return None
 
         temps: list[float] = []
         for trv in trv_entities:
             st = ha.states.get(trv)
-            if st and st.state not in ("unavailable", "unknown"):
+            if st and getattr(st, "state", None) not in ("unavailable", "unknown"):
                 attrs = getattr(st, "attributes", {}) or {}
                 t = attrs.get("current_temperature")
                 if t is not None:

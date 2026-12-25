@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
+import inspect
 import logging
 import time
 from typing import TYPE_CHECKING
@@ -12,6 +13,9 @@ from ..const import (
     CONF_ANTI_SEIZE_BOILER,
     CONF_ZONE_ANTI_SEIZE,
     CONF_ZONE_NAME,
+    CONF_ZONE_SPLIT_ROLE,
+    SPLIT_ROLE_COOLING_ONLY,
+    HVAC_MODE_COOL,
     HVAC_MODE_HEAT,
     KEY_ANTI_SEIZE_DURATION,
     KEY_ANTI_SEIZE_ENABLED,
@@ -21,6 +25,7 @@ from ..const import (
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+from ..protocols import CoordinatorProtocol
 
 _LOGGER = logging.getLogger(__name__)
 ANTI_SEIZE_MODULATING_DEMAND = 5.0
@@ -29,7 +34,7 @@ ANTI_SEIZE_MODULATING_DEMAND = 5.0
 class AntiSeizeManager:
     """Manages periodic cycling of valves and boiler to prevent mechanical seizing."""
 
-    def __init__(self, hass: HomeAssistant, coordinator) -> None:
+    def __init__(self, hass: HomeAssistant, coordinator: CoordinatorProtocol) -> None:
         """Initialize anti-seize manager."""
         self.hass = hass
         self.coordinator = coordinator
@@ -43,23 +48,48 @@ class AntiSeizeManager:
         """Return True if anti-seize cycle is currently running."""
         return self._running
 
+    def _has_active_frost_emergency(self) -> bool:
+        """Return True if any zone currently reports a frost emergency."""
+        frost_fn = getattr(self.coordinator, "is_zone_in_frost_emergency", None)
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        mgr_fn = getattr(frost_mgr, "is_zone_in_frost_emergency", None) if frost_mgr is not None else None
+        for zone in getattr(self.coordinator, "zones", []) or []:
+            if not isinstance(zone, dict):
+                continue
+            zname = zone.get(CONF_ZONE_NAME) or zone.get("zone_name")
+            if not zname:
+                continue
+            cid = zone.get("climate_id") or make_zone_entity_id(zname)
+            if callable(frost_fn) and frost_fn(cid) is True:
+                return True
+            if callable(mgr_fn) and mgr_fn(cid) is True:
+                return True
+        return False
+
     def check_anti_seize(self, now: datetime | None = None) -> None:
         """Check if we need to run the anti-seize routine."""
         if not self.coordinator.get_persistent_data(KEY_ANTI_SEIZE_ENABLED, False):
             return
 
-        if self._running:
+        if self._running or (self._task is not None and not self._task.done()):
             return
 
         if getattr(self.coordinator, "is_dhw_active", False) is True:
+            _LOGGER.debug("Anti-seize deferred: DHW production is active")
             return
 
-        frost_mgr = getattr(self.coordinator, "frost_manager", None)
-        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
-            for zone in getattr(self.coordinator, "zones", []) or []:
-                zname = zone.get(CONF_ZONE_NAME) if isinstance(zone, dict) else None
-                if zname and frost_mgr.is_zone_in_frost_emergency(make_zone_entity_id(zname)) is True:
-                    return
+        if self._has_active_frost_emergency():
+            _LOGGER.debug("Anti-seize deferred: frost emergency is active")
+            return
+
+        master_mode = getattr(self.coordinator, "master_hvac_mode", HVAC_MODE_HEAT)
+        hp_backend = getattr(self.coordinator, "heat_pump_backend", None)
+        if master_mode == HVAC_MODE_COOL and (
+            (callable(getattr(self.coordinator, "get_master_state", None)) and self.coordinator.get_master_state() is True)
+            or getattr(hp_backend, "_current_running_state", False) is True
+        ):
+            _LOGGER.debug("Anti-seize deferred: plant is actively cooling")
+            return
 
         idle_seconds = time.monotonic() - self.coordinator.last_active_time
         idle_days = idle_seconds / 86400.0
@@ -75,20 +105,32 @@ class AntiSeizeManager:
 
     def trigger_manually(self) -> asyncio.Task:
         """Manually trigger anti-seize routine safely without competing tasks."""
-        if self._running or (self._task and not self._task.done()):
+        if self._running or (self._task is not None and not self._task.done()):
             return self._task
         self._task = self.hass.async_create_task(self.async_execute())
         return self._task
 
     async def _turn_boiler_on(self) -> None:
-        """Turn on boiler for anti-seize."""
-        if hasattr(self.coordinator, "boiler_backend") and self.coordinator.boiler_backend:
-            demand = (
-                ANTI_SEIZE_MODULATING_DEMAND
-                if getattr(self.coordinator.boiler_backend, "is_modulating", False) is True
-                else 100.0
-            )
-            await self.coordinator.boiler_backend.async_update(demand, "Anti-Seize", False)
+        """Turn on central plant generator(s) for anti-seize."""
+        gas_enabled = getattr(self.coordinator, "enable_gas_heater", True) is not False
+        hp_enabled = getattr(self.coordinator, "enable_heat_pump", False) is True
+        boiler_backend = getattr(self.coordinator, "boiler_backend", None)
+        hp_backend = getattr(self.coordinator, "heat_pump_backend", None)
+
+        if gas_enabled and boiler_backend is not None:
+            if (
+                hp_backend is not None
+                and getattr(hp_backend, "_current_running_state", False) is True
+                and hasattr(hp_backend, "async_emergency_off")
+            ):
+                res_hp = hp_backend.async_emergency_off()
+                if inspect.isawaitable(res_hp):
+                    await res_hp
+            demand = ANTI_SEIZE_MODULATING_DEMAND if getattr(boiler_backend, "is_modulating", False) is True else 100.0
+            await boiler_backend.async_update(demand, "Anti-Seize", False)
+        elif not gas_enabled and hp_enabled and hp_backend is not None:
+            demand = ANTI_SEIZE_MODULATING_DEMAND if getattr(hp_backend, "is_modulating", False) is True else 100.0
+            await hp_backend.async_update(demand, "Anti-Seize", False)
         elif getattr(self.coordinator, "boiler_switch", None):
             await self.hass.services.async_call(
                 "switch",
@@ -98,15 +140,19 @@ class AntiSeizeManager:
             )
 
     async def _turn_boiler_off(self) -> None:
-        """Turn off boiler after anti-seize."""
-        if hasattr(self.coordinator, "boiler_backend") and self.coordinator.boiler_backend:
-            await self.coordinator.boiler_backend.async_update(0.0, None, False)
-            status_reason = getattr(self.coordinator.boiler_backend, "_status_reason", None) or getattr(
-                self.coordinator.boiler_backend, "status_reason", ""
+        """Turn off central plant generator(s) after anti-seize."""
+        boiler_backend = getattr(self.coordinator, "boiler_backend", None)
+        hp_backend = getattr(self.coordinator, "heat_pump_backend", None)
+        hp_enabled = getattr(self.coordinator, "enable_heat_pump", False) is True
+
+        if boiler_backend is not None:
+            await boiler_backend.async_update(0.0, None, False)
+            status_reason = getattr(boiler_backend, "_status_reason", None) or getattr(
+                boiler_backend, "status_reason", ""
             )
             if isinstance(status_reason, str) and status_reason.startswith("HOLD_ON"):
-                if hasattr(self.coordinator.boiler_backend, "async_emergency_off"):
-                    await self.coordinator.boiler_backend.async_emergency_off()
+                if hasattr(boiler_backend, "async_emergency_off"):
+                    await boiler_backend.async_emergency_off()
         elif getattr(self.coordinator, "boiler_switch", None):
             await self.hass.services.async_call(
                 "switch",
@@ -114,6 +160,9 @@ class AntiSeizeManager:
                 {ATTR_ENTITY_ID: self.coordinator.boiler_switch},
                 blocking=False,
             )
+
+        if hp_enabled and hp_backend is not None and inspect.iscoroutinefunction(getattr(hp_backend, "async_emergency_off", None)):
+            await hp_backend.async_emergency_off()
 
     async def async_execute(self) -> None:
         """Execute the anti-seize routine."""
@@ -130,10 +179,26 @@ class AntiSeizeManager:
             zones_to_open = []
 
             for zone in self.coordinator.zones:
-                climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
+                if not isinstance(zone, dict):
+                    continue
+                zname = zone.get(CONF_ZONE_NAME) or zone.get("zone_name")
+                if not zname:
+                    continue
+                climate_id = zone.get("climate_id") or make_zone_entity_id(zname)
                 if not zone.get(CONF_ZONE_ANTI_SEIZE, True):
                     _LOGGER.debug("Skipping zone %s (anti-seize disabled)", climate_id)
                     continue
+
+                split_role = zone.get(CONF_ZONE_SPLIT_ROLE, zone.get("split_role"))
+                if split_role == SPLIT_ROLE_COOLING_ONLY:
+                    _LOGGER.debug("Skipping zone %s (cooling_only split)", climate_id)
+                    continue
+
+                if hasattr(self.coordinator, "split_manager") and self.coordinator.split_manager:
+                    split_info = self.coordinator.split_manager.get_split_info(climate_id)
+                    if split_info and split_info.get("split_role") == SPLIT_ROLE_COOLING_ONLY:
+                        _LOGGER.debug("Skipping zone %s (cooling_only split)", climate_id)
+                        continue
 
                 get_real = getattr(self.coordinator, "get_real_entity_id", None)
                 resolved = get_real(climate_id) if callable(get_real) else None
@@ -199,12 +264,7 @@ class AntiSeizeManager:
 
             async def _emergency_cleanup():
                 frost_mgr = getattr(self.coordinator, "frost_manager", None)
-                any_frost = False
-                if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
-                    for cid in self._pre_anti_seize_state:
-                        if frost_mgr.is_zone_in_frost_emergency(cid) is True:
-                            any_frost = True
-                            break
+                any_frost = self._has_active_frost_emergency()
                 if not any_frost:
                     await self._turn_boiler_off()
                 for climate_id, old_state in self._pre_anti_seize_state.items():

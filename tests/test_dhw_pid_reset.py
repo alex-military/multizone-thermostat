@@ -133,8 +133,10 @@ async def test_pid_bumpless_hold_after_short_dhw():
     with patch("time.monotonic", return_value=t0):
         await zc.async_update_zone(cid, st_warm)
 
+    # Seed steady-state integral (35.0%) as in @andreatarabu's graph: P = 30 * 0.2 = 6%, total ~ 41%
     pid._pid.integral = 35.0
 
+    # Short 5-minute DHW draw activates at t0 + 60s
     coord.is_dhw_active = True
     with patch("time.monotonic", return_value=t0 + 60.0):
         await zc.async_update_zone(cid, st_warm)
@@ -144,13 +146,15 @@ async def test_pid_bumpless_hold_after_short_dhw():
         await zc.async_update_zone(cid, st_warm)
         assert pid._pid.integral == pytest.approx(35.0)
 
+    # DHW ends after 5 minutes (300s <= 900s) with room still below target (19.6 < 19.8)
     coord.is_dhw_active = False
     with patch("time.monotonic", return_value=t0 + 360.0):
         res_post = await zc.async_update_zone(cid, st_warm)
         assert pid._pid._dt == 0.0
         assert pid._pid.integral == pytest.approx(35.0)
-        assert res_post == pytest.approx(41.0)
+        assert res_post == pytest.approx(41.0)  # No drop to 6.0% and no dt spike
 
+    # Subsequent sample 30s later resumes normal integration with dt=30s
     with patch("time.monotonic", return_value=t0 + 390.0):
         res_next = await zc.async_update_zone(cid, st_warm)
         assert pid._pid._dt == pytest.approx(30.0)
@@ -181,6 +185,7 @@ async def test_pid_short_dhw_resets_integral_if_room_reached_target():
     with patch("time.monotonic", return_value=t0 + 60.0):
         await zc.async_update_zone(cid, st_below)
 
+    # Room warms passively to target (19.8 >= 19.8) by the time DHW ends 4 min later
     coord.is_dhw_active = False
     st_at_target = DummyState("heat", current_temp=19.8, target_temp=19.8)
     with patch("time.monotonic", return_value=t0 + 300.0):

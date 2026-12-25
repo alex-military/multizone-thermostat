@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
@@ -35,13 +34,15 @@ class _FakeServices:
     def __init__(self) -> None:
         self.handlers = {}
 
-    def async_register(self, domain, service, handler) -> None:
-        self.handlers[(domain, service)] = handler
+    def async_register(self, domain, service, handler, schema=None) -> None:
+        self.handlers[(domain, service)] = (handler, schema)
 
     async def async_call(self, domain, service, data=None, blocking=False) -> None:
-        handler = self.handlers.get((domain, service))
-        if handler is not None:
-            await handler(SimpleNamespace(data=data or {}))
+        entry = self.handlers.get((domain, service))
+        if entry is not None:
+            handler, schema = entry
+            payload = schema(data or {}) if schema is not None else (data or {})
+            await handler(SimpleNamespace(data=payload))
 
 
 class _FakeStates:
@@ -77,6 +78,7 @@ def _make_zone_controller(zone_name: str = "Soggiorno") -> tuple[ZoneController,
     coord.zones = [{CONF_ZONE_NAME: zone_name}]
     coord.storage = MagicMock()
     coord.storage.async_save_autotuner_states = AsyncMock()
+    coord.master_hvac_mode = "heat"
     coord.resolve_zone_id = lambda x: x
     zc = ZoneController(hass, coord)
     return zc, make_zone_entity_id(zone_name)
@@ -97,7 +99,7 @@ def test_seed_pi_only_preserves_zero_kd_across_weekly_ema_and_persistence():
     ]
     tuner._update_weekly_learning(
         current_temp=20.0,
-        is_heating=False,
+        is_active=False,
         now_mono=500.0,
         wall_time=1000.0 + tuner.WEEKLY_INTERVAL_SECONDS + 10.0,
         demand=0.0,
@@ -108,7 +110,6 @@ def test_seed_pi_only_preserves_zero_kd_across_weekly_ema_and_persistence():
     assert tuner.kd == 0.0
     assert tuner._learned_kp > 100.0
 
-    # Roundtrip persistence
     dumped = tuner.dump_state()
     assert dumped["seeded_pi_only"] is True
     restored = PassiveAutotuneObserver("Soggiorno", required_cycles=3)
@@ -116,7 +117,6 @@ def test_seed_pi_only_preserves_zero_kd_across_weekly_ema_and_persistence():
     assert restored._seeded_pi_only is True
     assert restored.kd == 0.0
 
-    # Next weekly update after restart still keeps Kd == 0.0
     restored.weekly_candidates = [
         {"Kp": 110.0, "Ki": 0.12, "Kd": 500.0},
         {"Kp": 115.0, "Ki": 0.13, "Kd": 520.0},
@@ -124,7 +124,7 @@ def test_seed_pi_only_preserves_zero_kd_across_weekly_ema_and_persistence():
     ]
     restored._update_weekly_learning(
         current_temp=20.0,
-        is_heating=False,
+        is_active=False,
         now_mono=600.0,
         wall_time=restored.last_weekly_update + restored.WEEKLY_INTERVAL_SECONDS + 10.0,
         demand=0.0,
@@ -136,7 +136,7 @@ def test_seed_pi_only_preserves_zero_kd_across_weekly_ema_and_persistence():
 
 
 def test_seed_low_kp_respects_weekly_step_cap():
-    """Low seeded Kp (< 10.0) steps gradually via +-10% EMA without snapping up to 10.0."""
+    """Low seeded Kp (< 10.0) steps gradually via +-10% EMA without snapping up to 10.0 or 2x baseline."""
     tuner = PassiveAutotuneObserver("Soggiorno", required_cycles=3)
     tuner.seed_learned_pid(4.0, 0.02, 10.0)
     tuner.last_weekly_update = 1000.0
@@ -147,7 +147,7 @@ def test_seed_low_kp_respects_weekly_step_cap():
     ]
     tuner._update_weekly_learning(
         current_temp=20.0,
-        is_heating=False,
+        is_active=False,
         now_mono=500.0,
         wall_time=1000.0 + tuner.WEEKLY_INTERVAL_SECONDS + 10.0,
         demand=0.0,
@@ -155,7 +155,6 @@ def test_seed_low_kp_respects_weekly_step_cap():
     )
     assert tuner._learned_kp == pytest.approx(4.4)
 
-    # Downward weekly EMA below 4.0 must also step gently, not snap to 10.0
     tuner.weekly_candidates = [
         {"Kp": 1.5, "Ki": 0.02, "Kd": 10.0},
         {"Kp": 1.5, "Ki": 0.02, "Kd": 10.0},
@@ -163,7 +162,7 @@ def test_seed_low_kp_respects_weekly_step_cap():
     ]
     tuner._update_weekly_learning(
         current_temp=20.0,
-        is_heating=False,
+        is_active=False,
         now_mono=600.0,
         wall_time=tuner.last_weekly_update + tuner.WEEKLY_INTERVAL_SECONDS + 10.0,
         demand=0.0,
@@ -179,12 +178,10 @@ async def test_partial_seed_protection_and_unlock_ordering():
     tuner = zc.get_autotuner(cid)
     tuner.set_manual_pid(ki=0.25)
 
-    # Idle zone with Kp=0: seeding only Ki must fail cleanly without altering state/overrides
     assert await zc.async_set_zone_pid(cid, ki=0.05, seed_autotuner=True) is False
     assert tuner.state == PassiveAutotuneObserver.STATE_IDLE
     assert tuner.manual_overrides == {"Ki": 0.25}
 
-    # Partial seed with explicit Kp seeds Kp while preserving manual override on Ki
     assert await zc.async_set_zone_pid(cid, kp=80.0, seed_autotuner=True) is True
     assert tuner.state == PassiveAutotuneObserver.STATE_COMPLETED
     assert tuner._learned_kp == pytest.approx(80.0)
@@ -192,12 +189,10 @@ async def test_partial_seed_protection_and_unlock_ordering():
     assert tuner.manual_overrides == {"Ki": 0.25}
     assert tuner.ki == pytest.approx(0.25)
 
-    # Full 3-parameter seed clears manual overrides cleanly
     assert await zc.async_set_zone_pid(cid, kp=100.0, ki=0.1, kd=0.0, seed_autotuner=True) is True
     assert tuner.manual_overrides == {}
     assert tuner._seeded_pi_only is True
 
-    # Verify service-level manual unlock ordering
     hass = _make_fake_hass()
     hass.data[DOMAIN] = {"_static_path_registered": True}
     entry = MagicMock()
@@ -219,7 +214,6 @@ async def test_partial_seed_protection_and_unlock_ordering():
     )
     assert coord.get_pid_manual_unlock("Soggiorno") is True
 
-    # Failed partial seed must keep PID Manual Unlock ON
     await hass.services.async_call(
         DOMAIN,
         "set_pid_parameters",
@@ -227,7 +221,6 @@ async def test_partial_seed_protection_and_unlock_ordering():
     )
     assert coord.get_pid_manual_unlock("Soggiorno") is True
 
-    # Successful partial seed keeping Ki override leaves PID Manual Unlock ON
     await hass.services.async_call(
         DOMAIN,
         "set_pid_parameters",
@@ -235,7 +228,6 @@ async def test_partial_seed_protection_and_unlock_ordering():
     )
     assert coord.get_pid_manual_unlock("Soggiorno") is True
 
-    # Full 3-param seed relocks PID Manual Unlock OFF
     await hass.services.async_call(
         DOMAIN,
         "set_pid_parameters",

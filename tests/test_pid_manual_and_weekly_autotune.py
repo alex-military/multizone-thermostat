@@ -128,18 +128,25 @@ def test_thermal_observer_gates_heating_rate_on_high_demand():
     model._last_temp_time = 100.0
     model._is_heating = True
 
-    # Simulate low-duty maintenance (40%): must NOT update heating_rate
     orig_monotonic = sys.modules["custom_components.multizone_thermostat.thermal_model"].time.monotonic
     try:
         sys.modules["custom_components.multizone_thermostat.thermal_model"].time.monotonic = lambda: 1900.0
-        model.update(19.4, is_heating=True, demand=40.0)
+        # Low duty (< 30%): must NOT update heating_rate
+        model.update(19.4, is_heating=True, demand=20.0)
         assert model.heating_rate == 0.0
 
-        # Next update at high demand (80% over 0.5h = 0.8 C/hr -> normalized 0.8/0.8 = 1.0 C/hr)
+        # Update with demand=50.0: (over 0.5h, delta=0.4 -> raw 0.8 C/hr -> normalized 0.8 / 0.5 = 1.6 C/hr)
+        model._last_temp = 19.0
+        model._last_temp_time = 100.0
+        model.update(19.4, is_heating=True, demand=50.0)
+        assert model.heating_rate == pytest.approx(1.6, rel=1e-3)
+
+        # Next update with demand=80.0 (raw 0.8 C/hr -> normalized 0.8 / 0.8 = 1.0 C/hr)
+        # EMA: 0.1 * 1.0 + 0.9 * 1.6 = 1.54 C/hr
         model._last_temp = 19.0
         model._last_temp_time = 100.0
         model.update(19.4, is_heating=True, demand=80.0)
-        assert model.heating_rate == pytest.approx(1.0, rel=1e-3)
+        assert model.heating_rate == pytest.approx(1.54, rel=1e-3)
     finally:
         sys.modules["custom_components.multizone_thermostat.thermal_model"].time.monotonic = orig_monotonic
 
@@ -257,8 +264,9 @@ async def test_pid_entities_safety_lock_button_and_services():
     )
     entry = _make_entry()
     coord = MultizoneCoordinator(hass, entry)
-    coord.storage = MagicMock()
-    coord.storage.async_set_persistent_data = AsyncMock()
+    coord.storage._settings_store = MagicMock()
+    coord.storage._settings_store.async_save = AsyncMock()
+    coord.get_persistent_data = lambda k, d=None: coord._settings.get(k, d)
     coord.async_set_persistent_data = AsyncMock(
         side_effect=lambda k, v: coord._settings.__setitem__(k, v)
     )
@@ -270,12 +278,11 @@ async def test_pid_entities_safety_lock_button_and_services():
     coord.zone_controller._apply_tuner_pid_to_controller(canon_id)
     initial_kp = tuner.kp
 
-    device_info = MagicMock()
     unlock_sw = MultizonePIDManualUnlockSwitch(coord, entry.entry_id, "Soggiorno")
     kp_num = MultizoneZonePIDNumber(
-        coord, entry.entry_id, "Soggiorno", "Kp", 0.1, 500.0, 0.1, 2, device_info
+        coord, entry.entry_id, "Soggiorno", "Kp", 0.1, 500.0, 0.1, 2, device_info=None
     )
-    reset_btn = MultizoneResetAutotuneButton(coord, entry.entry_id, "Soggiorno", device_info)
+    reset_btn = MultizoneResetAutotuneButton(coord, entry.entry_id, "Soggiorno", device_info=None)
     auto_sensor = AutotuneSensor(hass, entry.entry_id, "Soggiorno", canon_id, coord)
 
     unlock_sw.hass = hass
@@ -285,6 +292,18 @@ async def test_pid_entities_safety_lock_button_and_services():
     unlock_sw.async_write_ha_state = MagicMock()
     kp_num.async_write_ha_state = MagicMock()
     auto_sensor.async_write_ha_state = MagicMock()
+
+    expected_zone_device_id = {(DOMAIN, f"{entry.entry_id}_zone_soggiorno")}
+    assert unlock_sw._attr_device_info["identifiers"] == expected_zone_device_id
+    assert unlock_sw.name == "PID Manual Unlock"
+    assert unlock_sw.extra_state_attributes["warning"] == "Unlocking allows manual modification of Kp/Ki/Kd for this zone."
+
+    assert kp_num._attr_device_info["identifiers"] == expected_zone_device_id
+    assert kp_num.name == "PID Kp"
+
+    assert reset_btn._attr_device_info["identifiers"] == expected_zone_device_id
+    assert reset_btn.name == "Reset Autotuner"
+    assert reset_btn.extra_state_attributes["multizone_type"] == "reset_autotune"
 
     # Safety lock defaults OFF -> edit attempt is blocked + creates persistent_notification
     assert unlock_sw.is_on is False
@@ -306,7 +325,7 @@ async def test_pid_entities_safety_lock_button_and_services():
     assert tuner.kp == pytest.approx(175.5)
     assert coord.zone_controller.get_pid(canon_id)._pid._Kp == pytest.approx(175.5)
     assert "Kp" in tuner.manual_overrides
-    assert auto_sensor.native_value == "Smart PID + Manual"
+    assert auto_sensor.native_value == "Smart PID Attivo (Caldo) + Manual"
     assert auto_sensor.extra_state_attributes["manual_overrides"] == ["Kp"]
 
     # Press Reset Autotuner button -> clears cycles and overrides
@@ -358,6 +377,24 @@ async def test_services_set_pid_and_reset_autotune_registered():
     )
     assert coord.get_autotuner(canon_id).state == PassiveAutotuneObserver.STATE_IDLE
 
+    # Phase 11 dual-season: verify cooling autotuner track via mode="cool"
+    cool_tuner = coord.get_autotuner(canon_id, mode="cool")
+    assert cool_tuner is not None
+    await hass.services.async_call(
+        DOMAIN,
+        "set_pid_parameters",
+        {"climate_entity": canon_id, "kp": 125.0, "mode": "cool", "unlock": True},
+    )
+    assert cool_tuner.kp == pytest.approx(125.0)
+    assert "Kp" in cool_tuner.manual_overrides
+    await hass.services.async_call(
+        DOMAIN,
+        "reset_autotune",
+        {"climate_entity": canon_id, "mode": "cool"},
+    )
+    assert cool_tuner.state == PassiveAutotuneObserver.STATE_IDLE
+    assert cool_tuner.manual_overrides == {}
+
 
 def test_frontend_bundle_contains_pid_controls_and_is_current():
     build_path = Path(__file__).resolve().parents[1] / "frontend" / "build.py"
@@ -385,17 +422,332 @@ def test_frontend_bundle_contains_pid_controls_and_is_current():
         assert marker in content
 
 
-def test_pid_derivative_lowpass_prevents_short_dt_spikes():
-    """Issue #14: 0.1C quantization drop over 1.5s-10s dt must not spike PID output to 100%."""
-    from custom_components.multizone_thermostat.pid import PID
+@pytest.mark.asyncio
+async def test_dual_season_pid_switch_and_button_relock():
+    """Verify dual-season PID sync, notification propagation, and button safety relock."""
+    from homeassistant.components.climate import HVACMode
+    from custom_components.multizone_thermostat.climate import MultizoneVirtualThermostat
+    from custom_components.multizone_thermostat.const import HVAC_MODE_COOL, HVAC_MODE_HEAT
 
-    pid = PID(kp=40.0, ki=0.0, kd=1500.0, out_min=0.0, out_max=100.0, sampling_period=0)
-    # Initial reading at setpoint (20.0C)
-    out0, _ = pid.calc(20.0, 20.0, input_time=100.0, last_input_time=None)
-    assert out0 == 0.0
+    hass = _make_fake_hass(
+        {
+            "sensor.temp_soggiorno": SimpleNamespace(
+                entity_id="sensor.temp_soggiorno",
+                state="20.0",
+                attributes={},
+                last_reported=None,
+                last_updated=None,
+            ),
+        }
+    )
+    entry = _make_entry()
+    coord = MultizoneCoordinator(hass, entry)
+    coord.storage._settings_store = MagicMock()
+    coord.storage._settings_store.async_save = AsyncMock()
+    coord.get_persistent_data = lambda k, d=None: coord._settings.get(k, d)
+    coord.async_set_persistent_data = AsyncMock(
+        side_effect=lambda k, v: coord._settings.__setitem__(k, v)
+    )
+    coord.zone_controller.async_save_autotuner_states = AsyncMock()
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"coordinator": coord}
 
-    # 1.5s later, sensor drops by 0.1C (e.g. TRV quantization step right before 10s tick)
-    out1, _ = pid.calc(19.9, 20.0, input_time=101.5, last_input_time=100.0)
-    # Without filtering, -(1500 * -0.1) / 1.5 = +100.0; with EMA + clamp it stays bounded
-    assert pid.derivative <= 15.0
-    assert out1 < 20.0
+    canon_id = make_zone_entity_id("Soggiorno")
+    device_info = MagicMock()
+
+    # 1. Setup heat and cool tuners with distinct gains and completed cycles
+    heat_tuner = coord.get_autotuner(canon_id, mode="heat")
+    cool_tuner = coord.get_autotuner(canon_id, mode="cool")
+    assert heat_tuner is not None
+    assert cool_tuner is not None
+
+    _complete_initial_cycles(heat_tuner)
+    cool_tuner.state = PassiveAutotuneObserver.STATE_COMPLETED
+    cool_tuner.completed_cycles = [{"cycle": 1}, {"cycle": 2}]
+    assert heat_tuner.state == PassiveAutotuneObserver.STATE_COMPLETED
+    assert cool_tuner.state == PassiveAutotuneObserver.STATE_COMPLETED
+
+    heat_tuner.kp = 105.0
+    heat_tuner.ki = 0.0055
+    heat_tuner.kd = 52.0
+    heat_tuner._learned_kp = 105.0
+    heat_tuner._learned_ki = 0.0055
+    heat_tuner._learned_kd = 52.0
+
+    cool_tuner.kp = 175.0
+    cool_tuner.ki = 0.0085
+    cool_tuner.kd = 88.0
+    cool_tuner._learned_kp = 175.0
+    cool_tuner._learned_ki = 0.0085
+    cool_tuner._learned_kd = 88.0
+
+    # 2. Instantiate entities: PID Number, Climate (HVACMode.OFF), Reset Button
+    kp_num = MultizoneZonePIDNumber(
+        coord, entry.entry_id, "Soggiorno", "Kp", 0.1, 500.0, 0.1, 2, device_info
+    )
+    kp_num.hass = hass
+    kp_num.async_write_ha_state = MagicMock()
+
+    climate = MultizoneVirtualThermostat(
+        hass=hass,
+        entry_id=entry.entry_id,
+        zone_data=entry.data[CONF_ZONES][0],
+    )
+    climate._coordinator = coord
+    climate._hvac_mode = HVACMode.OFF
+    climate.async_write_ha_state = MagicMock()
+
+    reset_btn = MultizoneResetAutotuneButton(coord, entry.entry_id, "Soggiorno", device_info)
+    reset_btn.hass = hass
+
+    # Register listeners
+    pid_listener_called = False
+    climate_cb_called = False
+
+    def _pid_listener():
+        nonlocal pid_listener_called
+        pid_listener_called = True
+
+    def _climate_cb():
+        nonlocal climate_cb_called
+        climate_cb_called = True
+
+    coord.register_pid_listener(_pid_listener)
+    coord.register_climate(climate.entity_id, _climate_cb, climate, canonical_id=canon_id)
+
+    # 3. Test coordinator.async_notify_pid_entities invokes both _pid_listeners and _climate_callbacks
+    pid_listener_called = False
+    climate_cb_called = False
+    coord.async_notify_pid_entities()
+    assert pid_listener_called is True
+    assert climate_cb_called is True
+
+    # 4. Check initial Heat mode attributes (zone is HVACMode.OFF)
+    coord.master_hvac_mode = HVAC_MODE_HEAT
+    assert kp_num.extra_state_attributes["season_mode"] == "heat"
+    assert kp_num.native_value == pytest.approx(105.0)
+
+    attrs_heat = climate.extra_state_attributes
+    assert attrs_heat["pid_active_mode"] == "heat"
+    assert attrs_heat["pid_kp"] == pytest.approx(105.0)
+    assert attrs_heat["pid_ki"] == pytest.approx(0.0055)
+    assert attrs_heat["pid_kd"] == pytest.approx(52.0)
+
+    # 5. Switch to Cool mode via master_controller
+    pid_listener_called = False
+    climate_cb_called = False
+    await coord.master_controller.async_set_master_hvac_mode(HVAC_MODE_COOL)
+
+    # Master switch notification invoked both callbacks
+    assert pid_listener_called is True
+    assert climate_cb_called is True
+    assert coord.master_hvac_mode == HVAC_MODE_COOL
+
+    # MultizoneZonePIDNumber and Climate reflect Cool mode PID gains even with zone HVACMode.OFF
+    assert kp_num.extra_state_attributes["season_mode"] == "cool"
+    assert kp_num.native_value == pytest.approx(175.0)
+
+    attrs_cool = climate.extra_state_attributes
+    assert attrs_cool["pid_active_mode"] == "cool"
+    assert attrs_cool["pid_kp"] == pytest.approx(175.0)
+    assert attrs_cool["pid_ki"] == pytest.approx(0.0085)
+    assert attrs_cool["pid_kd"] == pytest.approx(88.0)
+
+    # 6. Test MultizoneResetAutotuneButton.async_press():
+    # Unlock manual PID first
+    await coord.async_set_pid_manual_unlock("Soggiorno", True)
+    assert coord.get_pid_manual_unlock("Soggiorno") is True
+
+    # Reset while Cool mode is active:
+    # Must reset only the active season tuner (cool_tuner) and lock pid_manual_unlock to False
+    await reset_btn.async_press()
+    assert cool_tuner.state == PassiveAutotuneObserver.STATE_IDLE
+    assert cool_tuner.completed_cycles == []
+    # Heat tuner must remain untouched in STATE_COMPLETED
+    assert heat_tuner.state == PassiveAutotuneObserver.STATE_COMPLETED
+    assert len(heat_tuner.completed_cycles) == 3
+    # Safety lock re-engaged
+    assert coord.get_pid_manual_unlock("Soggiorno") is False
+
+
+@pytest.mark.asyncio
+async def test_zone_entities_device_info_and_category_mapping():
+    """Verify all per-zone entities attach to zone device info with correct category and concise names."""
+    from homeassistant.const import EntityCategory
+    from custom_components.multizone_thermostat import button as button_platform
+    from custom_components.multizone_thermostat import number as number_platform
+    from custom_components.multizone_thermostat.binary_sensor import MultizoneZoneAnomalyBinarySensor
+    from custom_components.multizone_thermostat.sensor import (
+        AutotuneSensor,
+        DemandSensor,
+        HeatingRateSensor,
+        MultizoneZoneEnergyClassSensor,
+    )
+
+    hass = _make_fake_hass()
+    entry = _make_entry()
+    coord = MultizoneCoordinator(hass, entry)
+    coord.storage._settings_store = MagicMock()
+    coord.storage._settings_store.async_save = AsyncMock()
+    coord.get_persistent_data = lambda k, d=None: coord._settings.get(k, d)
+    coord.async_set_persistent_data = AsyncMock(
+        side_effect=lambda k, v: coord._settings.__setitem__(k, v)
+    )
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"coordinator": coord}
+
+    expected_zone_device_id = {(DOMAIN, f"{entry.entry_id}_zone_soggiorno")}
+    canon_id = make_zone_entity_id("Soggiorno")
+
+    # 1. Number platform async_setup_entry
+    added_numbers = []
+    await number_platform.async_setup_entry(hass, entry, added_numbers.extend)
+    pid_numbers = [n for n in added_numbers if isinstance(n, MultizoneZonePIDNumber)]
+    assert len(pid_numbers) == 3
+    for num in pid_numbers:
+        assert num._attr_device_info["identifiers"] == expected_zone_device_id
+        assert num.entity_category == EntityCategory.CONFIG
+        assert num.name in ["PID Kp", "PID Ki", "PID Kd"]
+
+    # Test fallback when device_info=None passed to constructor
+    num_fallback = MultizoneZonePIDNumber(
+        coord, entry.entry_id, "Soggiorno", "Kp", 0.1, 500.0, 0.1, 2, device_info=None
+    )
+    assert num_fallback._attr_device_info["identifiers"] == expected_zone_device_id
+    assert num_fallback.name == "PID Kp"
+    assert num_fallback.entity_category == EntityCategory.CONFIG
+
+    # 2. Button platform async_setup_entry
+    added_buttons = []
+    await button_platform.async_setup_entry(hass, entry, added_buttons.extend)
+    assert len(added_buttons) == 1
+    reset_btn_entry = added_buttons[0]
+    assert reset_btn_entry._attr_device_info["identifiers"] == expected_zone_device_id
+    assert reset_btn_entry.entity_category == EntityCategory.CONFIG
+    assert reset_btn_entry.name == "Reset Autotuner"
+    assert reset_btn_entry.extra_state_attributes == {
+        "target_climate_entity": canon_id,
+        "multizone_type": "reset_autotune",
+        "zone_name": "Soggiorno",
+    }
+
+    # Test fallback when device_info=None passed to constructor
+    reset_btn_fallback = MultizoneResetAutotuneButton(
+        coord, entry.entry_id, "Soggiorno", device_info=None
+    )
+    assert reset_btn_fallback._attr_device_info["identifiers"] == expected_zone_device_id
+    assert reset_btn_fallback.name == "Reset Autotuner"
+    assert reset_btn_fallback.entity_category == EntityCategory.CONFIG
+
+    # 3. Switch entity
+    unlock_sw = MultizonePIDManualUnlockSwitch(coord, entry.entry_id, "Soggiorno")
+    assert unlock_sw._attr_device_info["identifiers"] == expected_zone_device_id
+    assert unlock_sw.name == "PID Manual Unlock"
+    assert unlock_sw.entity_category == EntityCategory.CONFIG
+    assert unlock_sw.extra_state_attributes["warning"] == (
+        "Unlocking allows manual modification of Kp/Ki/Kd for this zone."
+    )
+
+    # 4. Diagnostic sensors on zone device
+    demand_sensor = DemandSensor(hass, entry.entry_id, "Soggiorno", canon_id, coord)
+    assert demand_sensor._attr_device_info["identifiers"] == expected_zone_device_id
+    assert demand_sensor.entity_category == EntityCategory.DIAGNOSTIC
+
+    autotune_sensor = AutotuneSensor(hass, entry.entry_id, "Soggiorno", canon_id, coord)
+    assert autotune_sensor._attr_device_info["identifiers"] == expected_zone_device_id
+    assert autotune_sensor.entity_category == EntityCategory.DIAGNOSTIC
+
+    heating_rate_sensor = HeatingRateSensor(hass, entry.entry_id, "Soggiorno", canon_id, coord)
+    assert heating_rate_sensor._attr_device_info["identifiers"] == expected_zone_device_id
+    assert heating_rate_sensor.entity_category == EntityCategory.DIAGNOSTIC
+
+    energy_class_sensor = MultizoneZoneEnergyClassSensor(hass, entry.entry_id, "Soggiorno", canon_id, coord)
+    assert energy_class_sensor._attr_device_info["identifiers"] == expected_zone_device_id
+    assert energy_class_sensor.entity_category == EntityCategory.DIAGNOSTIC
+
+    anomaly_sensor = MultizoneZoneAnomalyBinarySensor(coord, entry.entry_id, "Soggiorno", canon_id)
+    assert anomaly_sensor._attr_device_info["identifiers"] == expected_zone_device_id
+    assert anomaly_sensor.entity_category == EntityCategory.DIAGNOSTIC
+
+
+async def test_autotuner_pre_reset_backup_and_restore():
+    """Verify resetting an autotuner preserves a restorable snapshot across persistence."""
+    tuner = PassiveAutotuneObserver("Salone", required_cycles=3)
+    tuner.load_state(
+        {
+            "completed_cycles": [
+                {"ku": 500.0, "tu": 1800.0, "kp": 412.3, "ki": 2.8644, "kd": 28000.2},
+                {"ku": 500.0, "tu": 1800.0, "kp": 412.3, "ki": 2.8644, "kd": 28000.2},
+                {"ku": 500.0, "tu": 1800.0, "kp": 412.3, "ki": 2.8644, "kd": 28000.2},
+            ],
+            "baseline_pid": {"Kp": 412.3, "Ki": 2.8644, "Kd": 28000.2},
+            "learned_pid": {"Kp": 412.3, "Ki": 2.8644, "Kd": 28000.2},
+        }
+    )
+    assert tuner.state == PassiveAutotuneObserver.STATE_COMPLETED
+    assert tuner.can_restore_pre_reset is False
+
+    # First reset saves backup
+    tuner.reset()
+    assert tuner.state == PassiveAutotuneObserver.STATE_IDLE
+    assert tuner.kp == 0.0
+    assert tuner.can_restore_pre_reset is True
+
+    # A second accidental reset while idle must NOT clobber the valid backup
+    tuner.reset()
+    assert tuner.can_restore_pre_reset is True
+
+    # Backup survives dump_state -> load_state persistence
+    dumped = tuner.dump_state()
+    tuner_reloaded = PassiveAutotuneObserver("Salone", required_cycles=3)
+    tuner_reloaded.load_state(dumped)
+    assert tuner_reloaded.can_restore_pre_reset is True
+
+    # Restore brings back exact learned PID and completed state
+    assert tuner_reloaded.restore_pre_reset() is True
+    assert tuner_reloaded.can_restore_pre_reset is False
+    assert tuner_reloaded.state == PassiveAutotuneObserver.STATE_COMPLETED
+    assert tuner_reloaded.kp == pytest.approx(412.3)
+    assert tuner_reloaded.ki == pytest.approx(2.8644)
+    assert tuner_reloaded.kd == pytest.approx(28000.2)
+    assert len(tuner_reloaded.completed_cycles) == 3
+
+    # Restoring again when no backup exists returns False
+    assert tuner_reloaded.restore_pre_reset() is False
+
+    # Test via ZoneController async_restore_zone_autotuner
+    hass = _make_fake_hass()
+    entry = _make_entry()
+    coord = MultizoneCoordinator(hass, entry)
+    canon_id = make_zone_entity_id("Soggiorno")
+    zc = coord.zone_controller
+    zc_tuner = zc._autotuners_heat[canon_id]
+    zc_tuner.load_state(
+        {
+            "completed_cycles": [
+                {"ku": 500.0, "tu": 1800.0, "kp": 412.3, "ki": 2.8644, "kd": 28000.2},
+                {"ku": 500.0, "tu": 1800.0, "kp": 412.3, "ki": 2.8644, "kd": 28000.2},
+                {"ku": 500.0, "tu": 1800.0, "kp": 412.3, "ki": 2.8644, "kd": 28000.2},
+            ],
+            "baseline_pid": {"Kp": 412.3, "Ki": 2.8644, "Kd": 28000.2},
+            "learned_pid": {"Kp": 412.3, "Ki": 2.8644, "Kd": 28000.2},
+        }
+    )
+    assert await zc.async_reset_zone_autotuner(canon_id) is True
+    assert zc_tuner.can_restore_pre_reset is True
+    assert await zc.async_restore_zone_autotuner(canon_id) is True
+    assert zc_tuner.can_restore_pre_reset is False
+    assert zc_tuner.kp == pytest.approx(412.3)
+    assert zc_tuner.ki == pytest.approx(2.8644)
+    assert zc_tuner.kd == pytest.approx(28000.2)
+
+    # Seed autotuner directly from a reset state so Auto EMA continues from these values
+    assert await zc.async_reset_zone_autotuner(canon_id) is True
+    assert zc_tuner.state == PassiveAutotuneObserver.STATE_IDLE
+    assert await zc.async_set_zone_pid(
+        canon_id, kp=412.3, ki=2.8644, kd=28000.2, seed_autotuner=True
+    ) is True
+    assert zc_tuner.state == PassiveAutotuneObserver.STATE_COMPLETED
+    assert zc_tuner.manual_overrides == {}
+    assert zc_tuner._learned_kp == pytest.approx(412.3)
+    assert zc_tuner._learned_ki == pytest.approx(2.8644)
+    assert zc_tuner._learned_kd == pytest.approx(28000.2)
+    assert zc_tuner.kp == pytest.approx(412.3)

@@ -1,4 +1,4 @@
-"""Regression tests for Issue #25: Anti-Frost infinite event loop & log deduplication (master)."""
+"""Regression tests for Issue #25: Anti-Frost infinite event loop & log deduplication."""
 from __future__ import annotations
 
 import logging
@@ -17,8 +17,8 @@ from custom_components.multizone_thermostat.const import (
     ZONE_MODE_PRIMARY,
     make_zone_entity_id,
 )
-from custom_components.multizone_thermostat.coordinator import MultizoneCoordinator
 from custom_components.multizone_thermostat.demand_aggregator import DemandAggregator
+from custom_components.multizone_thermostat.listener_manager import ListenerManager
 from custom_components.multizone_thermostat.safety.frost import FrostManager
 from custom_components.multizone_thermostat.zone_controller import ZoneController
 
@@ -51,8 +51,12 @@ def _make_zone_controller(
     coord.plant_diagnostics = MagicMock()
     coord.plant_diagnostics.has_critical_sensor_fault = MagicMock(return_value=is_faulty)
     coord.is_dhw_active = False
-    coord.boiler_mode = "relay"
-    coord.weather_sensor_id = None
+    coord.enable_heat_pump = False
+    coord.is_modulating_plant = False
+    coord.master_hvac_mode = HVAC_MODE_HEAT
+    coord.split_manager = None
+    coord.energy_manager = None
+    coord.cooling_policy = None
     coord._climate_entities = {}
 
     zc = ZoneController(hass, coord)
@@ -60,20 +64,20 @@ def _make_zone_controller(
 
 
 @pytest.mark.asyncio
-async def test_issue25_frost_loop_settled_and_deduplicated_master(caplog):
-    """End-to-end Issue #25 on master: TRV fallback frost settles at 100%, no ping-pong, deduped warnings."""
+async def test_issue25_frost_loop_settled_and_deduplicated(caplog):
+    """End-to-end Issue #25: faulty sensor + outdoor -1.2°C settles at 100%, no ping-pong, deduped warnings."""
     cid = make_zone_entity_id("TP")
-    trv_temp = 4.0
+    outdoor_temp = "-1.2"
     states_map: dict[str, SimpleNamespace] = {
         cid: SimpleNamespace(
             entity_id=cid,
             state=HVAC_MODE_HEAT,
             attributes={"current_temperature": None, "temperature": 10.0, "hvac_action": "idle"},
         ),
-        "climate.trv_tp": SimpleNamespace(
-            entity_id="climate.trv_tp",
-            state=HVAC_MODE_HEAT,
-            attributes={"current_temperature": trv_temp, "unit_of_measurement": "°C"},
+        "weather.home": SimpleNamespace(
+            entity_id="weather.home",
+            state="cloudy",
+            attributes={"temperature": outdoor_temp, "unit_of_measurement": "°C"},
         ),
     }
 
@@ -86,9 +90,13 @@ async def test_issue25_frost_loop_settled_and_deduplicated_master(caplog):
     agg = DemandAggregator(hass)
     agg.register_zone(cid, mode=ZONE_MODE_PRIMARY, weight=1.0)
 
-    coord = MagicMock(spec=MultizoneCoordinator)
+    coord = MagicMock()
     coord.hass = hass
-    coord.zones = [{CONF_ZONE_NAME: "TP", CONF_ZONE_CLIMATES: ["climate.trv_tp"]}]
+    coord.zones = [{CONF_ZONE_NAME: "TP"}]
+    coord._unsub_listeners = []
+    coord._entity_id_aliases = {}
+    coord._climate_entities = {}
+    coord.weather_sensor_id = "weather.home"
     coord.resolve_zone_id = MagicMock(side_effect=lambda x: x)
     coord.get_real_entity_id = MagicMock(return_value=cid)
     coord.get_persistent_data = MagicMock(
@@ -99,22 +107,26 @@ async def test_issue25_frost_loop_settled_and_deduplicated_master(caplog):
     coord.demand_aggregator = agg
     coord.set_zone_demand = MagicMock(side_effect=lambda z, d: agg.set_zone_demand(z, d))
     coord.zone_manager = MagicMock()
-    coord.zone_manager.get_zone = MagicMock(return_value={CONF_ZONE_NAME: "TP", CONF_ZONE_CLIMATES: ["climate.trv_tp"]})
+    coord.zone_manager.get_zone = MagicMock(return_value={CONF_ZONE_NAME: "TP"})
     coord.zone_manager.get_zone_mode = MagicMock(return_value=ZONE_MODE_PRIMARY)
     coord.zone_manager.is_zone_window_open = MagicMock(return_value=False)
     coord.plant_diagnostics = MagicMock()
     coord.plant_diagnostics.has_critical_sensor_fault = MagicMock(return_value=True)
     coord.anti_seize_manager = MagicMock(is_running=False)
     coord.is_dhw_active = False
-    coord.boiler_mode = "relay"
-    coord.weather_sensor_id = None
-    coord._climate_entities = {}
+    coord.enable_heat_pump = False
+    coord.is_modulating_plant = False
+    coord.master_hvac_mode = HVAC_MODE_HEAT
+    coord.split_manager = None
+    coord.energy_manager = None
+    coord.cooling_policy = None
 
     frost_mgr = FrostManager(hass, coord)
     coord.frost_manager = frost_mgr
     zc = ZoneController(hass, coord)
     coord.zone_controller = zc
 
+    lm = ListenerManager(coord)
     callback_count = 0
 
     def _on_climate_cb() -> None:
@@ -123,11 +135,12 @@ async def test_issue25_frost_loop_settled_and_deduplicated_master(caplog):
 
     agg.register_climate_callback(cid, _on_climate_cb)
 
-    async def _fake_update_boiler() -> None:
+    async def _fake_refresh() -> None:
         await frost_mgr.async_handle_frost_emergencies()
 
     coord.plant_orchestrator = MagicMock()
-    coord.plant_orchestrator._async_update_boiler = AsyncMock(side_effect=_fake_update_boiler)
+    coord.plant_orchestrator._async_update_boiler = AsyncMock(side_effect=_fake_refresh)
+    coord.plant_orchestrator.async_refresh = AsyncMock(side_effect=_fake_refresh)
 
     with caplog.at_level(logging.WARNING, logger="custom_components.multizone_thermostat.safety.frost"):
         # 1. FrostManager triggers emergency -> demand goes 0 -> 100 (1 callback)
@@ -143,15 +156,15 @@ async def test_issue25_frost_loop_settled_and_deduplicated_master(caplog):
             attributes={"current_temperature": None, "temperature": 10.0, "hvac_action": "heating"},
         )
         states_map[cid] = new_st
-        await MultizoneCoordinator._async_on_climate_state_changed(
-            coord, SimpleNamespace(data={"entity_id": cid, "old_state": old_st, "new_state": new_st})
+        await lm.async_on_climate_state_changed(
+            SimpleNamespace(data={"entity_id": cid, "old_state": old_st, "new_state": new_st})
         )
         assert agg.get_zone_demand(cid) == 100.0
         assert callback_count == 1
 
-        # 3. Even if ZoneController.async_update_zone is invoked (no old_state), demand stays 100%
-        await MultizoneCoordinator._async_on_climate_state_changed(
-            coord, SimpleNamespace(data={"entity_id": cid, "old_state": None, "new_state": new_st})
+        # 3. Even if ZoneController.async_update_zone is invoked directly (no old_state), demand stays 100%
+        await lm.async_on_climate_state_changed(
+            SimpleNamespace(data={"entity_id": cid, "old_state": None, "new_state": new_st})
         )
         assert agg.get_zone_demand(cid) == 100.0
         assert callback_count == 1
@@ -159,37 +172,45 @@ async def test_issue25_frost_loop_settled_and_deduplicated_master(caplog):
         # 4. Repeated frost evaluations do not spam warnings
         await frost_mgr.async_handle_frost_emergencies()
         await frost_mgr.async_handle_frost_emergencies()
+
+        outdoor_warns = [r for r in caplog.records if "Sensor faulty & no valves" in r.message]
         emergency_warns = [r for r in caplog.records if "Anti-Frost emergency triggered" in r.message]
+        assert len(outdoor_warns) == 1
         assert len(emergency_warns) == 1
 
-        # 5. Clear frost then re-enter -> logs once more
-        states_map["climate.trv_tp"] = SimpleNamespace(
-            entity_id="climate.trv_tp",
-            state=HVAC_MODE_HEAT,
-            attributes={"current_temperature": 12.0, "unit_of_measurement": "°C"},
+        # 5. Clear frost (outdoor warms above 2°C) then re-enter -> logs once more
+        states_map["weather.home"] = SimpleNamespace(
+            entity_id="weather.home",
+            state="cloudy",
+            attributes={"temperature": "5.0", "unit_of_measurement": "°C"},
         )
         assert await frost_mgr.async_handle_frost_emergencies() is False
 
-        states_map["climate.trv_tp"] = SimpleNamespace(
-            entity_id="climate.trv_tp",
-            state=HVAC_MODE_HEAT,
-            attributes={"current_temperature": 3.5, "unit_of_measurement": "°C"},
+        states_map["weather.home"] = SimpleNamespace(
+            entity_id="weather.home",
+            state="cloudy",
+            attributes={"temperature": "-2.0", "unit_of_measurement": "°C"},
         )
         assert await frost_mgr.async_handle_frost_emergencies() is True
+
+        outdoor_warns = [r for r in caplog.records if "Sensor faulty & no valves" in r.message]
         emergency_warns = [r for r in caplog.records if "Anti-Frost emergency triggered" in r.message]
+        assert len(outdoor_warns) == 2
         assert len(emergency_warns) == 2
 
 
 @pytest.mark.asyncio
-async def test_coordinator_climate_input_filter_master():
+async def test_listener_manager_climate_input_filter():
     """Ignore output-only attr diffs; process meaningful state/attr changes and missing old_state."""
-    coord = MagicMock(spec=MultizoneCoordinator)
+    coord = MagicMock()
     coord.resolve_zone_id = MagicMock(side_effect=lambda x: x)
     coord.zone_controller = MagicMock()
     coord.zone_controller.async_update_zone = AsyncMock(return_value=42.0)
     coord.demand_aggregator = MagicMock()
     coord.plant_orchestrator = MagicMock()
-    coord.plant_orchestrator._async_update_boiler = AsyncMock()
+    coord.plant_orchestrator.async_refresh = AsyncMock()
+    coord._unsub_listeners = []
+    lm = ListenerManager(coord)
 
     base_attrs = {
         "current_temperature": 19.5,
@@ -201,79 +222,91 @@ async def test_coordinator_climate_input_filter_master():
     }
     old_st = SimpleNamespace(state=HVAC_MODE_HEAT, attributes=dict(base_attrs))
 
-    # 1. Output-only change -> ignored
-    await MultizoneCoordinator._async_on_climate_state_changed(
-        coord,
+    # 1. Only hvac_action / local_pwm_active changed -> ignored
+    output_only_attrs = dict(base_attrs, hvac_action="heating", local_pwm_active=True)
+    await lm.async_on_climate_state_changed(
         SimpleNamespace(
             data={
                 "entity_id": "climate.z1",
                 "old_state": old_st,
-                "new_state": SimpleNamespace(
-                    state=HVAC_MODE_HEAT,
-                    attributes=dict(base_attrs, hvac_action="heating", local_pwm_active=True),
-                ),
+                "new_state": SimpleNamespace(state=HVAC_MODE_HEAT, attributes=output_only_attrs),
             }
-        ),
+        )
     )
     coord.zone_controller.async_update_zone.assert_not_awaited()
 
     # 2. Target temperature changed -> processed
-    await MultizoneCoordinator._async_on_climate_state_changed(
-        coord,
+    await lm.async_on_climate_state_changed(
         SimpleNamespace(
             data={
                 "entity_id": "climate.z1",
                 "old_state": old_st,
                 "new_state": SimpleNamespace(state=HVAC_MODE_HEAT, attributes=dict(base_attrs, temperature=22.0)),
             }
-        ),
+        )
     )
     assert coord.zone_controller.async_update_zone.await_count == 1
 
     # 3. current_temperature changed -> processed
-    await MultizoneCoordinator._async_on_climate_state_changed(
-        coord,
+    await lm.async_on_climate_state_changed(
         SimpleNamespace(
             data={
                 "entity_id": "climate.z1",
                 "old_state": old_st,
-                "new_state": SimpleNamespace(
-                    state=HVAC_MODE_HEAT, attributes=dict(base_attrs, current_temperature=19.0)
-                ),
+                "new_state": SimpleNamespace(state=HVAC_MODE_HEAT, attributes=dict(base_attrs, current_temperature=19.0)),
             }
-        ),
+        )
     )
     assert coord.zone_controller.async_update_zone.await_count == 2
 
     # 4. HVAC state changed -> processed
-    await MultizoneCoordinator._async_on_climate_state_changed(
-        coord,
+    await lm.async_on_climate_state_changed(
         SimpleNamespace(
             data={
                 "entity_id": "climate.z1",
                 "old_state": old_st,
                 "new_state": SimpleNamespace(state=HVAC_MODE_OFF, attributes=dict(base_attrs)),
             }
-        ),
+        )
     )
     assert coord.zone_controller.async_update_zone.await_count == 3
 
-    # 5. Missing old_state -> processed
-    await MultizoneCoordinator._async_on_climate_state_changed(
-        coord,
+    # 5. preset_mode or zone_mode changed -> processed
+    await lm.async_on_climate_state_changed(
+        SimpleNamespace(
+            data={
+                "entity_id": "climate.z1",
+                "old_state": old_st,
+                "new_state": SimpleNamespace(state=HVAC_MODE_HEAT, attributes=dict(base_attrs, preset_mode="away")),
+            }
+        )
+    )
+    await lm.async_on_climate_state_changed(
+        SimpleNamespace(
+            data={
+                "entity_id": "climate.z1",
+                "old_state": old_st,
+                "new_state": SimpleNamespace(state=HVAC_MODE_HEAT, attributes=dict(base_attrs, zone_mode="bypass")),
+            }
+        )
+    )
+    assert coord.zone_controller.async_update_zone.await_count == 5
+
+    # 6. Missing old_state -> processed
+    await lm.async_on_climate_state_changed(
         SimpleNamespace(
             data={
                 "entity_id": "climate.z1",
                 "old_state": None,
                 "new_state": SimpleNamespace(state=HVAC_MODE_HEAT, attributes=dict(base_attrs)),
             }
-        ),
+        )
     )
-    assert coord.zone_controller.async_update_zone.await_count == 4
+    assert coord.zone_controller.async_update_zone.await_count == 6
 
 
 @pytest.mark.asyncio
-async def test_zone_controller_frost_emergency_priority_master():
+async def test_zone_controller_frost_emergency_priority():
     """ZoneController keeps demand at 100% during frost emergency regardless of temp/fault/off."""
     # 1. current_temp=None
     zc_frost, _, agg_f, cid = _make_zone_controller(frost_active=True, is_faulty=False)
@@ -290,7 +323,7 @@ async def test_zone_controller_frost_emergency_priority_master():
     ) == 0.0
     assert agg_n.get_zone_demand(cid_n) == 0.0
 
-    # 2. is_faulty=True
+    # 2. is_faulty=True with numeric temp
     zc_fault_frost, _, agg_ff, cid_ff = _make_zone_controller(frost_active=True, is_faulty=True)
     assert await zc_fault_frost.async_update_zone(
         cid_ff, SimpleNamespace(state=HVAC_MODE_HEAT, attributes={"current_temperature": 4.0, "temperature": 10.0})

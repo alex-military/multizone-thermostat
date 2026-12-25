@@ -1,4 +1,4 @@
-"""Regression tests for v6.0.28 fixes."""
+"""Regression tests for v6.1.0-beta.25 fixes."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -46,7 +46,10 @@ def _make_zone_controller_coord(zone_name: str = "Camera Soppalco"):
     coord.plant_diagnostics.has_critical_sensor_fault = MagicMock(return_value=False)
     coord.weather_sensor_id = None
     coord.is_dhw_active = False
-    coord.boiler_mode = "relay"
+    coord.enable_heat_pump = False
+    coord.heat_pump_cooling = False
+    coord.is_modulating_plant = False
+    coord.split_manager = None
     return hass, coord, ZoneController(hass, coord), make_zone_entity_id(zone_name)
 
 
@@ -62,16 +65,19 @@ async def test_hysteresis_learning_turns_off_at_target_without_overshoot():
         )
         assert d_on == 100.0
 
+        # Still inside [20.2, 20.5) -> keeps heating
         d_hold = await zc.async_update_zone(
             cid, SimpleNamespace(state="heat", attributes={"current_temperature": 20.4, "temperature": 20.5})
         )
         assert d_hold == 100.0
 
+        # At exact target (20.5) and above (20.7): must turn OFF (0.0), never +0.3C above target
         d_target = await zc.async_update_zone(
             cid, SimpleNamespace(state="heat", attributes={"current_temperature": 20.5, "temperature": 20.5})
         )
         assert d_target == 0.0
 
+        # Turn back ON at target - 0.3 (20.2)
         d_reheat = await zc.async_update_zone(
             cid, SimpleNamespace(state="heat", attributes={"current_temperature": 20.2, "temperature": 20.5})
         )
@@ -81,6 +87,25 @@ async def test_hysteresis_learning_turns_off_at_target_without_overshoot():
             cid, SimpleNamespace(state="heat", attributes={"current_temperature": 20.7, "temperature": 20.5})
         )
         assert d_above == 0.0
+
+
+@pytest.mark.asyncio
+async def test_cooling_hysteresis_learning_turns_off_at_target():
+    """Cooling hysteresis must cut demand to 0% when target is reached."""
+    _hass, coord, zc, cid = _make_zone_controller_coord("Living")
+    coord.enable_heat_pump = True
+    coord.heat_pump_cooling = True
+    zc._autotuners_cool[cid].state = "cooling"
+
+    d_on = await zc.async_update_zone(
+        cid, SimpleNamespace(state="cool", attributes={"current_temperature": 24.4, "temperature": 24.0})
+    )
+    assert d_on == 100.0
+
+    d_off = await zc.async_update_zone(
+        cid, SimpleNamespace(state="cool", attributes={"current_temperature": 24.0, "temperature": 24.0})
+    )
+    assert d_off == 0.0
 
 
 @pytest.mark.asyncio
@@ -112,7 +137,8 @@ async def test_trv_offset_syncs_on_trv_thermal_drift_and_heartbeat():
     coord.zone_manager.is_passive_heat_allowed.return_value = True
     coord.plant_diagnostics = None
     coord.schedule_manager = None
-    coord.calendar_manager = MagicMock(temp_overrides={})
+    coord.calendar_manager = None
+    coord.master_hvac_mode = "heat"
     coord.master_device_id = "master_dev"
     coord.get_persistent_data = MagicMock(return_value=True)
     hass.data = {DOMAIN: {"entry_1": {"coordinator": coord}}}
@@ -135,6 +161,7 @@ async def test_trv_offset_syncs_on_trv_thermal_drift_and_heartbeat():
 
     clock = {"now": 1000.0}
     with patch("custom_components.multizone_thermostat.sync_manager.time.monotonic", side_effect=lambda: clock["now"]):
+        # 1. TRV drifts up to 21.5C while external sensor stays frozen at 18.8C -> triggers offset write (-3.1C)
         old_st = SimpleNamespace(
             state=HVACMode.HEAT,
             attributes={ATTR_TEMPERATURE: 19.5, "current_temperature": 21.0},
@@ -149,13 +176,14 @@ async def test_trv_offset_syncs_on_trv_thermal_drift_and_heartbeat():
         assert len(num_calls) == 1
         assert num_calls[0].args[2]["value"] == pytest.approx(-3.1)
 
+        # 2. Periodic heartbeat handles offset mode after cooldown expires
         hass.services.async_call.reset_mock()
         states["number.termosifone_studio_local_temperature_calibration"] = SimpleNamespace(
             state="-3.1",
             attributes={"min": -9.5, "max": 9.5, "step": 0.5},
         )
-        states["climate.termosifone_studio"].attributes["current_temperature"] = 20.5
-        clock["now"] = 1400.0
+        states["climate.termosifone_studio"].attributes["current_temperature"] = 20.5  # drifted after partial settle
+        clock["now"] = 1400.0  # > 300s settle and 180s cooldown
         await entity._sync_manager.async_external_temp_heartbeat(
             master_current_temp=18.8,
             safety_fallback_active=False,
@@ -165,6 +193,7 @@ async def test_trv_offset_syncs_on_trv_thermal_drift_and_heartbeat():
         assert len(num_calls) == 1
         assert num_calls[0].args[2]["value"] == pytest.approx(-4.8)
 
+        # 3. Skips offset sync when TRV is OFF or calibration mode is DISABLED
         hass.services.async_call.reset_mock()
         states["climate.termosifone_studio"] = SimpleNamespace(
             state=HVACMode.OFF,
@@ -248,6 +277,7 @@ def test_opentherm_companion_sensors_discovered_when_dhw_sensor_configured():
     assert diag["flame_active"] is True
     assert diag["fault_active"] is True
     assert diag["fault_code"] == "E12"
+    # Auto-discovered binary_sensor.boiler_dhw_charging=on must NOT override explicit binary_sensor.custom_dhw=off
     assert diag["dhw_active"] is False
 
     states_map["binary_sensor.custom_dhw"] = SimpleNamespace(state="on", attributes={})
@@ -268,15 +298,18 @@ def test_underfloor_slow_cooling_learning_and_efficiency_thresholds():
     with patch("time.monotonic", side_effect=lambda: t[0]):
         obs = ThermalObserver("climate.living_ufh")
         obs.update(20.00, is_heating=False, outdoor_temp=10.0)
+        # 100 minutes (6000s) slow linear cooling of 0.16C => 0.096 C/h
         for step in range(1, 11):
             t[0] += 600.0
             obs.update(20.00 - step * 0.016, is_heating=False, outdoor_temp=10.0)
+        # Rebound confirmation window (10+ min without warming rebound)
         t[0] += 650.0
         obs.update(19.83, is_heating=False, outdoor_temp=10.0)
 
         assert obs.cooling_rate >= 0.05
         assert obs.cooling_rate == pytest.approx(0.096, rel=0.1)
 
+        # Short noisy 0.16C drop in only 20 min must NOT be committed
         obs_fast = ThermalObserver("climate.living_ufh_short")
         obs_fast.update(20.00, is_heating=False, outdoor_temp=10.0)
         for step in range(1, 5):
@@ -286,8 +319,12 @@ def test_underfloor_slow_cooling_learning_and_efficiency_thresholds():
         obs_fast.update(19.84, is_heating=False, outdoor_temp=10.0)
         assert obs_fast.cooling_rate == 0.0
 
+    # Efficiency thresholds accept slow UFH rates (h_rate=0.08, c_rate=0.03, delta_t=5.5C)
     thermal = SimpleNamespace(heating_rate=0.08, cooling_rate=0.03, k_loss=0.0)
     coord = MagicMock()
+    coord.zones = [{"name": "UFH"}]
+    coord._climate_entities = {}
+    coord.master_hvac_mode = "heat"
     coord.weather_sensor_id = "sensor.outdoor"
     coord.zone_controller.get_thermal_model = MagicMock(return_value=thermal)
 

@@ -5,7 +5,8 @@
         "title": "Configuración de Multizone Thermostat",
         "description": "Bienvenido a Multizone Thermostat. Por favor, seleccione el modo de control de su caldera principal.",
         "data": {
-          "boiler_mode": "Modo de Control de Caldera"
+          "enable_gas_heater": "Gas / Combustion Boiler",
+          "enable_heat_pump": "Electric Heat Pump (PDC)"
         }
       },
       "weather": {
@@ -30,8 +31,11 @@
           "temp_sensor": "Sensor de Temperatura de Zona",
           "target_temperature": "Temperatura Objetivo Base",
           "target_temp_step": "Paso de Incremento de Temperatura",
+          "emitter_type": "Tipo de emisor",
+          "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
-          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)"
+          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
+          "zone_role": "Rol de la zona"
         },
         "sections": {
           "trv_settings": {
@@ -74,18 +78,34 @@
               "allow_passive_heat": "Permitir calor pasivo (Fancoil sin válvula / Entrepiso)",
               "weight": "Peso Térmico de la Zona (Superficie / Potencia del Emisor)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
           "name": "Un nombre descriptivo para esta zona",
           "temp_sensor": "Sensor principal de temperatura ambiente de la zona",
           "target_temperature": "Temperatura objetivo predeterminada para esta zona",
-          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)"
+          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
+          "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
         }
       },
       "trv_calibration": {
         "title": "Configuración TRV (Offset / Temperatura Externa)",
-        "description": "Para cada TRV en la zona {zone_name}, seleccione una entidad `number` de offset (`local_temperature_calibration`) o una entrada absoluta de temperatura externa (`external_temperature_input`). Opcionalmente, seleccione la entidad `select` de fuente de sensor (`...__sensor_select`, p. ej. `temperature_sensor_select`) para conmutación automática remoto/local. Si se deja vacío, se usará la compensación de temperatura objetivo."
+        "description": "Para cada TRV en la zona {zone_name}, seleccione una entidad `number` de offset (`local_temperature_calibration`) o una entrada absoluta de temperatura externa (`external_temperature_input`). Opcionalmente, seleccione la entidad `select` de fuente de sensor (`...__sensor_select`, p. ej. `temperature_sensor_select`) para conmutación automática remoto/local. Si se deja vacío, se usará la compensación de temperatura objetivo.",
+        "data": {}
       },
       "another_zone": {
         "title": "¿Agregar otra zona?",
@@ -104,7 +124,8 @@
       },
       "confirm": {
         "title": "Confirmar Configuración",
-        "description": "Listo para configurar el Termostato Multizona.\n\n**Zonas ({zones_count}):**\n{zones_list}\n\nHaga clic en Enviar para crear la integración."
+        "description": "Listo para configurar el Termostato Multizona.\n\n**Zonas ({zones_count}):**\n{zones_list}\n\nHaga clic en Enviar para crear la integración.",
+        "data": {}
       },
       "boiler_relay": {
         "title": "Configuración Relé de Caldera",
@@ -126,7 +147,8 @@
           "opentherm_min_temp": "Temperatura Mínima del Agua (°C)",
           "opentherm_max_temp": "Temperatura Máxima del Agua (°C)",
           "opentherm_ch_switch": "Interruptor de habilitación de calefacción CH (opcional)",
-          "dhw_active_sensor": "Sensor de actividad ACS / DHW (opcional)"
+          "dhw_active_sensor": "Sensor de actividad ACS / DHW (opcional)",
+          "has_mixing_valve": "Válvula mezcladora presente (para suelo radiante)"
         },
         "data_description": {
           "dhw_active_sensor": "Sensor que indica la producción activa de Agua Caliente Sanitaria. Si se omite, se utiliza la detección automática (EMS-ESP/OpenTherm)."
@@ -153,6 +175,49 @@
             }
           }
         }
+      },
+      "boiler_mode": {
+        "title": "Gas Boiler Mode",
+        "description": "Select how you want to control your gas boiler (Relay ON/OFF or OpenTherm Modulating).",
+        "data": {
+          "boiler_mode": "Boiler Control Mode"
+        }
+      },
+      "heat_pump": {
+        "title": "Central Heat Pump (PDC) Setup",
+        "description": "Configure your central hydronic heat pump entity and temperature limits.",
+        "data": {
+          "heat_pump_type": "Heat Pump Control Type",
+          "heat_pump_entity": "Heat Pump Entity",
+          "heat_pump_min_temp": "Minimum Flow Water Temperature (°C)",
+          "heat_pump_max_temp": "Maximum Flow Water Temperature (°C)",
+          "heat_pump_ch_switch": "Heating Enable Switch (Optional)",
+          "heat_pump_cooling": "Habilitar modo de refrigeración",
+          "hp_cool_min_temp": "Temperatura mínima agua fría (°C)",
+          "hp_cool_max_temp": "Temperatura máxima agua fría (°C)",
+          "has_mixing_valve": "Válvula mezcladora presente (para suelo radiante)"
+        }
+      },
+      "energy_management": {
+        "title": "Solar Self-Consumption & Energy Management",
+        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "data": {
+          "energy_management_enabled": "Enable Solar Energy Management",
+          "solar_power_sensor": "Solar Production Power Sensor (W)",
+          "grid_export_sensor": "Grid Export Power Sensor (W)",
+          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
+          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
+          "solar_export_threshold": "Surplus Export Threshold (W)",
+          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "solar_min_run_time": "Tiempo Mínimo de Ciclo Solar Anti-Ciclado (minutos)",
+          "solar_overheat_offset": "Offset de Acumulación Térmica Solar / EMHASS (+°C)",
+          "battery_power_sensor": "Battery Power Sensor (W, optional)",
+          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
+          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
+          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
+          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
+          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+        }
       }
     },
     "abort": {
@@ -166,7 +231,10 @@
       "presence_sensor_required": "Se requiere un sensor de presencia cuando el geofencing está habilitado.",
       "invalid_temp_range": "La temperatura mínima debe ser menor que la temperatura máxima.",
       "no_actuators_selected": "Debe seleccionar al menos una entidad climate o interruptor para la zona.",
-      "zone_name_exists": "Ya existe una zona con este nombre."
+      "zone_name_exists": "Ya existe una zona con este nombre.",
+      "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
+      "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima.",
+      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico."
     }
   },
   "options": {
@@ -176,6 +244,17 @@
         "description": "Zonas configuradas: **{zones_count}**\n\n¿Qué le gustaría cambiar?",
         "data": {
           "action": "Acción"
+        },
+        "menu_options": {
+          "change_boiler": "Cambiar caldera / modo de instalación",
+          "edit_heat_pump": "Editar Bomba de Calor (BdC)",
+          "edit_energy_management": "Editar Gestión Solar y Energética",
+          "add_zone": "Añadir una zona",
+          "edit_zone": "Editar una zona",
+          "remove_zone": "Eliminar una zona",
+          "edit_weather_comp": "Configurar sensor de temperatura exterior",
+          "edit_geofencing": "Editar Ajustes de Geofencing",
+          "edit_calendar": "Editar Calendario Global"
         }
       },
       "change_boiler": {
@@ -205,8 +284,11 @@
           "target_temperature": "Temperatura Objetivo Base",
           "target_temp_step": "Paso de Incremento de Temperatura",
           "sensor_timeout_min": "Tiempo de espera del Watchdog del Sensor (minutos)",
+          "emitter_type": "Tipo de emisor",
+          "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
-          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)"
+          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
+          "zone_role": "Rol de la zona"
         },
         "sections": {
           "trv_settings": {
@@ -249,6 +331,18 @@
               "allow_passive_heat": "Permitir calor pasivo (Fancoil sin válvula / Entrepiso)",
               "weight": "Peso Térmico de la Zona (Superficie / Potencia del Emisor)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
@@ -258,7 +352,10 @@
           "sensor_timeout_min": "Duración máxima sin actualizaciones antes de cambiar al modo seguro / sensor integrado en el TRV",
           "name": "Un nombre descriptivo para esta zona (rellenado previamente con el nombre de la entidad climate)",
           "trv_preset_sync": "Sincronizar automáticamente el modo preestablecido cuando cambia el modo HVAC (para válvulas TRV físicas)",
-          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)"
+          "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
+          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
         }
       },
       "remove_zone": {
@@ -276,8 +373,11 @@
           "temp_sensor": "Sensor de Temperatura de la Zona",
           "target_temperature": "Temperatura Objetivo Base",
           "target_temp_step": "Paso de Incremento de Temperatura",
+          "emitter_type": "Tipo de emisor",
+          "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
-          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)"
+          "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
+          "zone_role": "Rol de la zona"
         },
         "sections": {
           "trv_settings": {
@@ -320,10 +420,25 @@
               "allow_passive_heat": "Permitir calor pasivo (Fancoil sin válvula / Entrepiso)",
               "weight": "Peso Térmico de la Zona (Superficie / Potencia del Emisor)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
-          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)"
+          "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
+          "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
+          "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
         }
       },
       "edit_geofencing": {
@@ -336,11 +451,13 @@
       },
       "trv_calibration_add": {
         "title": "Configuración TRV (Offset / Temperatura Externa) (Añadir)",
-        "description": "Para cada TRV en la zona {zone_name}, seleccione una entidad `number` de offset (`local_temperature_calibration`) o una entrada absoluta de temperatura externa (`external_temperature_input`). Opcionalmente, seleccione la entidad `select` de fuente de sensor (`...__sensor_select`, p. ej. `temperature_sensor_select`) para conmutación automática remoto/local. Si se deja vacío, se usará la compensación de temperatura objetivo."
+        "description": "Para cada TRV en la zona {zone_name}, seleccione una entidad `number` de offset (`local_temperature_calibration`) o una entrada absoluta de temperatura externa (`external_temperature_input`). Opcionalmente, seleccione la entidad `select` de fuente de sensor (`...__sensor_select`, p. ej. `temperature_sensor_select`) para conmutación automática remoto/local. Si se deja vacío, se usará la compensación de temperatura objetivo.",
+        "data": {}
       },
       "trv_calibration_edit": {
         "title": "Configuración TRV (Offset / Temperatura Externa) (Editar)",
-        "description": "Para cada TRV en la zona {zone_name}, seleccione una entidad `number` de offset (`local_temperature_calibration`) o una entrada absoluta de temperatura externa (`external_temperature_input`). Opcionalmente, seleccione la entidad `select` de fuente de sensor (`...__sensor_select`, p. ej. `temperature_sensor_select`) para conmutación automática remoto/local. Si se deja vacío, se usará la compensación de temperatura objetivo."
+        "description": "Para cada TRV en la zona {zone_name}, seleccione una entidad `number` de offset (`local_temperature_calibration`) o una entrada absoluta de temperatura externa (`external_temperature_input`). Opcionalmente, seleccione la entidad `select` de fuente de sensor (`...__sensor_select`, p. ej. `temperature_sensor_select`) para conmutación automática remoto/local. Si se deja vacío, se usará la compensación de temperatura objetivo.",
+        "data": {}
       },
       "edit_weather_comp": {
         "title": "Sensor de Temperatura Exterior (Compensación Climática)",
@@ -369,7 +486,8 @@
           "opentherm_min_temp": "Temperatura Mínima del Agua (°C)",
           "opentherm_max_temp": "Temperatura Máxima del Agua (°C)",
           "opentherm_ch_switch": "Interruptor de habilitación de calefacción CH (opcional)",
-          "dhw_active_sensor": "Sensor de actividad ACS / DHW (opcional)"
+          "dhw_active_sensor": "Sensor de actividad ACS / DHW (opcional)",
+          "has_mixing_valve": "Válvula mezcladora presente (para suelo radiante)"
         },
         "data_description": {
           "dhw_active_sensor": "Sensor que indica la producción activa de Agua Caliente Sanitaria. Si se omite, se utiliza la detección automática (EMS-ESP/OpenTherm)."
@@ -396,6 +514,48 @@
             }
           }
         }
+      },
+      "edit_energy_management": {
+        "title": "Solar Self-Consumption & Energy Management",
+        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "data": {
+          "energy_management_enabled": "Enable Solar Energy Management",
+          "solar_power_sensor": "Solar Production Power Sensor (W)",
+          "grid_export_sensor": "Grid Export Power Sensor (W)",
+          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
+          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
+          "solar_export_threshold": "Surplus Export Threshold (W)",
+          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "solar_min_run_time": "Tiempo Mínimo de Ciclo Solar Anti-Ciclado (minutos)",
+          "solar_overheat_offset": "Offset de Acumulación Térmica Solar / EMHASS (+°C)",
+          "battery_power_sensor": "Battery Power Sensor (W, optional)",
+          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
+          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
+          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
+          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
+          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+        }
+      },
+      "edit_heat_pump": {
+        "title": "Editar bomba de calor central",
+        "description": "Modificar la entidad y límites de temperatura de la bomba de calor hidrónica central.",
+        "data": {
+          "enable_heat_pump": "Habilitar bomba de calor central",
+          "heat_pump_type": "Tipo de control de bomba de calor",
+          "heat_pump_entity": "Entidad de bomba de calor",
+          "heat_pump_cooling": "Habilitar modo de refrigeración",
+          "heat_pump_min_temp": "Temperatura mínima de impulsión (°C)",
+          "heat_pump_max_temp": "Temperatura máxima de impulsión (°C)",
+          "hp_cool_min_temp": "Temperatura mínima agua fría (°C)",
+          "hp_cool_max_temp": "Temperatura máxima agua fría (°C)",
+          "heat_pump_ch_switch": "Interruptor de habilitación de calefacción (Opcional)",
+          "has_mixing_valve": "Válvula mezcladora presente (para suelo radiante)"
+        }
+      },
+      "trv_calibration": {
+        "title": "Configuración TRV (Sensor de Offset)",
+        "description": "Seleccione las entidades de compensación para cada TRV en la zona {zone_name}.",
+        "data": {}
       }
     },
     "abort": {
@@ -403,20 +563,30 @@
       "no_climates_available": "Todas las entidades climate disponibles ya están configuradas como zonas.",
       "no_temp_sensors_found": "No se encontraron sensores de temperatura en Home Assistant.",
       "no_switches_found": "No se encontraron interruptores en Home Assistant.",
-      "no_virtual_thermostats": "No hay termostatos virtuales configurados."
+      "no_virtual_thermostats": "No hay termostatos virtuales configurados.",
+      "zone_not_found": "No se encontró la zona seleccionada."
     },
     "error": {
       "zone_name_required": "El nombre de la zona no puede estar vacío.",
       "presence_sensor_required": "Se requiere un sensor de presencia cuando el geofencing está habilitado.",
       "invalid_temp_range": "La temperatura mínima debe ser menor que la temperatura máxima.",
       "no_actuators_selected": "Debe seleccionar al menos una entidad climate o interruptor para la zona.",
-      "zone_name_exists": "Ya existe una zona con este nombre."
+      "zone_name_exists": "Ya existe una zona con este nombre.",
+      "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima.",
+      "no_plants_selected": "Debe seleccionar al menos un generador (Caldera de gas, Bomba de calor o Split de zona).",
+      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico."
     }
   },
   "entity": {
     "switch": {
       "master": {
         "name": "Maestro Calefacción"
+      },
+      "master_allow_split_heating": {
+        "name": "Permitir calefacción por split"
+      },
+      "master_allow_split_cooling": {
+        "name": "Permitir refrigeración por split"
       }
     },
     "select": {
@@ -437,6 +607,55 @@
           "weighted_average": "Promedio Ponderado",
           "sum_capped": "Suma Acumulativa (Limitada al 100%)"
         }
+      },
+      "master_heat_source_priority": {
+        "name": "Prioridad de fuente de calor",
+        "state": {
+          "auto": "Automático (Excedente FV, Quick Boost e IA)",
+          "hybrid": "Manual Híbrido (Split donde esté presente, Gas para el resto)",
+          "combined": "Manual Combinado (Gas + Split simultáneamente)",
+          "gas_only": "Manual Solo Gas (Bloquea Split)",
+          "electric_only": "Manual Solo Eléctrico (Bloquea Caldera)",
+          "gas_priority": "Prioridad Gas (Caldera primaria, Bomba de calor/Split secundaria)",
+          "electric_priority": "Prioridad Eléctrico (Bomba de calor/Split primaria, Caldera secundaria)"
+        }
+      },
+      "master_operation_mode": {
+        "name": "Modo de Operación Master",
+        "state": {
+          "heat": "Calefacción",
+          "cool": "Refrigeración"
+        }
+      },
+      "schedule_profile": {
+        "name": "Perfil de programación"
+      }
+    },
+    "sensor": {
+      "energy_class": {
+        "name": "Clase energética"
+      }
+    }
+  },
+  "selector": {
+    "action": {
+      "options": {
+        "change_boiler": "Cambiar caldera / modo de instalación",
+        "edit_heat_pump": "Editar Bomba de Calor (BdC)",
+        "edit_energy_management": "Editar Gestión Solar y Energética",
+        "add_zone": "Añadir una zona",
+        "edit_zone": "Editar una zona",
+        "remove_zone": "Eliminar una zona",
+        "edit_weather_comp": "Configurar sensor de temperatura exterior",
+        "edit_geofencing": "Editar Ajustes de Geofencing",
+        "edit_calendar": "Editar Calendario Global"
+      }
+    },
+    "emitter_type": {
+      "options": {
+        "radiator": "Radiadores",
+        "underfloor": "Suelo radiante",
+        "fancoil": "Fancoils"
       }
     }
   }

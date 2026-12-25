@@ -21,6 +21,11 @@ from .const import (
     DEFAULT_VALVE_SCALE,
     DEFAULT_MIN_CYCLE_ON,
     DEFAULT_MIN_CYCLE_OFF,
+    CONF_ZONE_EMITTER_TYPE,
+    EMITTER_TYPE_RADIATOR,
+    EMITTER_TYPE_UNDERFLOOR,
+    EMITTER_TYPE_FANCOIL,
+    DEFAULT_ZONE_EMITTER_TYPE,
     TRV_CALIB_MODE_AUTO,
     TRV_CALIB_MODE_OFFSET,
     TRV_CALIB_MODE_EXTERNAL,
@@ -41,11 +46,20 @@ from .const import (
     DEFAULT_TRV_CLOSE_OFFSET,
     DEFAULT_TRV_DEMAND_OPEN_THRESHOLD,
     DEFAULT_TRV_DEMAND_DEBOUNCE_S,
+    ZONE_ROLE_HYDRONIC,
+    get_state_temp_unit,
     to_celsius,
     from_celsius,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+EMITTER_PWM_INTERVALS: dict[str, float] = {
+    EMITTER_TYPE_RADIATOR: 900.0,    # 15 min default for radiators
+    EMITTER_TYPE_UNDERFLOOR: 1800.0, # 30 min default for underfloor
+    EMITTER_TYPE_FANCOIL: 600.0,     # 10 min default for fan coils
+}
+
 
 class ZoneSyncManager:
     """Manages the synchronization of state from virtual zone to physical TRVs, Switches, and Proportional Valves."""
@@ -62,6 +76,7 @@ class ZoneSyncManager:
         valves: list[str] | None = None,
         valve_scale: str = DEFAULT_VALVE_SCALE,
         authoritative_sync: bool = False,
+        emitter_type: str = DEFAULT_ZONE_EMITTER_TYPE,
         calibration_mode: str = DEFAULT_TRV_CALIB_MODE,
         trv_sensor_selects: dict[str, str] | None = None,
         ext_temp_heartbeat_s: float = DEFAULT_EXTERNAL_TEMP_HEARTBEAT_S,
@@ -133,17 +148,19 @@ class ZoneSyncManager:
         self._last_demand_switch_mono: float | None = None
 
         self._sync_lock = asyncio.Lock()
-        self._trv_event_lock = asyncio.Lock()
+        self._trv_event_lock = self._sync_lock
         self._last_known_trv_targets: dict[str, float] = {}
         self._pending_trv_targets: dict[str, float] = {}
         self._pending_calib: dict[str, tuple[float, float, float]] = {}
         self._internal_context = Context()
 
+        self._emitter_type = emitter_type
         min_on_s = float(getattr(coordinator, "_min_cycle_on", DEFAULT_MIN_CYCLE_ON)) * 60.0
         min_off_s = float(getattr(coordinator, "_min_cycle_off", DEFAULT_MIN_CYCLE_OFF)) * 60.0
-        self._base_pwm_interval = 900.0
+        base_pwm_interval = EMITTER_PWM_INTERVALS.get(emitter_type, 900.0)
+        self._base_pwm_interval = base_pwm_interval
         self._local_pwm = PWMEngine(
-            pwm_interval=self._base_pwm_interval,
+            pwm_interval=base_pwm_interval,
             min_on=min_on_s,
             min_off=min_off_s,
             phase_locked=True,
@@ -194,7 +211,7 @@ class ZoneSyncManager:
             if st and st.attributes.get(ATTR_TEMPERATURE) is not None:
                 try:
                     self._last_known_trv_targets[trv] = to_celsius(
-                        float(st.attributes[ATTR_TEMPERATURE]), None, self.hass
+                        float(st.attributes[ATTR_TEMPERATURE]), get_state_temp_unit(st), self.hass
                     )
                 except (ValueError, TypeError):
                     pass
@@ -470,16 +487,21 @@ class ZoneSyncManager:
                             trv, calib_entity, float(master_current_temp)
                         )
                 elif resolved_mode == TRV_CALIB_MODE_OFFSET:
-                    if not safety_fallback_active and master_current_temp is not None and st.state != HVACMode.OFF:
+                    if not safety_fallback_active and master_current_temp is not None:
                         trv_curr_f = self._parse_trv_current_temp_c(st)
                         if trv_curr_f is not None:
-                            await self._async_sync_trv_offset(
-                                trv,
-                                calib_entity,
-                                calib_state,
-                                float(master_current_temp),
-                                trv_curr_f,
+                            should_sync = st.state != HVACMode.OFF or (
+                                abs(float(master_current_temp) - trv_curr_f)
+                                >= max(self._offset_deadband_c, 1.0)
                             )
+                            if should_sync:
+                                await self._async_sync_trv_offset(
+                                    trv,
+                                    calib_entity,
+                                    calib_state,
+                                    float(master_current_temp),
+                                    trv_curr_f,
+                                )
 
     async def async_sync_trv_offset_on_drift(
         self,
@@ -544,6 +566,7 @@ class ZoneSyncManager:
                 except (ValueError, TypeError):
                     pass
 
+            # Detect external/manual reset or adjustment of the calibration entity
             last_written = self._last_written_calib.get(trv)
             if (
                 last_written is not None
@@ -784,7 +807,10 @@ class ZoneSyncManager:
             return
 
         async with self._sync_lock:
-            target_hvac_mode = HVACMode.HEAT if master_hvac_mode != HVACMode.OFF else HVACMode.OFF
+            if master_hvac_mode in (HVACMode.OFF, HVACMode.COOL, "off", "cool"):
+                target_hvac_mode = HVACMode.OFF
+            else:
+                target_hvac_mode = HVACMode.HEAT
 
             effective_demand_driven = (
                 self._trv_control_mode == TRV_CONTROL_MODE_DEMAND_DRIVEN
@@ -853,7 +879,7 @@ class ZoneSyncManager:
                         device_target = st.attributes.get(ATTR_TEMPERATURE)
                         if device_target is not None:
                             try:
-                                dt_val = to_celsius(float(device_target), None, self.hass)
+                                dt_val = to_celsius(float(device_target), get_state_temp_unit(st), self.hass)
                                 if dt_val > 7.0 and not self._authoritative_sync:
                                     self._last_known_trv_targets[trv] = dt_val
                             except (ValueError, TypeError):
@@ -1015,6 +1041,13 @@ class ZoneSyncManager:
         if is_cooling:
             return None, 0.0, False, 0.0
 
+        da = getattr(self._coordinator, "demand_aggregator", None)
+        zone_roles = getattr(da, "_zone_roles", None) if da is not None else None
+        if isinstance(zone_roles, dict):
+            role = zone_roles.get(self._entity_id)
+            if isinstance(role, str) and role != ZONE_ROLE_HYDRONIC:
+                return None, 0.0, False, 0.0
+
         bb = getattr(self._coordinator, "boiler_backend", None)
         if bb is None or getattr(bb, "is_modulating", False) is True:
             return None, 0.0, False, 0.0
@@ -1038,12 +1071,67 @@ class ZoneSyncManager:
         )
         return boiler_pwm, boiler_demand, boiler_on, last_boiler_change
 
+    def _get_central_plant_hold_state(
+        self, is_cooling: bool = False
+    ) -> tuple[bool, bool]:
+        """Return (is_in_hold_on, is_in_hold_off) across active gas/relay/OpenTherm/HP backends."""
+        coord = self._coordinator
+        if coord is None:
+            return False, False
+
+        da = getattr(coord, "demand_aggregator", None)
+        zone_roles = getattr(da, "_zone_roles", None) if da is not None else None
+        if isinstance(zone_roles, dict):
+            role = zone_roles.get(self._entity_id)
+            if isinstance(role, str) and role != ZONE_ROLE_HYDRONIC:
+                return False, False
+
+        gas_active = False
+        gas_hold_on = False
+        gas_hold_off = False
+        if not is_cooling and getattr(coord, "enable_gas_heater", True) is not False:
+            bb = getattr(coord, "boiler_backend", None)
+            if bb is not None:
+                gas_active = True
+                gas_hold_on = getattr(bb, "is_in_hold_on", False) is True
+                gas_hold_off = getattr(bb, "is_in_hold_off", False) is True
+
+        hp_active = False
+        hp_hold_on = False
+        hp_hold_off = False
+        hp_enabled = getattr(coord, "enable_heat_pump", False) is True
+        hp_cool_ok = (not is_cooling) or (getattr(coord, "heat_pump_cooling", True) is True)
+        if hp_enabled and hp_cool_ok:
+            hp = getattr(coord, "heat_pump_backend", None)
+            if hp is not None:
+                hp_active = True
+                hp_hold_on = getattr(hp, "is_in_hold_on", False) is True
+                hp_hold_off = getattr(hp, "is_in_hold_off", False) is True
+
+        hold_on = gas_hold_on or hp_hold_on
+        if gas_active and hp_active:
+            hold_off = gas_hold_off and hp_hold_off
+        elif gas_active:
+            hold_off = gas_hold_off
+        elif hp_active:
+            hold_off = hp_hold_off
+        else:
+            hold_off = False
+        return hold_on, hold_off
+
     def _get_modulating_boiler_hold_state(
         self, is_cooling: bool = False
     ) -> tuple[bool, bool]:
         """Return (is_in_hold_on, is_in_hold_off) when coupled to a modulating central boiler."""
         if is_cooling or self._coordinator is None:
             return False, False
+
+        da = getattr(self._coordinator, "demand_aggregator", None)
+        zone_roles = getattr(da, "_zone_roles", None) if da is not None else None
+        if isinstance(zone_roles, dict):
+            role = zone_roles.get(self._entity_id)
+            if isinstance(role, str) and role != ZONE_ROLE_HYDRONIC:
+                return False, False
 
         bb = getattr(self._coordinator, "boiler_backend", None)
         if bb is None or getattr(bb, "is_modulating", False) is not True:
@@ -1068,11 +1156,15 @@ class ZoneSyncManager:
         min_off_s = float(getattr(self._coordinator, "_min_cycle_off", DEFAULT_MIN_CYCLE_OFF)) * 60.0
 
         now = time.monotonic()
+        master_on = self._coordinator.get_master_state() if hasattr(self._coordinator, "get_master_state") else True
+        zone_mode = self._coordinator.get_zone_mode(self._entity_id) if hasattr(self._coordinator, "get_zone_mode") else None
         is_cooling = master_hvac_mode in (HVACMode.COOL, "cool")
+        hp_cooling_allowed = bool(getattr(self._coordinator, "enable_heat_pump", False) and getattr(self._coordinator, "heat_pump_cooling", True))
+
         boiler_pwm, boiler_demand, boiler_on, last_boiler_change = self._get_relay_boiler_pwm(
             is_cooling=is_cooling
         )
-        ot_hold_on, ot_hold_off = self._get_modulating_boiler_hold_state(is_cooling=is_cooling)
+        plant_hold_on, plant_hold_off = self._get_central_plant_hold_state(is_cooling=is_cooling)
         target_interval = (
             max(self._base_pwm_interval, float(boiler_pwm.pwm_interval))
             if boiler_pwm is not None
@@ -1082,16 +1174,21 @@ class ZoneSyncManager:
 
         if self._is_safety_open_override() and not is_cooling:
             new_pwm_state = True
-        elif master_hvac_mode == HVACMode.OFF:
+        elif (
+            not master_on
+            or master_hvac_mode in (HVACMode.OFF, "off")
+            or zone_mode == "bypass"
+            or (is_cooling and (not hp_cooling_allowed or self._emitter_type == EMITTER_TYPE_RADIATOR))
+        ):
             new_pwm_state = False
             self._local_pwm.current_state = False
             self._local_pwm._in_off_phase = False
-        elif ot_hold_off:
+        elif plant_hold_off:
             new_pwm_state = False
             self._local_pwm.current_state = False
             self._local_pwm._in_off_phase = False
             self._local_pwm._prev_demand = 0.0
-        elif ot_hold_on and self._local_pwm_state:
+        elif plant_hold_on and self._local_pwm_state:
             new_pwm_state = True
             self._local_pwm.current_state = True
             self._local_pwm._in_off_phase = False
@@ -1144,7 +1241,12 @@ class ZoneSyncManager:
                 boiler_pwm is not None
                 and boiler_demand > 0.0
                 and demand > 0.0
-                and demand >= max(trickle_floor, boiler_demand - 2.0)
+                and demand >= max(trickle_floor, boiler_demand - (5.0 if self._local_pwm_state else 2.0))
+                and (
+                    self._local_pwm_state
+                    or boiler_on
+                    or boiler_demand >= PWMEngine.CONTINUOUS_ON_THRESHOLD
+                )
             ):
                 # Relay boiler already modulates at peak demand; keep peak zone valve open
                 new_pwm_state = True
@@ -1224,11 +1326,20 @@ class ZoneSyncManager:
         if not self._valves:
             return
 
+        master_on = self._coordinator.get_master_state() if hasattr(self._coordinator, "get_master_state") else True
         zone_mode = self._coordinator.get_zone_mode(self._entity_id) if hasattr(self._coordinator, "get_zone_mode") else None
-        if self._is_safety_open_override() and master_hvac_mode not in (HVACMode.COOL, "cool"):
+        is_cooling = master_hvac_mode in (HVACMode.COOL, "cool")
+        hp_cooling_allowed = bool(getattr(self._coordinator, "enable_heat_pump", False) and getattr(self._coordinator, "heat_pump_cooling", True))
+
+        if self._is_safety_open_override() and not is_cooling:
             demand_val = float(self._coordinator.get_zone_demand(self._entity_id))
             target_pct = max(100.0, demand_val)
-        elif master_hvac_mode == HVACMode.OFF or zone_mode == "bypass":
+        elif (
+            not master_on
+            or master_hvac_mode in (HVACMode.OFF, "off")
+            or zone_mode == "bypass"
+            or (is_cooling and (not hp_cooling_allowed or self._emitter_type == EMITTER_TYPE_RADIATOR))
+        ):
             target_pct = 0.0
         else:
             target_pct = float(self._coordinator.get_zone_demand(self._entity_id))
@@ -1242,6 +1353,37 @@ class ZoneSyncManager:
                 continue
             target_val = round(effective_pct / 10.0, 1) if self._valve_scale == VALVE_SCALE_VOLT else round(effective_pct, 1)
             last_val = self._last_valve_positions.get(valve_entity)
+            domain = valve_entity.split(".", 1)[0]
+
+            curr_val: float | None = None
+            raw_state = getattr(st, "state", None)
+            if domain in ("number", "input_number") and isinstance(raw_state, (str, int, float)) and not isinstance(raw_state, bool):
+                try:
+                    parsed = float(raw_state)
+                    if math.isfinite(parsed):
+                        curr_val = parsed
+                except (ValueError, TypeError):
+                    curr_val = None
+            elif domain == "valve":
+                v_attrs = getattr(st, "attributes", None)
+                pos_raw = (
+                    (v_attrs.get("current_position") if "current_position" in v_attrs else v_attrs.get("position"))
+                    if isinstance(v_attrs, Mapping)
+                    else None
+                )
+                if isinstance(pos_raw, (str, int, float)) and not isinstance(pos_raw, bool):
+                    try:
+                        parsed = float(pos_raw)
+                        if math.isfinite(parsed):
+                            curr_val = parsed
+                    except (ValueError, TypeError):
+                        curr_val = None
+                elif isinstance(raw_state, str) and raw_state == "closed":
+                    curr_val = 0.0
+
+            if curr_val is not None and abs(curr_val - target_val) < 0.05:
+                self._last_valve_positions[valve_entity] = target_val
+                continue
 
             # Deadband: only update if change is significant (>= 0.5% or 0.05V) or when going to 0 / 100
             if last_val is not None:
@@ -1249,7 +1391,6 @@ class ZoneSyncManager:
                 if abs(target_val - last_val) < threshold and target_val not in (0.0, 100.0, 10.0):
                     continue
 
-            domain = valve_entity.split(".", 1)[0]
             try:
                 if domain == "valve":
                     await self.hass.services.async_call(
@@ -1269,6 +1410,7 @@ class ZoneSyncManager:
             except Exception as err:
                 _LOGGER.error("Failed to set proportional valve position for %s: %s", valve_entity, err)
 
+    async_sync_valves = async_sync_proportional_valves
 
     async def process_trv_change(
         self,
@@ -1292,13 +1434,21 @@ class ZoneSyncManager:
 
             raw_new_temp = new_state.attributes.get(ATTR_TEMPERATURE)
             try:
-                new_temp = to_celsius(float(raw_new_temp), None, self.hass) if raw_new_temp is not None else None
+                new_temp = (
+                    to_celsius(float(raw_new_temp), get_state_temp_unit(new_state), self.hass)
+                    if raw_new_temp is not None
+                    else None
+                )
             except (ValueError, TypeError):
                 new_temp = None
 
             raw_old_state_temp = old_state.attributes.get(ATTR_TEMPERATURE)
             try:
-                old_state_temp = to_celsius(float(raw_old_state_temp), None, self.hass) if raw_old_state_temp is not None else None
+                old_state_temp = (
+                    to_celsius(float(raw_old_state_temp), get_state_temp_unit(old_state), self.hass)
+                    if raw_old_state_temp is not None
+                    else None
+                )
             except (ValueError, TypeError):
                 old_state_temp = None
 
@@ -1354,13 +1504,15 @@ class ZoneSyncManager:
             # Filter network reconnection from unavailable/unknown
             if old_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 if self._authoritative_sync and physical_sync_enabled:
-                    if new_state.state == HVACMode.OFF and master_hvac_mode != HVACMode.OFF:
+                    if new_state.state == HVACMode.OFF and master_hvac_mode not in (HVACMode.OFF, HVACMode.COOL, "off", "cool"):
                         if new_temp is not None and new_temp > 7.0:
                             self._last_known_trv_targets[entity_id] = new_temp
                         return HVACMode.OFF, None
                     if new_state.state in (HVACMode.HEAT, "idle", "auto") and master_hvac_mode == HVACMode.OFF:
                         if new_temp is not None and new_temp > 7.0:
                             self._last_known_trv_targets[entity_id] = new_temp
+                        if master_hvac_mode in (HVACMode.COOL, "cool"):
+                            return None, None
                         return HVACMode.HEAT, None
                 if new_temp is not None and new_temp > 7.0:
                     self._last_known_trv_targets[entity_id] = new_temp
@@ -1374,12 +1526,28 @@ class ZoneSyncManager:
                 if new_temp is not None and new_temp > 7.0 and not self._authoritative_sync:
                     self._last_known_trv_targets[entity_id] = new_temp
                 if physical_sync_enabled or self._authoritative_sync:
-                    return (HVACMode.OFF if master_hvac_mode != HVACMode.OFF else None), None
+                    return (
+                        HVACMode.OFF
+                        if master_hvac_mode not in (HVACMode.OFF, HVACMode.COOL, "off", "cool")
+                        else None
+                    ), None
                 return None, None
 
             if eff_new_mode == HVACMode.HEAT and eff_old_mode == HVACMode.OFF:
                 if new_temp is not None and new_temp > 7.0:
                     self._last_known_trv_targets[entity_id] = new_temp
+                if master_hvac_mode in (HVACMode.COOL, "cool"):
+                    # TRV turned on during cooling season: force it back to OFF and never switch zone to heat
+                    try:
+                        await self.hass.services.async_call(
+                            "climate",
+                            "set_hvac_mode",
+                            {"entity_id": entity_id, "hvac_mode": HVACMode.OFF},
+                            context=self._internal_context,
+                        )
+                    except Exception as err:
+                        _LOGGER.debug("Failed to force TRV %s to OFF during cooling: %s", entity_id, err)
+                    return None, None
                 if (physical_sync_enabled or self._authoritative_sync) and master_hvac_mode != HVACMode.HEAT:
                     return HVACMode.HEAT, None
                 return None, None
@@ -1393,6 +1561,19 @@ class ZoneSyncManager:
                 if abs(new_temp - old_temp) > 0.01:
                     delta = new_temp - old_temp
                     self._last_known_trv_targets[entity_id] = new_temp
+                    if master_hvac_mode in (HVACMode.COOL, "cool"):
+                        # In cooling season, TRV knob delta must not change heating setpoint or turn on heat
+                        if eff_new_mode != HVACMode.OFF:
+                            try:
+                                await self.hass.services.async_call(
+                                    "climate",
+                                    "set_hvac_mode",
+                                    {"entity_id": entity_id, "hvac_mode": HVACMode.OFF},
+                                    context=self._internal_context,
+                                )
+                            except Exception as err:
+                                _LOGGER.debug("Failed to force TRV %s to OFF during cooling knob delta: %s", entity_id, err)
+                        return None, None
                     self._coordinator.record_diagnostic_event("TRV_KNOB_DELTA", {
                         "zone": self._zone_name,
                         "trv": entity_id,

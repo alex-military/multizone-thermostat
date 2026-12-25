@@ -33,6 +33,7 @@ class ThermalObserver:
     MAX_PLAUSIBLE_COOLING_RATE = 2.0
     MIN_PLAUSIBLE_HEATING_RATE = 0.05
     MAX_PLAUSIBLE_HEATING_RATE = 10.0
+    MAX_PLAUSIBLE_ACTIVE_COOLING_RATE = 10.0
 
     def __init__(self, zone_id: str, temp_delta_threshold: float = 0.1):
         """Initialize the thermal observer."""
@@ -43,6 +44,8 @@ class ThermalObserver:
         self._last_temp = None
         self._last_temp_time = None
         self._is_heating = False
+        self._is_cooling_active = False
+        self._last_hvac_mode: str | None = None
 
         # Inertia tracking
         self._temp_at_shutdown = None
@@ -63,8 +66,9 @@ class ThermalObserver:
 
         # Learned metrics (Exponential Moving Average)
         self.heating_rate = 0.0  # °C / hour
-        self.cooling_rate = 0.0  # °C / hour
+        self.cooling_rate = 0.0  # °C / hour (passive dispersion heat loss)
         self.k_loss = 0.0  # 1 / hour (weather-invariant Newton heat loss coefficient)
+        self.active_cooling_rate = 0.0  # °C / hour (active cooling in COOL mode)
         self.thermal_inertia = 0.0  # °C overshoot
 
     @property
@@ -170,6 +174,7 @@ class ThermalObserver:
         self,
         current_temp: float,
         is_heating: bool,
+        hvac_mode: str | None = None,
         demand: float | None = None,
         window_open: bool = False,
         outdoor_temp: float | None = None,
@@ -181,29 +186,77 @@ class ThermalObserver:
             self.reset_observation()
             self._draft_lockout_until = now + self.DRAFT_LOCKOUT_SECONDS
             self._is_heating = False
+            self._is_cooling_active = False
             return
 
-        if self._last_temp is None:
+        mode_lower = str(hvac_mode).lower() if hvac_mode is not None else None
+
+        if mode_lower == "cool":
+            self._shutdown_time = None
+            self._is_heating = False
+            self._pending_cooling_sample = None
+            self._prev_cool_temp = None
+            self._prev_cool_time = None
+            self._cooling_window_history.clear()
+            self._cooling_outdoor_samples.clear()
+            is_cooling_active = bool((demand is not None and demand > 0.0) or is_heating)
+            if (
+                self._last_temp is None
+                or self._last_hvac_mode != "cool"
+                or self._is_cooling_active != is_cooling_active
+            ):
+                self._last_temp = current_temp
+                self._last_temp_time = now
+                self._last_hvac_mode = "cool"
+                self._is_cooling_active = is_cooling_active
+                return
+
+            delta_temp = current_temp - self._last_temp
+            elapsed_seconds = now - self._last_temp_time
+            if abs(delta_temp) >= self.temp_delta_threshold and elapsed_seconds >= self.MIN_HEATING_WINDOW_SECONDS:
+                time_elapsed_hours = elapsed_seconds / 3600.0
+                if is_cooling_active and delta_temp < 0:
+                    if demand is None or demand >= 30.0:
+                        duty = max(0.30, min(1.0, float(demand) / 100.0)) if demand is not None else 1.0
+                        effective_rate = (abs(delta_temp) / time_elapsed_hours) / duty
+                        if self.MIN_PLAUSIBLE_HEATING_RATE <= effective_rate <= self.MAX_PLAUSIBLE_ACTIVE_COOLING_RATE:
+                            self._update_ema('active_cooling_rate', effective_rate, alpha=0.1)
+                            _LOGGER.debug("[%s] Active cooling rate updated: %.2f °C/hr", self.zone_id, self.active_cooling_rate)
+                        else:
+                            _LOGGER.debug("[%s] Discarded implausible active cooling rate: %.2f °C/hr", self.zone_id, effective_rate)
+                self._last_temp = current_temp
+                self._last_temp_time = now
+            return
+
+        effective_heating = bool(is_heating and (demand is None or demand >= 10.0))
+
+        if self._last_temp is None or self._last_hvac_mode == "cool":
             self._last_temp = current_temp
             self._last_temp_time = now
-            if not is_heating:
+            if not effective_heating:
                 self._prev_cool_temp = current_temp
                 self._prev_cool_time = now
                 self._cooling_window_history.append((now, current_temp))
                 if outdoor_temp is not None and math.isfinite(outdoor_temp):
                     self._cooling_outdoor_samples.append(float(outdoor_temp))
-            self._is_heating = is_heating
+            self._is_heating = effective_heating
+            self._is_cooling_active = False
+            self._last_hvac_mode = mode_lower
             return
 
-        # Track Thermal Inertia when transitioning from HEATING to OFF
-        if self._is_heating and not is_heating:
+        self._last_hvac_mode = mode_lower
+
+        if effective_heating:
+            self._shutdown_time = None
+        elif self._is_heating:
+            # Transitioned from active heating to coast-down / low-demand shutdown
             self._temp_at_shutdown = current_temp
             self._shutdown_time = now
             self._max_temp_after_shutdown = current_temp
             _LOGGER.debug("[%s] Heating stopped. Tracking inertia starting from %.2f°C", self.zone_id, current_temp)
 
         # Update max temp after shutdown (only valid for 60 minutes after shutdown)
-        if not is_heating and self._shutdown_time is not None:
+        if not effective_heating and self._shutdown_time is not None:
             if now - self._shutdown_time <= 3600:
                 if current_temp > self._max_temp_after_shutdown:
                     self._max_temp_after_shutdown = current_temp
@@ -228,29 +281,26 @@ class ThermalObserver:
                 self._last_temp_time = now
 
         # Reset rate baseline when switching between heating and cooling so durations are not mixed
-        if self._is_heating != is_heating:
+        if self._is_heating != effective_heating:
             self._last_temp = current_temp
             self._last_temp_time = now
             self._pending_cooling_sample = None
-            self._prev_cool_temp = current_temp if not is_heating else None
-            self._prev_cool_time = now if not is_heating else None
+            self._prev_cool_temp = current_temp if not effective_heating else None
+            self._prev_cool_time = now if not effective_heating else None
             self._cooling_window_history.clear()
             self._cooling_outdoor_samples.clear()
-            self._is_heating = is_heating
+            self._is_heating = effective_heating
             return
 
         delta_temp = current_temp - self._last_temp
         elapsed_seconds = now - self._last_temp_time
 
-        if self._is_heating and is_heating:
+        if self._is_heating and effective_heating:
             if abs(delta_temp) >= self.temp_delta_threshold and elapsed_seconds >= self.MIN_HEATING_WINDOW_SECONDS:
                 time_elapsed_hours = elapsed_seconds / 3600.0
-                if delta_temp > 0 and (demand is None or demand >= 70.0):
-                    effective_rate = (
-                        (abs(delta_temp) / time_elapsed_hours) / max(0.7, min(1.0, demand / 100.0))
-                        if demand is not None
-                        else (abs(delta_temp) / time_elapsed_hours)
-                    )
+                if delta_temp > 0 and (demand is None or demand >= 30.0):
+                    duty = max(0.30, min(1.0, float(demand) / 100.0)) if demand is not None else 1.0
+                    effective_rate = (abs(delta_temp) / time_elapsed_hours) / duty
                     if self.MIN_PLAUSIBLE_HEATING_RATE <= effective_rate <= self.MAX_PLAUSIBLE_HEATING_RATE:
                         self._update_ema('heating_rate', effective_rate, alpha=0.1)
                         _LOGGER.debug("[%s] Heating rate updated: %.2f °C/hr", self.zone_id, self.heating_rate)
@@ -261,7 +311,7 @@ class ThermalObserver:
         elif not self._is_heating and not is_heating:
             if self._shutdown_time is not None:
                 # Wait until post-shutdown inertia settles before measuring passive heat loss
-                self._is_heating = is_heating
+                self._is_heating = effective_heating
                 return
 
             if now < self._draft_lockout_until:
@@ -272,7 +322,7 @@ class ThermalObserver:
                 self._prev_cool_time = None
                 self._cooling_window_history.clear()
                 self._cooling_outdoor_samples.clear()
-                self._is_heating = is_heating
+                self._is_heating = effective_heating
                 return
 
             # Confirm or reject pending cooling sample via wall thermal rebound check
@@ -293,7 +343,7 @@ class ThermalObserver:
                     self._prev_cool_time = None
                     self._cooling_window_history.clear()
                     self._cooling_outdoor_samples.clear()
-                    self._is_heating = is_heating
+                    self._is_heating = effective_heating
                     return
                 if (now - cap_ts) >= self.COOLING_REBOUND_CONFIRM_SECONDS:
                     self._commit_cooling_sample(cand_rate, k_loss_cand=cand_k_loss)
@@ -338,7 +388,7 @@ class ThermalObserver:
                 self._prev_cool_time = None
                 self._cooling_window_history.clear()
                 self._cooling_outdoor_samples.clear()
-                self._is_heating = is_heating
+                self._is_heating = effective_heating
                 return
 
             if delta_temp > 0:
@@ -389,7 +439,7 @@ class ThermalObserver:
                             self._last_temp_time = now
                             self._prev_cool_temp = current_temp
                             self._prev_cool_time = now
-                            self._is_heating = is_heating
+                            self._is_heating = effective_heating
                             return
                         rate = ols_rate
                     else:
@@ -419,7 +469,7 @@ class ThermalObserver:
                     self._prev_cool_temp = current_temp
                     self._prev_cool_time = now
 
-        self._is_heating = is_heating
+        self._is_heating = effective_heating
 
     def _update_ema(self, attribute: str, new_value: float, alpha: float = 0.1):
         """Update Exponential Moving Average."""
@@ -435,6 +485,7 @@ class ThermalObserver:
             "heating_rate": self.heating_rate,
             "cooling_rate": self.cooling_rate,
             "k_loss": self.k_loss,
+            "active_cooling_rate": self.active_cooling_rate,
             "thermal_inertia": self.thermal_inertia,
             "cooling_samples": [round(s, 4) for s in self._cooling_samples],
             "k_loss_samples": [round(s, 6) for s in self._k_loss_samples],
@@ -500,6 +551,15 @@ class ThermalObserver:
                 self._k_loss_samples.extend(valid_k[-self.COOLING_SAMPLES_MAXLEN:])
 
         try:
+            acr = float(state.get("active_cooling_rate", 0.0) or 0.0)
+        except (ValueError, TypeError):
+            acr = 0.0
+        if not math.isfinite(acr) or acr < 0.0 or acr > self.MAX_PLAUSIBLE_ACTIVE_COOLING_RATE:
+            _LOGGER.info("[%s] Resetting out-of-range stored active_cooling_rate (%s) to 0.0", self.zone_id, acr)
+            acr = 0.0
+        self.active_cooling_rate = acr
+
+        try:
             ti = float(state.get("thermal_inertia", 0.0) or 0.0)
         except (ValueError, TypeError):
             ti = 0.0
@@ -510,18 +570,15 @@ class ThermalObserver:
     def get_weather_multiplier(self, manual_base_curve: float = 0.0) -> float:
         """
         Calculate the weather compensation multiplier (Ke) based on thermal metrics.
-        If manual_base_curve is <= 0.0, weather compensation is disabled and returns 0.0.
+        Returns 0.0 when weather compensation is disabled (manual_base_curve <= 0).
         """
         if manual_base_curve <= 0.0:
             return 0.0
 
         if self.heating_rate > 0.1 and self.cooling_rate > 0.01:
-            # Dispersion ratio: normalize against reference 0.15 balance ratio (alpha=0.15)
-            adaptive_curve = (self.cooling_rate / self.heating_rate) / 0.15
-            # We let the adaptive curve 'bend' the manual one by +/- 50%
-            # Clamping the adaptive part between 0.5 and 1.5
-            bend_factor = max(0.5, min(1.5, adaptive_curve))
+            # Dispersion ratio normalized around typical baseline (~0.15) to bend +/- 50%
+            adaptive_curve = self.cooling_rate / self.heating_rate
+            bend_factor = max(0.5, min(1.5, adaptive_curve / 0.15))
             return manual_base_curve * bend_factor
-
-        # Fallback if model hasn't learned enough yet
+            
         return manual_base_curve

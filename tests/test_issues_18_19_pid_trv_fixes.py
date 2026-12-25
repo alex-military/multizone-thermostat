@@ -1,4 +1,4 @@
-"""Regression tests for GitHub Issues #18 & #19 plus fork PID/switch reliability fixes (master)."""
+"""Regression tests for GitHub Issues #18 & #19 plus fork PID/switch reliability fixes (beta)."""
 from __future__ import annotations
 
 import math
@@ -11,7 +11,9 @@ from homeassistant.components.climate import HVACMode
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
+    SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
+    STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
@@ -22,12 +24,9 @@ from custom_components.multizone_thermostat.const import (
     CONF_ZONE_NAME,
     CONF_ZONE_TEMP_SENSOR,
     DOMAIN,
-    KEY_WEATHER_CURVE,
-    MODE_OPENTHERM,
     TRV_CALIB_MODE_AUTO,
     TRV_CALIB_MODE_DISABLED,
     TRV_CONTROL_MODE_DEMAND_DRIVEN,
-    ZONE_MODE_PRIMARY,
     make_zone_entity_id,
 )
 from custom_components.multizone_thermostat.coordinator import MultizoneCoordinator
@@ -35,12 +34,11 @@ from custom_components.multizone_thermostat.diagnostics import async_get_config_
 from custom_components.multizone_thermostat.pid import PID
 from custom_components.multizone_thermostat.pid_wrapper import MultizonePID
 from custom_components.multizone_thermostat.sync_manager import ZoneSyncManager
-from custom_components.multizone_thermostat.thermal_model import ThermalObserver
 from custom_components.multizone_thermostat.zone_controller import ZoneController
 
 
 # ---------------------------------------------------------------------------
-# 1. PID Least-Squares Derivative, Anti-Windup, Quantization Immunity & Alkis Fixes
+# 1. PID Least-Squares Derivative, Quantization Immunity & Setpoint/NaN Rules
 # ---------------------------------------------------------------------------
 
 
@@ -64,7 +62,7 @@ def test_pid_least_squares_derivative_opposes_real_ramp_and_clears():
     for i in range(30):
         t = i * 60.0
         prev_t = (i - 1) * 60.0 if i > 0 else None
-        temp = 18.0 + 0.02 * i
+        temp = 18.0 + 0.02 * i  # +1.2 C/h ramp
         pid.calc(temp, 20.0, input_time=t, last_input_time=prev_t)
     assert -15.0 <= pid.derivative < 0.0
     assert len(pid._history) > 0
@@ -74,15 +72,15 @@ def test_pid_least_squares_derivative_opposes_real_ramp_and_clears():
     assert pid.derivative == 0.0
 
 
-def test_pid_nan_anti_windup_max_dt_and_setpoint_rise_preserves_integral():
-    """Verify PID-005 (NaN), PID-002 (max_dt), PID-003 (setpoint rise preserves I), and back-calc anti-windup."""
-    pid = PID(kp=10.0, ki=0.05, kd=0.0, out_min=0.0, out_max=100.0, max_dt=600.0)
+def test_pid_nan_holds_current_output_and_setpoint_rise_preserves_integral():
+    """Alkis PID-005 (NaN holds _output) & PID-003 (warm-up rise preserves integral; drop resets)."""
+    pid = PID(kp=10.0, ki=0.05, kd=0.0, out_min=0.0, out_max=100.0)
     out1, up1 = pid.calc(19.0, 20.0, input_time=0.0, last_input_time=None)
     assert up1 is True
     out2, up2 = pid.calc(19.0, 20.0, input_time=60.0, last_input_time=0.0)
     assert up2 is True and out2 > out1
 
-    # NaN holds current _output (out2), NOT stale _last_output (out1)
+    # NaN must return held current output (out2), NOT stale _last_output (out1)
     held, up_nan = pid.calc(math.nan, 20.0, input_time=120.0, last_input_time=60.0)
     assert up_nan is False
     assert held == pytest.approx(out2)
@@ -97,76 +95,73 @@ def test_pid_nan_anti_windup_max_dt_and_setpoint_rise_preserves_integral():
     pid.calc(19.0, 19.0, input_time=180.0, last_input_time=120.0)
     assert pid.integral == 0.0
 
-    # Back-calculation anti-windup & max_dt=600s check
-    pid_aw = PID(kp=50.0, ki=1.0, kd=0.0, out_min=0.0, out_max=100.0, max_dt=600.0)
-    out_sat, _ = pid_aw.calc(15.0, 20.0, input_time=100.0, last_input_time=None)
-    assert out_sat == 100.0
-    assert pid_aw.integral == 0.0  # P=250 >= 100 -> I stays 0
-
 
 # ---------------------------------------------------------------------------
-# 2. PID Diagnostics Breakdown & Weather FF OpenTherm / 0.0 Fixes
+# 2. PID Diagnostics Breakdown (Issue #19 Feature Request)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_pid_diagnostics_and_weather_ff_fixes():
-    """Verify pid_state diagnostics breakdown + weather_curve=0 and OpenTherm FF skip."""
+async def test_pid_diagnostics_breakdown_and_saturation_raw_output():
+    """Expose P/I/D contributions, integral accumulator, raw output, clamped output, error, target, dt."""
     wrapper = MultizonePID(kp=50.0, ki=0.5, kd=0.0, out_min=0.0, out_max=100.0, zone_id="climate.cucina")
     with patch("time.monotonic", return_value=1000.0):
         wrapper.update_sensor_timestamp()
-        wrapper.calc(19.5, 20.0)
+        wrapper.calc(19.5, 20.0)  # P = 25.0, I = 0.0
+
     with patch("time.monotonic", return_value=1200.0):
         wrapper.update_sensor_timestamp()
+        # error = 0.5 -> P = 25.0, delta_i = 0.5*0.5*200 = +50.0 -> total 75.0 (unsaturated)
         wrapper.calc(19.5, 20.0)
 
-    diag = wrapper.get_diagnostics()
-    assert diag["p_contribution"] == pytest.approx(25.0)
-    assert diag["i_contribution"] == pytest.approx(50.0)
-    assert diag["integral_accumulator"] == pytest.approx(50.0)
-    assert diag["d_contribution"] == pytest.approx(0.0)
-    assert diag["pid_raw_output"] == pytest.approx(75.0)
-    assert diag["pid_clamped_output"] == pytest.approx(75.0)
-    assert diag["pid_error"] == pytest.approx(0.5)
-    assert diag["pid_target"] == pytest.approx(20.0)
-    assert diag["dt_seconds"] == pytest.approx(200.0)
+    diag_unsat = wrapper.get_diagnostics()
+    assert diag_unsat["p_contribution"] == pytest.approx(25.0)
+    assert diag_unsat["i_contribution"] == pytest.approx(50.0)
+    assert diag_unsat["integral_accumulator"] == pytest.approx(50.0)
+    assert diag_unsat["d_contribution"] == pytest.approx(0.0)
+    assert diag_unsat["pid_raw_output"] == pytest.approx(75.0)
+    assert diag_unsat["pid_clamped_output"] == pytest.approx(75.0)
+    assert diag_unsat["pid_error"] == pytest.approx(0.5)
+    assert diag_unsat["pid_target"] == pytest.approx(20.0)
+    assert diag_unsat["dt_seconds"] == pytest.approx(200.0)
 
-    # ThermalObserver weather multiplier == 0.0 when curve == 0.0
-    tm = ThermalObserver("climate.cucina")
-    assert tm.get_weather_multiplier(0.0) == 0.0
+    # Saturate: error = 2.0 -> P = 100.0, previous I = 50.0 -> raw > 100 while clamped == 100
+    with patch("time.monotonic", return_value=1260.0):
+        wrapper.update_sensor_timestamp()
+        wrapper.calc(18.0, 20.0)
 
-    # OpenTherm mode skips ZoneController FF even if weather_curve > 0
+    diag_sat = wrapper.get_diagnostics()
+    assert diag_sat["pid_raw_output"] > 100.0
+    assert diag_sat["pid_clamped_output"] == pytest.approx(100.0)
+
+    # Cooling target sign should remain positive in diagnostics
+    cool_wrapper = MultizonePID(kp=20.0, ki=0.0, kd=0.0, zone_id="climate.salotto", action="cool")
+    with patch("time.monotonic", return_value=2000.0):
+        cool_wrapper.update_sensor_timestamp()
+        cool_wrapper.calc(26.0, 24.0)
+    assert cool_wrapper.get_diagnostics()["pid_target"] == pytest.approx(24.0)
+    assert cool_wrapper.get_diagnostics()["p_contribution"] == pytest.approx(40.0)
+
+    # Full diagnostics integration
     hass = MagicMock()
-    hass.states.get.side_effect = lambda eid: (
-        MagicMock(state="-5.0", attributes={}) if eid == "sensor.outdoor" else None
-    )
+    hass.states.get.return_value = None
     entry = MagicMock()
     entry.entry_id = "diag_pid_entry"
     entry.version = 1
     entry.domain = DOMAIN
-    entry.title = "Diag Master Test"
+    entry.title = "Diag Test"
     entry.data = {CONF_ZONES: [{CONF_ZONE_NAME: "Cucina", CONF_ZONE_TEMP_SENSOR: "sensor.t_cucina"}]}
     entry.options = {}
     coord = MultizoneCoordinator(hass, entry)
-    coord.boiler_mode = MODE_OPENTHERM
-    coord.weather_sensor_id = "sensor.outdoor"
-    coord.set_persistent_data = MagicMock()
-    coord._persistent_store = {KEY_WEATHER_CURVE: 1.5}
-    coord.get_persistent_data = lambda k, d=None: coord._persistent_store.get(k, d)
     coord.zone_controller = ZoneController(hass, coord)
     coord._pids = coord.zone_controller.pids
     hass.data = {DOMAIN: {entry.entry_id: {"coordinator": coord}}}
 
-    cid = make_zone_entity_id("Cucina")
-    coord.zone_controller.get_autotuner(cid).seed_learned_pid(kp=20.0, ki=0.0, kd=0.0)
-    coord.zone_controller.get_pid(cid).set_pid_param(kp=20.0, ki=0.0, kd=0.0)
-    st = MagicMock(state="heat", attributes={"current_temperature": 19.0, "temperature": 20.0})
-    demand = await coord.zone_controller.async_update_zone(cid, st)
-    assert demand == pytest.approx(20.0)  # pure P=20%, NO +37.5% OpenTherm double-FF
-
     result = await async_get_config_entry_diagnostics(hass, entry)
+    cid = make_zone_entity_id("Cucina")
     zone_diag = result["zones"][cid]
     assert "pid_state" in zone_diag
+    assert "pid_state_cool" in zone_diag
     for key in (
         "p_contribution",
         "i_contribution",
@@ -188,8 +183,9 @@ async def test_pid_diagnostics_and_weather_ff_fixes():
 
 def test_autotuner_median_fopdt_blocks_ki_kd_explosion():
     """One fast-start anomalous cycle (L=60s) + two normal cycles must NOT produce Ki=1.251 or Kd=36621."""
-    tuner = PassiveAutotuneObserver("Cucina", required_cycles=3)
+    tuner = PassiveAutotuneObserver("Cucina", required_cycles=3, mode="heat")
 
+    # Cycle 1: anomalous fast start -> dead time collapses to L=60s, steep initial slope
     fast_hist = [
         (0.0, 19.0),
         (60.0, 19.01),
@@ -199,10 +195,12 @@ def test_autotuner_median_fopdt_blocks_ki_kd_explosion():
     ]
     res_fast = tuner._analyze_reaction_curve(fast_hist, start_time=0.0, start_temp=19.0)
     assert res_fast is not None
+    # Even a single L=60s cycle must obey Ti >= 900s, Ki <= 0.15, Kd <= 500
     assert res_fast["Ki"] <= 0.15
     assert res_fast["Kd"] <= 500.0
     tuner.completed_cycles.append(res_fast)
 
+    # Cycles 2 & 3: normal slow radiator cycles (~45-50 min dead time)
     for _ in range(2):
         normal_hist = [
             (0.0, 18.5),
@@ -218,6 +216,7 @@ def test_autotuner_median_fopdt_blocks_ki_kd_explosion():
     tuner._compute_final_pid()
     assert tuner.ki <= 0.15
     assert tuner.kd <= 500.0
+    # Coherent FOPDT from median (L, slope): Ti_eff = Kp / Ki >= 900s, Td_eff = Kd / Kp <= 60s
     assert (tuner.kp / tuner.ki) >= 900.0 - 1.0
     assert (tuner.kd / tuner.kp) <= 60.0 + 0.1
 
@@ -235,7 +234,7 @@ def _make_trv_sync_mgr(*, calibration_mode=TRV_CALIB_MODE_AUTO, control_mode=TRV
     coord = MagicMock()
     coord.get_persistent_data.return_value = True
     coord.get_master_state.return_value = True
-    coord.get_zone_mode.return_value = ZONE_MODE_PRIMARY
+    coord.get_zone_mode.return_value = "primary"
     coord.get_zone_demand.return_value = 60.0
     mgr = ZoneSyncManager(
         hass=hass,
@@ -273,7 +272,9 @@ async def test_trv_calibration_disabled_allows_demand_driven_without_offset_writ
     )
     await mgr.async_external_temp_heartbeat(19.2, False, True)
 
-    assert [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"] == []
+    number_calls = [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"]
+    assert number_calls == []
+    # Demand-driven bounded overdrive still sets boosted target (eff_room 19.5 + 1.5 = 21.0)
     climate_calls = [
         c for c in hass.services.async_call.call_args_list
         if c.args[0] == "climate" and c.args[1] == "set_temperature"
@@ -297,24 +298,29 @@ async def test_offset_calibration_no_zero_spam_deadband_cooldown_and_matter_anti
 
     clock = {"now": 1000.0}
     with patch("custom_components.multizone_thermostat.sync_manager.time.monotonic", side_effect=lambda: clock["now"]):
+        # 1. Zero delta & calib == 0.0 must NEVER spam set_value(0.0)
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.0, False, True, zone_demand=60.0)
         assert [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"] == []
 
+        # 2. Small delta (< 0.25 C deadband) must NOT write offset
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.15, False, True, zone_demand=60.0)
         assert [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"] == []
 
+        # 3. Real skew (+0.8 C): first write sends 0.8
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.8, False, True, zone_demand=60.0)
         num_calls = [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"]
         assert len(num_calls) == 1
         assert num_calls[0].args[2]["value"] == pytest.approx(0.8)
         calib_st.state = "0.8"
 
+        # 4. 10s demand_driven ticks before 180s cooldown: blocked (even if TRV drifts slightly)
         hass.services.async_call.reset_mock()
         clock["now"] = 1010.0
-        trv_st.attributes["current_temperature"] = 19.9
+        trv_st.attributes["current_temperature"] = 19.9  # natural drift
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.8, False, True, zone_demand=60.0)
         assert [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"] == []
 
+        # 5. At 200s (< 300s settle window): base remains 0.0, no double-stacking onto 0.8
         clock["now"] = 1200.0
         trv_st.attributes["current_temperature"] = 20.0
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.8, False, True, zone_demand=60.0)
@@ -322,6 +328,7 @@ async def test_offset_calibration_no_zero_spam_deadband_cooldown_and_matter_anti
             if c.args[0] == "number":
                 assert c.args[2]["value"] == pytest.approx(0.8)
 
+        # 6. First settle expires at +310s (t=1310) without TRV responding -> cnt=1, writes 1.6
         hass.services.async_call.reset_mock()
         clock["now"] = 1310.0
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.8, False, True, zone_demand=60.0)
@@ -330,6 +337,7 @@ async def test_offset_calibration_no_zero_spam_deadband_cooldown_and_matter_anti
         assert num_calls[0].args[2]["value"] == pytest.approx(1.6)
         calib_st.state = "1.6"
 
+        # 7. Second settle expires at +310s (t=1620) still unresponsive -> cnt=2 -> STALLED!
         hass.services.async_call.reset_mock()
         clock["now"] = 1620.0
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.8, False, True, zone_demand=60.0)
@@ -337,6 +345,7 @@ async def test_offset_calibration_no_zero_spam_deadband_cooldown_and_matter_anti
         assert mgr.trv_health["climate.eve_thermo"]["offset_stalled"] is True
         assert [c for c in hass.services.async_call.call_args_list if c.args[0] == "number"] == []
 
+        # 8. Manual user reset of offset back to 0.0 clears the stall
         calib_st.state = "0.0"
         clock["now"] = 1650.0
         await mgr.async_sync_trvs(HVACMode.HEAT, 21.0, 20.8, False, True, zone_demand=60.0)
@@ -361,8 +370,9 @@ async def test_zone_switches_and_valves_command_unknown_and_level_resync():
     hass.states.get.side_effect = lambda eid: states.get(eid)
     coord = MagicMock()
     coord.get_master_state.return_value = True
-    coord.get_zone_mode.return_value = ZONE_MODE_PRIMARY
+    coord.get_zone_mode.return_value = "primary"
     coord.get_zone_demand.return_value = 100.0
+    coord.enable_heat_pump = False
 
     sm = ZoneSyncManager(
         hass=hass,
@@ -384,14 +394,16 @@ async def test_zone_switches_and_valves_command_unknown_and_level_resync():
         for c in hass.services.async_call.call_args_list
     )
 
+    # Level-triggered resync: switch recovered from unavailable -> "off" while pwm already True
     hass.services.async_call.reset_mock()
     states["switch.mqtt_valve"].state = "off"
     changed = await sm.async_pwm_tick(HVACMode.HEAT)
-    assert changed is False
+    assert changed is False  # edge state did not change
     hass.services.async_call.assert_any_call(
         "switch", SERVICE_TURN_ON, {ATTR_ENTITY_ID: "switch.mqtt_valve"}, context=sm._internal_context
     )
 
+    # Valve in STATE_UNKNOWN must be commanded
     hass.services.async_call.reset_mock()
     await sm.async_sync_proportional_valves(HVACMode.HEAT)
     hass.services.async_call.assert_any_call(

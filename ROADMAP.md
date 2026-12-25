@@ -60,40 +60,39 @@ Multizone Thermostat transforms Home Assistant into an **autonomous, self-learni
 
 ## 🚀 Active Roadmap & Upcoming Features
 
-### Phase 11 — Hybrid Multi-Generator, Room Split Climate & Solar Self-Consumption (Next Target)
-*Complete architectural design and guide available in [`hybrid_energy.md`](docs/wiki/hybrid_energy.md).*
+### Phase 11 — Hybrid Multi-Generator, Room Split Climate & Solar Self-Consumption (v6.1.0-beta)
+*Complete documentation and guide available in [`hybrid_energy.md`](docs/wiki/hybrid_energy.md).*
 
-- [ ] **Dual-Level Heating Architecture (Central Hydronic + Room Air Splits)**:
-  - **Central Hydronic Drive**: Coordinated bivalent staging between primary Heat Pump (PDC) and auxiliary/peak Gas Boiler on the shared water loop.
-  - **Room Direct Expansion Actuators**: Integration of room-level AC/heat pump split units (`climate.*` entities) as secondary/auxiliary climate actuators.
-- [ ] **Configurable Split Operational Roles & Runtime Master Controls**:
+- [x] **Dual-Level Heating Architecture (Central Hydronic + Room Air Splits)**:
+  - **Central Hydronic Drive**: Coordinated bivalent staging between primary Heat Pump (PDC) and auxiliary/peak Gas Boiler on the shared water loop with **7 priority modes** (`auto`, `hybrid`, `combined`, `electric_only`, `gas_only`, `gas_priority`, `electric_priority`).
+  - **Room Direct Expansion Actuators**: Integration of room-level AC/heat pump split units (`climate.*` entities) as secondary/auxiliary climate actuators with automatic hydronic decoupling.
+- [x] **Configurable Split Operational Roles & Runtime Master Controls**:
   - Per-zone role configuration: *Heating Only*, *Cooling Only*, or *Both (Heat & Cool)*.
   - Global Dashboard Master Switches for immediate runtime control without re-configuration:
-    - `switch.multizone_master_allow_split_heating` (Toggle Split Heating ON/OFF globally).
-    - `switch.multizone_master_allow_split_cooling` (Toggle Split Cooling ON/OFF globally).
-  - Per-zone toggle options for 3 independent runtime behaviors: *Solar Priority*, *Thermal Shock / Quick Heat Boost*, and *Real Room Sensor Injection* (bypassing the ceiling probe).
-- [ ] **Optional Solar Self-Consumption & Inverter Clipping Engine**:
-  - Fully optional and bypassable for installations without solar; provides a runtime source selector (`select.multizone_heat_source_priority`: *Gas Priority*, *Electric Priority*, *Gas Only*, *Electric Only*).
-  - Multiple solar detection methods:
-    - **Inverter Clipping / Curtailment detection**: Native evaluation ($SOC \ge 98\%$, battery `idle`, $|P_{PV} - P_{Load}| < 80\text{ W}$, $P_{PV} > 300\text{ W}$) or custom template sensor state (`Limitazione`).
-    - **Grid Export**: Configurable export power threshold ($P_{export} > X\text{ W}$).
-    - **Predictive Optimizer**: Signal input from EMHASS or Predbat for pre-scheduled solar thermal charging.
-  - Two operational modes during solar surplus:
-    - *Global Hybrid Mode*: Gas boiler fires only for rooms without splits, while rooms with splits bypass radiators and heat for free via splits.
-    - *Solar Self-Consumption Only (Zero Gas)*: Gas boiler strictly locked OFF; only splits engage to dump surplus energy into thermal mass.
-  - Battery Protection Guard & Anti-Chatter: Minimum continuous run time (10–15 min) and automatic shutoff if battery discharges past threshold.
-- [ ] **Foundations for Summer Cooling Mode**:
+    - `switch.master_control_allow_split_heating` (Toggle Split Heating ON/OFF globally).
+    - `switch.master_control_allow_split_cooling` (Toggle Split Cooling ON/OFF globally).
+  - Per-zone runtime behaviors: *Solar Priority*, *Thermal Shock / Quick Heat Boost* ($\Delta T \ge 1.5^\circ\text{C}$), and *Real Room Sensor Injection* (bypassing the ceiling probe).
+  - Single-room independent split run button with safety lockout when Master is active.
+- [x] **Solar Self-Consumption & Off-Grid Inverter Clipping Engine**:
+  - Runtime priority selector (`select.master_control_heat_source_priority`).
+  - Multiple solar surplus detection methods: Inverter Clipping / Curtailment detection without export, Grid Export threshold, and EMHASS / Predbat predictive optimizers.
+  - Active battery anti-discharge safeguard (timeout after 5 min of continuous discharge >150W reverts to gas) and minimum SoC night reserve.
+  - Free solar thermal over-heating offset ($0.0^\circ\text{C} \dots +3.0^\circ\text{C}$) and 10-minute anti-chatter compressor protection.
+- [x] **Summer Cooling & Dual-Track Climate Engine**:
   - Seasonal Master Mode Switch (`HVACMode.HEAT` / `HVACMode.COOL`).
-  - Active cooling management for AC splits and dew-point controlled hydronic cooling manifolds.
+  - Dual-track PID loops (`_pids_heat` vs `_pids_cool`) and passive SIMC cooling autotuner.
+  - Dual-track isolated preset memory (`presets_heat` and `presets_cool`).
+  - Visual Twin Lovelace cards with 14px dial stroke, direct arc touch, and active heat source badges.
+- [x] **Native Adaptive Telemetry & PID/Plant Charts Card (`v6.1.0-beta.22`)**: Dedicated `telemetria` subview (`multizone-thermostat-telemetry-card`) with 100% auto-discovery, zero-dependency interactive SVG charts adapting automatically to control mode (Smart PID vs Hysteresis), actuator class, and central generator (`opentherm`, `relay`, `heat_pump`, `centralized`), plus one-click **`📋 Copy Support Snapshot`** and modal fallback for custom dashboards.
+- [x] **Flexible Zone Roles (`hydronic`, `diagnostic_only`, `independent` — `v6.1.0-beta.24`)**: Per-zone role selection allowing sensor-only passive diagnostic zones (`cooling_rate`, `k_loss`, Energy Class, anomaly monitoring without actuators or boiler calls, upgradable later while preserving `thermal_models`) and standalone `independent` climate/PID/scheduler zones isolated from central heating generators.
 
 ---
 
-### Phase 12 — Native Telemetry Charts & Long-Term Evolutions
-- [ ] **Native Adaptive Telemetry & PID/Plant Charts Card (`multizone-thermostat-telemetry-card`)**: Zero-dependency SVG charts integrated into *Diagnostics & Efficiency* adapting automatically to control mode (Smart PID P/I/D vs Hysteresis band), zone actuators (proportional valves, PWM relays, TRVs, Split AC), and central plant backend (OpenTherm, Relay PWM, Heat Pump/Bivalent + Solar, Centralized).
+### Phase 12 — Long-Term Research & System Evolutions
 - [ ] **Hydraulic Nodes / Manifolds (`Master → Manifold → Zones`) & Secondary Loop Control** *(requested in #22, post-v6.1.0)*:
   - **Hydraulic Zone Clustering**: Optional intermediate manifold/floor grouping aggregating room heat demand to the central generator while independently managing manifold hydraulics and minimum loop flow to prevent overpressure on circuits without differential bypass.
   - **0–10V Mixing Valve Cascade PID & Manifold Supply/Return Sensors**: Secondary closed-loop PID controller regulating a 0–10V mixing valve against a downstream manifold supply temperature sensor and UFH curve, with fail-safe sensor-loss clamping (always paired with an independent mechanical safety thermostat on the manifold).
-  - **Variable-Speed Circulation Pump Modulation ($\Delta T$ & Overrun)**: Optional PWM / 0–10V pump speed control (e.g. Grundfos Alpha1) driven by manifold supply/return $\Delta T$ and active demand, enforcing minimum flow floors and boiler overrun protection.
+  - **Variable-Speed Circulation Pump Modulation ($\Delta T$ & Overrun)**: Optional PWM / 0–10V pump speed control (e.g. Grundfos Alpha1) driven by manifold supply/return $\Delta T$ and active demand, enforcing minimum flow floors and boiler post-circulation overrun.
 - [ ] **Dynamic Hourly Energy Tariffs (Nord Pool / PUN)**: Automated thermal storage shifting based on variable day-ahead electricity prices.
 
 ---

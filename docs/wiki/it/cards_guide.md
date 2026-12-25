@@ -134,6 +134,7 @@ Visualizza le prestazioni dell'involucro edilizio e i parametri termici fisici d
 * **Livello Batteria TRV**: Monitoraggio universale dello stato di carica delle valvole termostatiche Zigbee / Z-Wave.
 * **Pannello PID Stagionale Live**: Mostra i valori `Kp`, `Ki` e `Kd` della stagione attiva (`heat`/`cool`) in 3 riquadri interattivi. Facendoci clic si apre il modal protetto con le schede **Override Manuale** e **Baseline Auto EMA** (`Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000`, modalità PI puro preservata con `Kd = 0.0`) e il pulsante **Ripristina Backup** pre-reset quando disponibile.
 * **Controlli Interattivi**: Possibilità di ciclare la modalità della stanza o abilitare l'Apporto Passivo direttamente dalla card.
+* **Supporto Ruoli Zona (`zone_role`)** <span class="badge-beta">BETA</span>: Si adatta automaticamente alle zone **`diagnostic_only`** (rilevate tramite `sensor.<zona>_energy_class` in `multizone-thermostat-diagnostics`, mostra la temperatura live da `temp_sensor` e un badge Diagnostico non cliccabile nascondendo Dimensionamento Radiatore e pannello PID) e alle zone **`independent`** (badge Indipendente non cliccabile).
 
 ```yaml
 type: custom:multizone-thermostat-zone-energy-card
@@ -142,7 +143,23 @@ entity: climate.multizone_thermostat_salone
 
 ---
 
-## 8. Generazione Automatica della Dashboard (Strategy)
+## 8. Card Adattiva Grafici & Telemetria (`custom:multizone-thermostat-telemetry-card`)
+<span class="badge-beta">BETA</span>
+
+Studio grafico SVG nativo a schermo intero (griglia **2×2**) con **autodiscovery al 100%** e zero dipendenze esterne da HACS (accessibile tramite il pulsante **Grafici & Telemetria** sulla Plant Card, il pulsante **Grafici** su ogni Zone Energy Card o la subview dedicata `telemetria`):
+
+* **Motore SVG Nativo Zero-Dipendenze**: Grafici a doppio asse Y alimentati direttamente dallo storico nativo Recorder di Home Assistant (`6h` / `24h` / `48h` / `7g`), con crosshair e tooltip interattivi al passaggio del mouse/tap.
+* **Grafici Impianto Adattivi al Generatore**: Commuta automaticamente la vista in base a `boiler_type` (`opentherm`: Mandata/Ritorno/Condensa `55 °C`/Modulazione/ACS + `ΔT`; `relay`: `Master Demand` + impulsi PWM singolo ciclo + `cicli/h`; `heat_pump`: PDC/Esterna + Batteria SoC/Surplus FV; `centralized`: Demand + runtime), affiancata dal grafico **Contributo Zone vs Master Demand**.
+* **Grafici Zona Adattivi a Modalità e Attuatore**: Temperatura/Setpoint/Domanda (con fasce grigie `window_open` e impulsi PWM ON/OFF), modello fisico a 7 giorni (`Heating Rate`, `Cooling Rate`, `Thermal Inertia`, `k_loss`), scomposizione live **`P / I / D / Weather FF`** (oppure `Errore ΔT` vs banda `±0.3 °C` in fase Isteresi) e barre visuali di bilancio output. Per le zone **`diagnostic_only`** passa automaticamente alla vista a 2 pannelli **Temperatura Sensore + Cooling Rate / `k_loss`**.
+* **Pulsante Rapido `📋 Copia Snapshot Supporto`**: Copia negli appunti un riepilogo diagnostico pulito con stato impianto/zona, guadagni PID, termini P/I/D live e parametri termici per facilitare segnalazioni su GitHub o Forum.
+
+```yaml
+type: custom:multizone-thermostat-telemetry-card
+```
+
+---
+
+## 9. Generazione Automatica della Dashboard (Strategy)
 
 Non desideri creare manualmente la dashboard e scrivere codice YAML per ogni singola card? Puoi sfruttare le strategie native che scoprono in tempo reale tutte le zone e compongono la vista automaticamente.
 
@@ -184,6 +201,20 @@ views:
       columns: 3
 ```
 
+### Strategia Grafici & Telemetria (`custom:multizone-thermostat-telemetry`)
+Genera la subview dedicata a schermo intero 2×2 per i grafici SVG di impianto e stanze:
+
+```yaml
+views:
+  - title: Grafici & Telemetria
+    path: telemetria
+    icon: mdi:chart-areaspline
+    subview: true
+    panel: true
+    strategy:
+      type: custom:multizone-thermostat-telemetry
+```
+
 > [!NOTE]
 > Il bundle registra anche i componenti ausiliari usati internamente dalle strategie: `custom:multizone-thermostat-nav-card`, `custom:multizone-thermostat-schedule-summary-card`, `custom:multizone-thermostat-health-summary-card`, `custom:multizone-thermostat-style-switcher`, `custom:multizone-thermostat-responsive-grid` e `custom:multizone-thermostat-spacer`.
 
@@ -191,6 +222,6 @@ views:
 
 ## 🎮 Prova le Card nel Simulatore Live
 
-Puoi testare interattivamente tutte le card, la commutazione caldo/freddo, il tocco sull'arco e i pulsanti step direttamente nella pagina dedicata:
+Puoi testare interattivamente tutte le card, la commutazione caldo/freddo, il tocco sull'arco, i pulsanti step e la nuova pagina Grafici & Telemetria direttamente nella pagina dedicata:
 
-👉 [**Vai al Simulatore Live Ufficiale (3 Dashboard)**](simulator_view.md) oppure [**Apri a Schermo Intero in una Nuova Scheda ↗**](simulator.html)
+👉 [**Vai al Simulatore Live Ufficiale (4 Dashboard)**](simulator_view.md) oppure [**Apri a Schermo Intero in una Nuova Scheda ↗**](simulator.html)

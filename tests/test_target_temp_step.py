@@ -81,8 +81,9 @@ def _make_climate_hass():
     coord.get_master_state.return_value = True
     coord.get_global_preset.return_value = "none"
     coord.schedule_manager = None
-    coord.calendar_manager = MagicMock(temp_overrides={})
+    coord.calendar_manager = None
     coord.zone_controller = None
+    coord.split_manager = None
     coord.demand_aggregator = MagicMock()
     coord.demand_aggregator.get_zone_weight.return_value = 1.0
     coord.zone_manager = MagicMock()
@@ -232,7 +233,7 @@ async def test_diagnostics_reports_target_temp_step_per_zone():
     entry.entry_id = "diag_step_entry"
     entry.version = 1
     entry.domain = DOMAIN
-    entry.title = "Diag Step Master"
+    entry.title = "Diag Step Beta"
     entry.data = {
         CONF_ZONES: [
             {CONF_ZONE_NAME: "Cucina", CONF_ZONE_TEMP_STEP: 0.1},
@@ -274,8 +275,8 @@ def test_translations_parity_and_target_temp_step_keys():
             assert CONF_ZONE_TEMP_STEP in tr[top]["step"][step]["data_description"]
 
 
-def test_frontend_bundle_dial_card_respects_dynamic_step():
-    """Master frontend bundle is up-to-date and dial drag uses getStep() instead of 0.5."""
+def test_frontend_bundle_preset_modal_and_dial_tooltips_dynamic_step():
+    """Beta frontend bundle is synchronized and uses dynamic zone step in preset modal & dial tooltips."""
     res = subprocess.run(
         [sys.executable, str(ROOT_DIR / "frontend" / "build.py"), "--check"],
         capture_output=True,
@@ -285,8 +286,7 @@ def test_frontend_bundle_dial_card_respects_dynamic_step():
     assert res.returncode == 0, res.stderr or res.stdout
 
     bundle = (CC_DIR / "www" / "multizone-thermostat-card.js").read_text(encoding="utf-8")
-    dial_start = bundle.index("class MultizoneThermostatDialCard")
-    dial_end = bundle.index("class MultizoneThermostatCardEditor")
-    dial_section = bundle[dial_start:dial_end]
-    assert "getStep()" in dial_section
-    assert "Math.round(temp * 2) / 2" not in dial_section
+    assert 'step="${zoneStep}"' in bundle
+    assert "step=\"${isF ? '1' : '0.5'}\"" not in bundle
+    assert "Diminuisci target (-${initStep}${initUnit})" in bundle
+    assert "Diminuisci target (-${dynStep}${dynUnit})" in bundle

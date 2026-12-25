@@ -3,6 +3,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     const view = await this.generateView(info);
     const schedView = await this.generateSchedulerView(info);
     const diagView = await this.generateDiagnosticView(info);
+    const telView = await this.generateTelemetryView(info);
     return {
       title: "Multizone Thermostat",
       views: [
@@ -28,6 +29,29 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
           subview: true,
           panel: true,
           cards: diagView.cards,
+        },
+        {
+          title: "Grafici & Telemetria",
+          path: "telemetria",
+          icon: "mdi:chart-areaspline",
+          subview: true,
+          panel: true,
+          cards: telView.cards,
+        }
+      ]
+    };
+  }
+
+  static async generateTelemetryView(info) {
+    return {
+      cards: [
+        {
+          type: "vertical-stack",
+          cards: [
+            {
+              type: "custom:multizone-thermostat-telemetry-card"
+            }
+          ]
         }
       ]
     };
@@ -58,7 +82,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     for (const entityId of Object.keys(hass.states)) {
       if (entityId.startsWith("select.") || entityId.startsWith("switch.")) {
         const stateObj = hass.states[entityId];
-        if (entityId.includes("pid_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
+        if (entityId.includes("pid_") || entityId.includes("split_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
         const climateId = stateObj.attributes ? stateObj.attributes.climate_entity : null;
         if (climateId) {
           const climateState = hass.states[climateId];
@@ -73,6 +97,39 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
         }
       }
     }
+
+    // Fallback: discover climate.multizone_thermostat_* not yet found
+    for (const entityId of Object.keys(hass.states)) {
+      const isFallbackMatch = entityId.startsWith("climate.multizone_thermostat_") ||
+        (entityId.startsWith("climate.") && (hass.states[entityId]?.attributes?.hybrid_zone === true || this._hass?.states?.[entityId]?.attributes?.hybrid_zone === true));
+      if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
+        const climateState = hass.states[entityId];
+        if (climateState) {
+          let title = climateState.attributes.friendly_name || entityId;
+          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          zones.push({
+            climate: entityId,
+            title: title,
+          });
+        }
+      }
+    }
+
+    // Also discover diagnostic_only zones (no climate entity; exposed via Energy Class sensor)
+    for (const entityId of Object.keys(hass.states)) {
+      if (!entityId.startsWith("sensor.")) continue;
+      const attrs = hass.states[entityId]?.attributes;
+      if (attrs && attrs.zone_role === "diagnostic_only" && attrs.zone_id) {
+        if (!zones.some(z => z.climate === attrs.zone_id || z.entity === entityId)) {
+          zones.push({
+            climate: attrs.zone_id,
+            entity: entityId,
+            title: attrs.zone_name || attrs.zone_id,
+          });
+        }
+      }
+    }
+
     zones.sort((a, b) => a.title.localeCompare(b.title));
 
     let columns = parseInt(strategyConfig.columns, 10);
@@ -82,7 +139,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
 
     const zoneCards = zones.map(zone => ({
       type: "custom:multizone-thermostat-zone-energy-card",
-      entity: zone.climate,
+      entity: zone.entity || zone.climate,
       title: zone.title,
       border_radius: "20px",
     }));
@@ -123,7 +180,7 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     for (const entityId of Object.keys(hass.states)) {
       if (entityId.startsWith("select.") || entityId.startsWith("switch.")) {
         const stateObj = hass.states[entityId];
-        if (entityId.includes("pid_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
+        if (entityId.includes("pid_") || entityId.includes("split_") || stateObj?.attributes?.multizone_type === "pid_manual_unlock") continue;
         const climateId = stateObj.attributes ? stateObj.attributes.climate_entity : null;
         if (climateId) {
           const climateState = hass.states[climateId];
@@ -143,6 +200,25 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
               title: title,
             });
           }
+        }
+      }
+    }
+
+    // Fallback: discover climate.multizone_thermostat_* not yet found
+    for (const entityId of Object.keys(hass.states)) {
+      const isFallbackMatch = entityId.startsWith("climate.multizone_thermostat_") ||
+        (entityId.startsWith("climate.") && (hass.states[entityId]?.attributes?.hybrid_zone === true || this._hass?.states?.[entityId]?.attributes?.hybrid_zone === true));
+      if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
+        const climateState = hass.states[entityId];
+        if (climateState) {
+          let title = climateState.attributes.friendly_name || entityId;
+          title = title.replace(/^Virtual Thermostats VT /i, '').replace(/^Heating Zones(?: Zone)? /i, '');
+          const discoveredSwitch = typeof autoDiscoverSwitch === 'function' ? autoDiscoverSwitch(hass, entityId) : "";
+          zones.push({
+            climate: entityId,
+            switch: discoveredSwitch || null,
+            title: title,
+          });
         }
       }
     }
@@ -240,6 +316,11 @@ window.customStrategies.push({
   name: "Multizone Thermostat Scheduler",
   description: "Auto-generated scheduler and Smart Return view for your heating zones."
 });
+window.customStrategies.push({
+  type: "multizone-thermostat-telemetry",
+  name: "Multizone Thermostat Telemetry",
+  description: "Auto-generated native plant and PID telemetry charts view."
+});
 
 class MultizoneThermostatViewStrategy extends MultizoneThermostatDashboardStrategy {}
 class MultizoneThermostatDiagnosticViewStrategy extends HTMLElement {
@@ -250,6 +331,11 @@ class MultizoneThermostatDiagnosticViewStrategy extends HTMLElement {
 class MultizoneThermostatSchedulerViewStrategy extends HTMLElement {
   static async generateView(info) {
     return MultizoneThermostatDashboardStrategy.generateSchedulerView(info);
+  }
+}
+class MultizoneThermostatTelemetryViewStrategy extends HTMLElement {
+  static async generateView(info) {
+    return MultizoneThermostatDashboardStrategy.generateTelemetryView(info);
   }
 }
 
@@ -264,5 +350,8 @@ if (!customElements.get("ll-strategy-view-multizone-thermostat-diagnostics")) {
 }
 if (!customElements.get("ll-strategy-view-multizone-thermostat-scheduler")) {
   customElements.define("ll-strategy-view-multizone-thermostat-scheduler", MultizoneThermostatSchedulerViewStrategy);
+}
+if (!customElements.get("ll-strategy-view-multizone-thermostat-telemetry")) {
+  customElements.define("ll-strategy-view-multizone-thermostat-telemetry", MultizoneThermostatTelemetryViewStrategy);
 }
 

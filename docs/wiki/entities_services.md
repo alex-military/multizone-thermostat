@@ -47,22 +47,27 @@ All per-zone entities (except `climate.*`) are grouped under each room's dedicat
 
 | Entity ID (Example for "Living") | Domain / Category | State / Values | Description |
 |---|---|---|---|
-| `climate.multizone_thermostat_living` | Climate (Control) | hvac_modes, setpoint, presets | **Primary Room Climate**: Sets target (configurable `target_temp_step`: `0.5°` or `0.1°`), HVAC mode, presets, and exposes TRV/PID attributes (`trv_calibration_mode`, `trv_sensor_selects`, `trv_control_mode`, `trv_open_boost`, `trv_close_offset`, `trv_demand_valve_open`, `pid_kp`, `pid_ki`, `pid_kd`, `active_heating_source`, `safety_fallback_active`, `local_pwm_active`). |
-| `select.zona_living_mode` | Select (Control) | `primary`, `secondary`, `bypass` | **Room Thermal Role**: Determines if room can ignite central boiler. |
+| `climate.multizone_thermostat_living` | Climate (Control) | hvac_modes, setpoint, presets | **Primary Room Climate**: Sets target (configurable `target_temp_step`: `0.5°` or `0.1°`), HVAC mode, presets, and exposes `zone_role` plus TRV/PID attributes (`trv_calibration_mode`, `trv_sensor_selects`, `trv_control_mode`, `trv_open_boost`, `trv_close_offset`, `trv_demand_valve_open`, `pid_kp`, `pid_ki`, `pid_kd`, `active_heating_source`, `safety_fallback_active`, `local_pwm_active`). |
+| `select.zona_living_mode` | Select (Control) | `primary`, `secondary`, `bypass` | **Room Thermal Role**: Determines if room can ignite central boiler (hydronic zones only). |
 | `switch.zona_living_pid_manual_unlock` | Switch (Config) | `on` / `off` | Unlocks manual editing of seasonal PID gains (`Kp`, `Ki`, `Kd`). Defaults to locked. |
 | `number.zona_living_pid_kp` / `ki` / `kd` | Number (Config) | `Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000` | Per-zone seasonal PID gains for the active season (`heat` or `cool`). |
 | `button.zona_living_reset_autotuner` | Button (Config) | press | Resets the active season's autotuner (after saving a backup) and relocks `PID Manual Unlock`. |
 | `switch.zona_living_physical_controls_sync` | Switch (Config) | `on` / `off` | Bidirectional synchronization for physical TRV dial turns. |
 | `switch.zona_living_passive_heat` | Switch (Config) | `on` / `off` | Passive heat intake mode (suppresses false ghost-heating alerts in open spaces). |
-| `sensor.zona_living_demand` | Sensor (Diagnostic) | `0.0–100.0%` | Real-time PID demand percentage. Exposes live attributes (`p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `set_point`, `raw_output`, `clamped_output`, `kp`, `ki`, `kd`, `control_mode`, `weather_ff`, `smart_stop_offset`, `window_open`, `active_track`). |
+| `sensor.zona_living_demand` | Sensor (Diagnostic) | `0.0–100.0%` | Real-time PID demand percentage. Exposes live attributes (`zone_role`, `p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `set_point`, `raw_output`, `clamped_output`, `kp`, `ki`, `kd`, `control_mode`, `weather_ff`, `smart_stop_offset`, `window_open`, `active_track`). |
 | `sensor.zona_living_autotuning` | Sensor (Diagnostic) | status & params | SIMC self-learning status, active/learned PID parameters (`Kp`, `Ki`, `Kd`), and `weekly_guardrail_status` (`idle`, `monitoring`, `confirmed`, `reverted`). |
 | `sensor.zona_living_heating_rate` | Sensor (Diagnostic) | `°C/hr` (`°F/hr`) | Warm-up rate $R$ under full heating. |
 | `sensor.zona_living_cooling_rate` | Sensor (Diagnostic) | `°C/hr` (`°F/hr`) | Natural cool-down / active cooling rate $D$ / $R_{\text{cool}}$. |
 | `sensor.zona_living_thermal_inertia` | Sensor (Diagnostic) | **`°C` (`°F`)** | Estimated post-shutdown thermal inertia temperature overshoot delta. |
-| `sensor.zona_living_energy_class` | Sensor (Diagnostic) | `A4, A, B, C, D, E, F, G` | Estimated building energy class (derived primarily from weather-invariant Newton `k_loss`, with draft filtering & startup self-healing). |
+| `sensor.zona_living_energy_class` | Sensor (Diagnostic) | `A4, A, B, C, D, E, F, G` | Estimated building energy class (derived primarily from weather-invariant Newton `k_loss`, with draft filtering & startup self-healing; also exposes `zone_role`, `zone_id`, `temp_sensor`, `k_loss`). |
 | `sensor.zona_living_thermal_retention_time` | Sensor (Diagnostic) | hours (`h`) | Thermal retention duration (hours to lose `1.0 °C`). |
 | `sensor.zona_living_radiator_sizing` | Sensor (Diagnostic) | `Undersized`, `Optimal`, `Oversized` | Radiator power sizing adequacy estimate. |
 | `binary_sensor.zona_living_anomaly` | Binary Sensor (Diagnostic) | `on` / `off` | Local anomaly flag (`stuck_closed`, `trv_not_opening`, `ghost_heating`, `overshoot`, `stale_sensor`, `sensor_fault`). |
+
+> [!NOTE]
+> **Per-Role Entity Filtering (`zone_role`)** <span class="badge-beta">BETA</span>:
+> * **`diagnostic_only`**: Generates **only** `cooling_rate`, `energy_class`, `thermal_retention_time`, and `binary_sensor.zona_<name>_anomaly` (no `climate.*`, `select`, `switch`, `number`, `button`, or `demand`/`autotuning` sensors).
+> * **`independent`**: Generates all climate, PID, demand, and diagnostic entities **except** `select.zona_<name>_mode`, since the zone never drives the central boiler/heat pump.
 
 ---
 

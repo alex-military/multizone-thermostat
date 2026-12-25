@@ -1,3 +1,11 @@
+
+from .flow_curve import (
+    create_flow_curve_for_emitter,
+    EMITTER_RADIATOR,
+    EMITTER_UNDERFLOOR,
+    EMITTER_FANCOIL,
+    UNDERFLOOR_MAX_FLOW_TEMP,
+)
 """OpenTherm boiler backend."""
 import logging
 import time
@@ -5,7 +13,7 @@ import time
 from homeassistant.core import HomeAssistant
 from .base import BoilerBackend
 from .valve_readiness import evaluate_trvs_ready
-from ..const import to_celsius, from_celsius
+from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, to_celsius, from_celsius, zone_calls_central_plant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,20 +81,76 @@ class OpenThermBoilerBackend(BoilerBackend):
         """Return True while OpenTherm anti-short-cycling is holding the boiler OFF."""
         return str(getattr(self, "_status_reason", "")).startswith("HOLD_OFF")
 
+    def _get_outdoor_temperature(self) -> float | None:
+        """Extract outdoor temperature from configured weather sensor."""
+        weather_sensor_id = getattr(self.coordinator, "weather_sensor_id", None)
+        if not weather_sensor_id or not hasattr(self.hass, "states") or not self.hass.states:
+            return None
+        w_state = self.hass.states.get(weather_sensor_id)
+        if not w_state or getattr(w_state, "state", None) in (None, "unavailable", "unknown"):
+            return None
+        if getattr(w_state, "domain", None) == "weather" or str(weather_sensor_id).startswith("weather."):
+            raw_t = w_state.attributes.get("temperature") if getattr(w_state, "attributes", None) else None
+        else:
+            raw_t = w_state.state
+        if isinstance(raw_t, (int, float, str)):
+            try:
+                attrs = getattr(w_state, "attributes", None) or {}
+                w_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if hasattr(attrs, "get") else None
+                return to_celsius(float(raw_t), w_unit, self.hass)
+            except (ValueError, TypeError):
+                return None
+        return None
+
+    def _get_plant_emitter_type(self, peak_zone: str | None = None) -> str:
+        """Determine dominant emitter type for water flow calculation."""
+        zones = getattr(self.coordinator, "zones", None)
+        if not isinstance(zones, list):
+            zones = []
+        zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
+        if peak_zone:
+            for z in zones:
+                if z.get("name") == peak_zone or z.get("zone_name") == peak_zone:
+                    if z.get("emitter_type"):
+                        return str(z.get("emitter_type"))
+                    if z.get("is_fancoil"):
+                        return EMITTER_FANCOIL
+        for z in zones:
+            if z.get("emitter_type") == EMITTER_UNDERFLOOR:
+                return EMITTER_UNDERFLOOR
+        for z in zones:
+            if z.get("emitter_type") == EMITTER_FANCOIL or z.get("is_fancoil"):
+                return EMITTER_FANCOIL
+        return EMITTER_RADIATOR
+
+    def _has_mixed_underfloor(self) -> bool:
+        """Check if plant has mixed underfloor and high-temperature emitters."""
+        zones = getattr(self.coordinator, "zones", None)
+        if not isinstance(zones, list):
+            return False
+        zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
+        has_underfloor = any(isinstance(z, dict) and z.get("emitter_type") == EMITTER_UNDERFLOOR for z in zones)
+        has_high_temp = any(
+            isinstance(z, dict) and (z.get("emitter_type") in (EMITTER_RADIATOR, EMITTER_FANCOIL) or z.get("is_fancoil"))
+            for z in zones
+        )
+        return bool(has_underfloor and has_high_temp)
+
     async def async_update(self, demand: float, peak_zone: str | None, frost_emergency: bool) -> None:
         """Map demand to OpenTherm target temperature."""
         if not self.opentherm_entity:
             return
 
-        # Normalize demand from 0-100 to 0.0-1.0 and clamp
         norm_demand = max(0.0, min(1.0, demand / 100.0))
-        wanted_on = norm_demand > 0.0
+        wanted_on = norm_demand > 0.0 or frost_emergency
 
         st = self.hass.states.get(self.opentherm_entity)
         if st is None or st.state == "unavailable":
             _LOGGER.debug("OpenTherm entity %s is not available yet, skipping update", self.opentherm_entity)
-            if not wanted_on:
-                await self._async_set_ch_enabled(False)
+            if not wanted_on and self.ch_switch:
+                ch_st = self.hass.states.get(self.ch_switch)
+                if ch_st is not None and getattr(ch_st, "state", None) == "on":
+                    await self._async_set_ch_enabled(False)
             return
         if st.state == "unknown":
             _LOGGER.debug(
@@ -94,50 +158,47 @@ class OpenThermBoilerBackend(BoilerBackend):
                 self.opentherm_entity,
             )
 
+        raw_curve = (
+            self.coordinator.get_persistent_data("weather_curve", 1.0)
+            if hasattr(self.coordinator, "get_persistent_data")
+            else 1.0
+        )
+        try:
+            curve_val = float(raw_curve) if raw_curve not in (None, "") else 1.0
+        except (ValueError, TypeError):
+            curve_val = 1.0
+
+        outdoor_temp = self._get_outdoor_temperature()
+        emitter = self._get_plant_emitter_type(peak_zone)
+        has_mixing = getattr(self.coordinator, "has_mixing_valve", False) is True
+
         target_temp = self.opentherm_min_temp + (norm_demand * (self.opentherm_max_temp - self.opentherm_min_temp))
 
-        if norm_demand > 0.0 and not frost_emergency:
-            weather_sensor_id = getattr(self.coordinator, "weather_sensor_id", None)
-            if isinstance(weather_sensor_id, str) and weather_sensor_id and hasattr(self.coordinator, "get_persistent_data"):
-                raw_curve = self.coordinator.get_persistent_data("weather_curve", 0.0)
-                try:
-                    curve_val = float(raw_curve) if isinstance(raw_curve, (int, float, str)) and raw_curve != "" else 0.0
-                except (ValueError, TypeError):
-                    curve_val = 0.0
-                if curve_val > 0.0:
-                    w_state = self.hass.states.get(weather_sensor_id)
-                    outdoor_temp = None
-                    if w_state and getattr(w_state, "state", None) not in (None, "unavailable", "unknown"):
-                        if getattr(w_state, "domain", None) == "weather" or str(weather_sensor_id).startswith("weather."):
-                            raw_t = w_state.attributes.get("temperature") if getattr(w_state, "attributes", None) else None
-                        else:
-                            raw_t = w_state.state
-                        if isinstance(raw_t, (int, float, str)):
-                            try:
-                                attrs = getattr(w_state, "attributes", None) or {}
-                                w_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if hasattr(attrs, "get") else None
-                                outdoor_temp = to_celsius(float(raw_t), w_unit, self.hass)
-                            except (ValueError, TypeError):
-                                outdoor_temp = None
-                    if outdoor_temp is not None and outdoor_temp < 15.0:
-                        delta_ext = 15.0 - outdoor_temp
-                        thermal_models = getattr(self.coordinator, "_thermal_models", {})
-                        valid_rates = []
-                        if isinstance(thermal_models, dict):
-                            for m in thermal_models.values():
-                                cr = getattr(m, "cooling_rate", None)
-                                if isinstance(cr, (int, float)) and float(cr) > 0.05:
-                                    valid_rates.append(float(cr))
-                        if valid_rates:
-                            avg_cooling_rate = sum(valid_rates) / len(valid_rates)
-                            retention_factor = min(1.5, max(0.8, 1.0 + (avg_cooling_rate - 0.2)))
-                        else:
-                            retention_factor = 1.0
-                        weather_flow_offset = min(15.0, max(0.0, delta_ext * curve_val * 0.5 * retention_factor))
-                        target_temp = max(
-                            self.opentherm_min_temp,
-                            min(self.opentherm_max_temp, target_temp + weather_flow_offset),
-                        )
+        if frost_emergency:
+            p_val = self.coordinator.get_persistent_data(KEY_FROST_FLOW_TEMP, None) if hasattr(self.coordinator, "get_persistent_data") else None
+            if isinstance(p_val, (int, float)) and not isinstance(p_val, bool):
+                frost_flow = float(p_val)
+            else:
+                raw_ff = getattr(self.coordinator, "frost_flow_temp", None)
+                frost_flow = (
+                    float(raw_ff)
+                    if isinstance(raw_ff, (int, float)) and not isinstance(raw_ff, bool)
+                    else DEFAULT_FROST_FLOW_TEMP
+                )
+            target_temp = max(self.opentherm_min_temp, min(self.opentherm_max_temp, frost_flow))
+        elif norm_demand > 0.0 and outdoor_temp is not None and curve_val > 0.0:
+            curve = create_flow_curve_for_emitter(
+                emitter_type=emitter,
+                t_min=self.opentherm_min_temp,
+                t_max=self.opentherm_max_temp,
+                curve_multiplier=curve_val,
+                has_mixing_valve=has_mixing,
+                is_mixed_underfloor=self._has_mixed_underfloor(),
+            )
+            target_temp = curve.flow_for_demand(demand, outdoor_temp)
+
+        if (emitter == EMITTER_UNDERFLOOR or self._has_mixed_underfloor()) and not has_mixing:
+            target_temp = min(target_temp, UNDERFLOOR_MAX_FLOW_TEMP)
 
         target_temp = round(target_temp, 1)
 
@@ -147,6 +208,7 @@ class OpenThermBoilerBackend(BoilerBackend):
 
         # Diagnostics track burner flame telemetry; command confirmation tracks entity/switch state
         diag = getattr(self.coordinator, "plant_diagnostics", None)
+        entity_confirmed_on = False
         if self.ch_switch:
             sw_st = self.hass.states.get(self.ch_switch)
             entity_confirmed_on = sw_st is not None and sw_st.state == "on"
@@ -162,8 +224,6 @@ class OpenThermBoilerBackend(BoilerBackend):
                         entity_confirmed_on = val > m
                     except (ValueError, TypeError):
                         entity_confirmed_on = False
-                else:
-                    entity_confirmed_on = False
             else:
                 entity_confirmed_on = st_check is not None and st_check.state not in ("unavailable", "unknown", "off")
 
@@ -201,7 +261,10 @@ class OpenThermBoilerBackend(BoilerBackend):
                 self._status_reason = f"HOLD_ON - OpenTherm min run time ({rem}s remaining)"
                 _LOGGER.debug("OpenTherm %s: %s", self.opentherm_entity, self._status_reason)
                 wanted_on = True
-                target_temp = round(self.opentherm_min_temp, 1)
+                hold_temp = float(self.opentherm_min_temp)
+                if (emitter == EMITTER_UNDERFLOOR or self._has_mixed_underfloor()) and not has_mixing:
+                    hold_temp = min(hold_temp, UNDERFLOOR_MAX_FLOW_TEMP)
+                target_temp = round(hold_temp, 1)
                 hold_active = True
             else:
                 self._current_running_state = False
@@ -210,7 +273,7 @@ class OpenThermBoilerBackend(BoilerBackend):
         if (entity_confirmed_on or burner_on or wanted_on) and hasattr(self.coordinator, "reset_last_active_time"):
             self.coordinator.reset_last_active_time()
 
-        if diag:
+        if diag and hasattr(diag, "record_boiler_state"):
             if burner_on and diag._current_boiler_start is None:
                 diag.record_boiler_state(True)
             elif not burner_on and diag._current_boiler_start is not None:
@@ -235,7 +298,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                 self._pending_command = None
 
         if wanted_on:
-            cold_start = (not entity_confirmed_on) and not hold_active
+            cold_start = (not entity_confirmed_on and not burner_on) and not hold_active
             if cold_start and not frost_emergency and peak_zone != "Anti-Seize":
                 trvs_ready, has_any_trvs = evaluate_trvs_ready(self.hass, self.coordinator)
                 if not trvs_ready and has_any_trvs:
@@ -342,10 +405,18 @@ class OpenThermBoilerBackend(BoilerBackend):
                 value = target_temp
                 if num_unit is not None and str(num_unit).strip().lower() in ("°f", "f", "fahrenheit"):
                     value = round(from_celsius(target_temp, unit=num_unit), 1)
+                ch_st = (
+                    self.hass.states.get(self.ch_switch)
+                    if (self.ch_switch and hasattr(self.hass, "states") and self.hass.states)
+                    else None
+                )
+                ch_unavailable = bool(
+                    self.ch_switch
+                    and (ch_st is None or getattr(ch_st, "state", None) in (None, "unavailable", "unknown"))
+                )
                 out_target = value
-                if not heat_enabled and not self.ch_switch:
-                    # A bare number entity has no OFF command: write the lowest value the
-                    # entity accepts (normally 0 = CH disabled) instead of the min flow temp.
+                if not heat_enabled and (not self.ch_switch or ch_unavailable):
+                    # Drop flow setpoint to minimum whenever CH switch is absent or unavailable
                     entity_min = st.attributes.get("min") if st else None
                     try:
                         value = float(entity_min) if entity_min is not None else 0.0
@@ -378,10 +449,10 @@ class OpenThermBoilerBackend(BoilerBackend):
             return
         st = self.hass.states.get(self.ch_switch)
         st_val = getattr(st, "state", None) if st is not None else None
-        if st is None or st_val in (None, "unavailable"):
+        if enabled and (st is None or st_val in (None, "unavailable")):
             _LOGGER.debug("CH switch %s is not available yet, skipping command", self.ch_switch)
             return
-        current_on = (st_val == "on") if st_val != "unknown" else None
+        current_on = (st_val == "on") if (st is not None and st_val not in ("unavailable", "unknown")) else None
         if current_on == enabled:
             return
         self._pending_command = ("on" if enabled else "off", time.monotonic())
@@ -402,5 +473,11 @@ class OpenThermBoilerBackend(BoilerBackend):
             self._current_running_state = False
             self._last_switch_time = time.monotonic()
         self._status_reason = "OFF - Emergency/Master OFF"
-        await self._async_set_ch_enabled(False)
+        ot_st = self.hass.states.get(self.opentherm_entity)
+        if ot_st is not None and ot_st.state != "unavailable":
+            await self._async_set_ch_enabled(False)
+        elif self.ch_switch:
+            ch_st = self.hass.states.get(self.ch_switch)
+            if ch_st is not None and getattr(ch_st, "state", None) == "on":
+                await self._async_set_ch_enabled(False)
         await self.async_update(0.0, None, False)

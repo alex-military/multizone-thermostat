@@ -133,6 +133,7 @@ Displays physical building performance metrics for each room:
 * **Universal TRV Battery Gauge**: Battery monitoring for wireless Zigbee/Z-Wave valves.
 * **Live Seasonal PID Panel**: Displays active season (`heat`/`cool`) `Kp`, `Ki`, and `Kd` values in 3 interactive boxes. Clicking them opens the protected PID modal with **Manual Override** and **Auto EMA Baseline** tabs (`Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000`, pure PI preserved when seeding `Kd = 0.0`) plus pre-reset **Restore Backup** when available.
 * **Interactive Toggles**: Cycle zone mode or toggle passive heat directly from the card.
+* **Zone Role Awareness (`zone_role`)** <span class="badge-beta">BETA</span>: Automatically adapts to **`diagnostic_only`** zones (discovered from `sensor.<zone>_energy_class` in `multizone-thermostat-diagnostics`, displays live temperature from `temp_sensor` and a non-clickable Diagnostic badge while hiding Radiator Sizing and PID panels) and **`independent`** zones (displays a non-clickable Independent badge).
 
 ```yaml
 type: custom:multizone-thermostat-zone-energy-card
@@ -141,7 +142,23 @@ entity: climate.multizone_thermostat_living
 
 ---
 
-## 8. Auto-Generated Dashboard Strategies
+## 8. Adaptive Charts & Telemetry Card (`custom:multizone-thermostat-telemetry-card`)
+<span class="badge-beta">BETA</span>
+
+A dedicated full-screen 2×2 native SVG telemetry studio with **100% auto-discovery** and zero external HACS chart dependencies (accessible directly from the **Charts & Telemetry** button on the Plant Card, individual Zone Energy Cards, or the auto-generated `telemetria` subview):
+
+* **Zero-Dependency Interactive SVG Engine**: Dual Y-axis charts reading directly from Home Assistant's native Recorder history (`6h` / `24h` / `48h` / `7d`), with hover/touch crosshair tooltips.
+* **Backend-Aware Plant Charts**: Automatically switches charts based on detected `boiler_type` (`opentherm` Flow/Return/Condensing `55 °C`/Modulation/DHW + Boiler `ΔT`; `relay` `Master Demand` + single-pulse PWM ON/OFF + `cycles/h`; `heat_pump` Demand/Outdoor + Battery SoC/Solar Boost; `centralized` Demand + runtime) alongside a live **Zone Contributions vs Master Demand** chart.
+* **Control- & Actuator-Aware Zone Charts**: Plots Temperature/Setpoint/Demand (plus `window_open` shaded bands and PWM ON/OFF pulses), 7-day physical thermal model (`Heating Rate`, `Cooling Rate`, `Thermal Inertia`, `k_loss`), live **P / I / D / Weather FF** terms (or `Error ΔT` vs `±0.3 °C` band while learning in Hysteresis), and a visual output-balance panel. For **`diagnostic_only`** zones, switches automatically to a 2-panel **Sensor Temperature + Cooling Rate / `k_loss`** layout.
+* **One-Click `📋 Copy Support Snapshot`**: Copies a clean diagnostic summary of plant and zone state, PID gains, live P/I/D breakdown, and thermal metrics for effortless community/issue troubleshooting.
+
+```yaml
+type: custom:multizone-thermostat-telemetry-card
+```
+
+---
+
+## 9. Auto-Generated Dashboard Strategies
 
 Build complete views without writing YAML for individual entities:
 
@@ -180,6 +197,19 @@ views:
       columns: 3
 ```
 
+### Telemetry View Strategy (`custom:multizone-thermostat-telemetry`)
+Generates the dedicated full-screen 2×2 interactive SVG Charts & Telemetry view:
+```yaml
+views:
+  - title: Telemetry
+    path: telemetria
+    icon: mdi:chart-areaspline
+    subview: true
+    panel: true
+    strategy:
+      type: custom:multizone-thermostat-telemetry
+```
+
 > [!NOTE]
 > The card bundle also registers internal layout and summary components used by the dashboard strategies: `custom:multizone-thermostat-nav-card`, `custom:multizone-thermostat-schedule-summary-card`, `custom:multizone-thermostat-health-summary-card`, `custom:multizone-thermostat-style-switcher`, `custom:multizone-thermostat-responsive-grid`, and `custom:multizone-thermostat-spacer`.
 
@@ -187,6 +217,6 @@ views:
 
 ## 🎮 Test Cards in the Live Simulator
 
-Test all cards, seasonal commutation, touch arcs, and step buttons:
+Test all cards, seasonal commutation, touch arcs, step buttons, and the new Telemetry Charts view:
 
-👉 [**Open Official Live Simulator (3 Dashboards)**](simulator_view.md) or [**Open Full Screen in a New Tab ↗**](simulator.html)
+👉 [**Open Official Live Simulator (4 Dashboards)**](simulator_view.md) or [**Open Full Screen in a New Tab ↗**](simulator.html)

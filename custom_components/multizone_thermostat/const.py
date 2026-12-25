@@ -28,6 +28,20 @@ CONF_OPENTHERM_PRESSURE_SENSOR = "opentherm_pressure_sensor"
 CONF_OPENTHERM_MODULATION_SENSOR = "opentherm_modulation_sensor"
 CONF_OPENTHERM_FLAME_SENSOR = "opentherm_flame_sensor"
 CONF_OPENTHERM_FAULT_SENSOR = "opentherm_fault_sensor"
+CONF_HAS_MIXING_VALVE = "has_mixing_valve"
+DEFAULT_HAS_MIXING_VALVE = False
+
+# Emitter types
+CONF_ZONE_EMITTER_TYPE = "emitter_type"
+EMITTER_TYPE_RADIATOR = "radiator"
+EMITTER_TYPE_UNDERFLOOR = "underfloor"
+EMITTER_TYPE_FANCOIL = "fancoil"
+EMITTER_TYPES = [
+    EMITTER_TYPE_RADIATOR,
+    EMITTER_TYPE_UNDERFLOOR,
+    EMITTER_TYPE_FANCOIL,
+]
+DEFAULT_ZONE_EMITTER_TYPE = EMITTER_TYPE_RADIATOR
 
 CONF_ZONES = "zones"
 CONF_ZONE_NAME = "name"
@@ -36,6 +50,7 @@ CONF_ZONE_SWITCHES = "switch_entities"
 CONF_ZONE_INVERT_SWITCH = "invert_switch"
 DEFAULT_ZONE_INVERT_SWITCH = False
 CONF_ZONE_TEMP_SENSOR = "temp_sensor"
+CONF_ZONE_HUMIDITY_SENSOR = "humidity_sensor"
 CONF_ZONE_TARGET_TEMP = "target_temperature"
 CONF_ZONE_TEMP_STEP = "target_temp_step"
 DEFAULT_ZONE_TEMP_STEP = 0.5
@@ -99,6 +114,12 @@ CONF_ZONE_WEIGHT = "weight"
 DEFAULT_ZONE_WEIGHT = 1.0
 CONF_ZONE_AUTHORITATIVE_SYNC = "authoritative_climate_sync"
 DEFAULT_AUTHORITATIVE_SYNC = False
+CONF_ZONE_ROLE = "zone_role"
+ZONE_ROLE_HYDRONIC = "hydronic"
+ZONE_ROLE_DIAGNOSTIC = "diagnostic_only"
+ZONE_ROLE_INDEPENDENT = "independent"
+ZONE_ROLES = [ZONE_ROLE_HYDRONIC, ZONE_ROLE_DIAGNOSTIC, ZONE_ROLE_INDEPENDENT]
+DEFAULT_ZONE_ROLE = ZONE_ROLE_HYDRONIC
 KEY_DEMAND_STRATEGY = "demand_strategy"
 CONF_GLOBAL_CALENDAR = "global_calendar"
 
@@ -110,6 +131,9 @@ CONF_PRESENCE_SENSOR = "presence_sensor"
 CONF_MIN_CYCLE_ON = "min_cycle_on"
 CONF_MIN_CYCLE_OFF = "min_cycle_off"
 CONF_VALVE_DELAY = "valve_opening_delay"
+KEY_MIN_CYCLE_ON = CONF_MIN_CYCLE_ON
+KEY_MIN_CYCLE_OFF = CONF_MIN_CYCLE_OFF
+KEY_VALVE_DELAY = CONF_VALVE_DELAY
 
 # Anti-seize configuration constants
 CONF_ANTI_SEIZE_ENABLED = "anti_seize_enabled"
@@ -121,11 +145,104 @@ CONF_ANTI_SEIZE_BOILER = "anti_seize_boiler_enable"
 CONF_WEATHER_SENSOR = "weather_sensor"
 KEY_WEATHER_CURVE = "weather_curve"
 
+# Phase 11 — Heating Plant & Multi-Generator Selection
+CONF_ENABLE_GAS_HEATER = "enable_gas_heater"
+CONF_ENABLE_HEAT_PUMP = "enable_heat_pump"
+
+CONF_HEAT_PUMP_TYPE = "heat_pump_type"
+HP_TYPE_CLIMATE = "climate"
+HP_TYPE_SWITCH = "switch"
+HP_TYPE_OPENTHERM = "opentherm"
+
+CONF_HEAT_PUMP_ENTITY = "heat_pump_entity"
+CONF_HEAT_PUMP_CH_SWITCH = "heat_pump_ch_switch"
+CONF_HEAT_PUMP_MIN_TEMP = "heat_pump_min_temp"
+CONF_HEAT_PUMP_MAX_TEMP = "heat_pump_max_temp"
+CONF_HEAT_PUMP_COOL_MIN_TEMP = "hp_cool_min_temp"
+CONF_HEAT_PUMP_COOL_MAX_TEMP = "hp_cool_max_temp"
+DEFAULT_HP_COOL_MIN_TEMP = 7.0
+DEFAULT_HP_COOL_MAX_TEMP = 18.0
+
+# Phase 11 — Zone Split Climate Actuators
+CONF_ZONE_SPLIT_CLIMATE = "split_climate_entity"
+CONF_ZONE_SPLIT_ROLE = "split_role"
+SPLIT_ROLE_HEATING_ONLY = "heating_only"
+SPLIT_ROLE_COOLING_ONLY = "cooling_only"
+SPLIT_ROLE_HEAT_COOL = "heat_cool"
+DEFAULT_SPLIT_ROLE = SPLIT_ROLE_HEAT_COOL
+
+CONF_ZONE_SPLIT_SOLAR_PRIORITY = "split_solar_priority"
+DEFAULT_SPLIT_SOLAR_PRIORITY = True
+CONF_ZONE_SPLIT_QUICK_BOOST = "split_quick_boost"
+DEFAULT_SPLIT_QUICK_BOOST = False
+CONF_ZONE_SPLIT_BOOST_DELTA = "split_boost_delta"
+DEFAULT_SPLIT_BOOST_DELTA = 1.5
+CONF_ZONE_SPLIT_SENSOR_INJECTION = "split_sensor_injection"
+DEFAULT_SPLIT_SENSOR_INJECTION = True
+
+# Phase 11 — Solar Self-Consumption & Energy Management
+CONF_ENERGY_MANAGEMENT_ENABLED = "energy_management_enabled"
+DEFAULT_ENERGY_MANAGEMENT_ENABLED = False
+CONF_SOLAR_POWER_SENSOR = "solar_power_sensor"
+CONF_GRID_EXPORT_SENSOR = "grid_export_sensor"
+CONF_BATTERY_SOC_SENSOR = "battery_soc_sensor"
+CONF_BATTERY_POWER_SENSOR = "battery_power_sensor"
+CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY = "external_solar_override_entity"
+CONF_SOLAR_EXPORT_THRESHOLD = "solar_export_threshold"
+DEFAULT_SOLAR_EXPORT_THRESHOLD = 500.0
+CONF_BATTERY_MIN_RESERVE_SOC = "battery_min_reserve_soc"
+DEFAULT_BATTERY_MIN_RESERVE_SOC = 20.0
+CONF_SOLAR_MIN_RUN_TIME = "solar_min_run_time"
+DEFAULT_SOLAR_MIN_RUN_TIME = 10
+CONF_SOLAR_OVERHEAT_OFFSET = "solar_overheat_offset"
+DEFAULT_SOLAR_OVERHEAT_OFFSET = 0.0
+CONF_SOLAR_FORECAST_SENSOR = "solar_forecast_sensor"
+CONF_SOLAR_IRRADIANCE_SENSOR = "solar_irradiance_sensor"
+CONF_BATTERY_MAX_DISCHARGE_TIME = "battery_max_discharge_time"
+DEFAULT_BATTERY_MAX_DISCHARGE_TIME = 5
+CONF_BATTERY_POWER_INVERTED = "battery_power_inverted"
+DEFAULT_BATTERY_POWER_INVERTED = False
+CONF_GRID_EXPORT_INVERTED = "grid_export_inverted"
+DEFAULT_GRID_EXPORT_INVERTED = False
+
+# Phase 11 — Runtime Master Keys & Priority
+KEY_ALLOW_SPLIT_HEATING = "allow_split_heating"
+KEY_ALLOW_SPLIT_COOLING = "allow_split_cooling"
+KEY_HEAT_SOURCE_PRIORITY = "heat_source_priority"
+SOURCE_PRIORITY_AUTO = "auto"
+SOURCE_PRIORITY_HYBRID = "hybrid"
+SOURCE_PRIORITY_COMBINED = "combined"
+SOURCE_PRIORITY_GAS_ONLY = "gas_only"
+SOURCE_PRIORITY_ELECTRIC_ONLY = "electric_only"
+SOURCE_PRIORITY_GAS = "gas_priority"
+SOURCE_PRIORITY_ELECTRIC = "electric_priority"
+HEAT_SOURCE_PRIORITIES = (
+    SOURCE_PRIORITY_AUTO,
+    SOURCE_PRIORITY_HYBRID,
+    SOURCE_PRIORITY_COMBINED,
+    SOURCE_PRIORITY_GAS_ONLY,
+    SOURCE_PRIORITY_ELECTRIC_ONLY,
+    SOURCE_PRIORITY_GAS,
+    SOURCE_PRIORITY_ELECTRIC,
+)
+DEFAULT_HEAT_SOURCE_PRIORITY = SOURCE_PRIORITY_AUTO
+
+CONF_MASTER_HVAC_MODE = "master_hvac_mode"
+CONF_MASTER_OPERATION_MODE = "master_operation_mode"
+SEASON_MODE_WINTER = "winter"
+SEASON_MODE_SUMMER = "summer"
+CONF_HEAT_PUMP_COOLING = "heat_pump_cooling"
+DEFAULT_HEAT_PUMP_COOLING = True
+MASTER_OPERATION_MODES = ["heat", "cool"]
+DEFAULT_MASTER_OPERATION_MODE = "heat"
+
 
 # HVAC
 HVAC_MODE_HEAT = "heat"
+HVAC_MODE_COOL = "cool"
 HVAC_MODE_OFF = "off"
 HVAC_ACTION_HEATING = "heating"
+HVAC_ACTION_COOLING = "cooling"
 HVAC_ACTION_IDLE = "idle"
 
 # Preset modes (for TRV sync)
@@ -172,6 +289,12 @@ DEFAULT_MIN_CYCLE_ON = 5
 DEFAULT_MIN_CYCLE_OFF = 5
 DEFAULT_VALVE_DELAY = 0
 
+# Heat Pump dedicated cycle timings
+KEY_HP_MIN_CYCLE_ON = "hp_min_cycle_on"
+KEY_HP_MIN_CYCLE_OFF = "hp_min_cycle_off"
+DEFAULT_HP_MIN_CYCLE_ON = 5
+DEFAULT_HP_MIN_CYCLE_OFF = 5
+
 # Virtual Thermostat keys
 CONF_VIRTUAL_THERMOSTATS = "virtual_thermostats"
 CONF_VT_TEMP_SENSOR = "temperature_sensor"
@@ -186,6 +309,8 @@ DEFAULT_VT_TOLERANCE = 0.5
 KEY_ANTI_FROST_ENABLED = "anti_frost_enabled"
 KEY_FROST_PROTECTION_TEMP = "frost_protection_temp"
 DEFAULT_FROST_PROTECTION_TEMP = 12.0
+KEY_FROST_FLOW_TEMP = "frost_flow_temp"
+DEFAULT_FROST_FLOW_TEMP = 40.0
 DEFAULT_ANTI_FROST_ENABLED = True
 
 # Persistent State Keys (Physical Sync Switch per Zone)
@@ -205,6 +330,7 @@ DEFAULT_BASELINE_PRESET = "eco"
 DEFAULT_SCHEDULE_PROFILE = "standard"
 SCHEDULE_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DEFAULT_PRESET_TEMPS = {"comfort": 20.5, "eco": 18.0, "sleep": 17.5, "away": 16.0}
+DEFAULT_COOLING_PRESET_TEMPS = {"comfort": 24.5, "eco": 26.5, "sleep": 25.5, "away": 28.0}
 KEY_SMART_RETURN = "smart_return_state"
 DEFAULT_SMART_START_HEATING_RATE = 1.5
 MAX_SMART_START_HOURS = 6.0
@@ -233,9 +359,32 @@ def make_via_device_kwargs(entry_id: str, master_device_id: str | None = None) -
         from homeassistant.helpers.device_registry import DeviceInfo as HADeviceInfo
         if hasattr(HADeviceInfo, "__annotations__") and "via_device_id" in HADeviceInfo.__annotations__ and master_device_id:
             return {"via_device_id": master_device_id}
-    except Exception:
+    except (ImportError, AttributeError):
         pass
     return {"via_device": (DOMAIN, entry_id)}
+
+
+def make_zone_device_info(entry_id: str, zone_name: str, master_device_id: str | None = None) -> Any:
+    """Return DeviceInfo for a specific heating/cooling zone."""
+    from homeassistant.helpers.entity import DeviceInfo
+    safe_slug = ""
+    if slugify is not None:
+        try:
+            safe_slug = slugify(zone_name or "")
+        except Exception:
+            safe_slug = ""
+    if not safe_slug:
+        raw = (zone_name or "").lower().replace(" ", "_").replace("-", "_")
+        safe_slug = "".join(c for c in raw if (c.isalnum() and c.isascii()) or c == "_").strip("_")
+        if not safe_slug:
+            safe_slug = "zone"
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{entry_id}_zone_{safe_slug}")},
+        name=f"Zona {zone_name}",
+        manufacturer="Multizone Thermostat",
+        model="Zone Controller",
+        **make_via_device_kwargs(entry_id, master_device_id),
+    )
 
 
 def to_celsius(value: float, unit: str | None = None, hass: Any = None) -> float:
@@ -291,3 +440,27 @@ def resolve_zone_id_safe(coordinator: Any, climate_id: str) -> str:
         if isinstance(resolved, str) and resolved:
             return resolved
     return climate_id
+
+
+def get_zone_role(zone: Any) -> str:
+    """Return normalized zone role ('hydronic', 'diagnostic_only', or 'independent')."""
+    if isinstance(zone, Mapping):
+        raw = zone.get(CONF_ZONE_ROLE)
+        if isinstance(raw, str) and raw in ZONE_ROLES:
+            return raw
+    return DEFAULT_ZONE_ROLE
+
+
+def is_diagnostic_zone(zone: Any) -> bool:
+    """Return True if the zone is diagnostic-only (temperature sensor only, no climate/boiler)."""
+    return get_zone_role(zone) == ZONE_ROLE_DIAGNOSTIC
+
+
+def is_independent_zone(zone: Any) -> bool:
+    """Return True if the zone is an independent standalone actuator excluded from central boiler."""
+    return get_zone_role(zone) == ZONE_ROLE_INDEPENDENT
+
+
+def zone_calls_central_plant(zone: Any) -> bool:
+    """Return True if the zone participates in central boiler / heat pump demand routing."""
+    return get_zone_role(zone) == ZONE_ROLE_HYDRONIC

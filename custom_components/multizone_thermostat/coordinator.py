@@ -1,139 +1,42 @@
 """Coordinator for Multizone Thermostat: handles all heating logic."""
 from __future__ import annotations
 
-import asyncio
 from collections import deque
-from collections.abc import Mapping
-from datetime import datetime, timedelta, time as dt_time
+import inspect
 import logging
 import time
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 import homeassistant.util.dt as dt_util
 
-from homeassistant.components.climate import (
-    ClimateEntityFeature,
-    SERVICE_SET_HVAC_MODE,
-    SERVICE_SET_PRESET_MODE,
-    SERVICE_SET_TEMPERATURE,
-    DOMAIN as CLIMATE_DOMAIN,
-)
-from homeassistant.const import (
-    ATTR_ENTITY_ID,
-    ATTR_TEMPERATURE,
-    SERVICE_TURN_OFF,
-    SERVICE_TURN_ON,
-    STATE_ON,
-    STATE_OFF,
-)
-from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers.event import (
-    async_track_state_change_event,
-    async_track_time_interval,
-)
-from homeassistant.helpers.storage import Store
-
+from .plant_config import PlantConfig
+from .plant_factory import build_plant_subsystems
 from .const import (
-    CONF_BOILER_SWITCH,
-    CONF_BOILER_MODE,
-    MODE_RELAY,
-    MODE_OPENTHERM,
-    MODE_CENTRAL,
-    MODE_NONE,
-    CONF_OPENTHERM_ENTITY,
-    CONF_OPENTHERM_MIN_TEMP,
-    CONF_OPENTHERM_MAX_TEMP,
-    CONF_OPENTHERM_CH_SWITCH,
-    CONF_DHW_ACTIVE_SENSOR,
-    CONF_OPENTHERM_FLOW_TEMP_SENSOR,
-    CONF_OPENTHERM_RETURN_TEMP_SENSOR,
-    CONF_OPENTHERM_PRESSURE_SENSOR,
-    CONF_OPENTHERM_MODULATION_SENSOR,
-    CONF_OPENTHERM_FLAME_SENSOR,
-    CONF_OPENTHERM_FAULT_SENSOR,
-    CONF_ZONES,
-    CONF_PRESENCE_SENSOR,
-    CONF_ANTI_SEIZE_ENABLED,
-    CONF_ANTI_SEIZE_IDLE_DAYS,
-    CONF_ANTI_SEIZE_DURATION,
-    CONF_ANTI_SEIZE_BOILER,
+    KEY_ALLOW_SPLIT_HEATING,
+    KEY_ALLOW_SPLIT_COOLING,
+    KEY_HEAT_SOURCE_PRIORITY,
+    DEFAULT_HEAT_SOURCE_PRIORITY,
+    KEY_HP_MIN_CYCLE_ON,
+    KEY_HP_MIN_CYCLE_OFF,
     CONF_ZONE_NAME,
     make_zone_entity_id,
-    CONF_ZONE_WINDOW_SENSOR,
-    CONF_ZONE_TRV_SYNC,
-    CONF_ZONE_ANTI_SEIZE,
-    CONF_ZONE_CLIMATES,
-    DOMAIN,
-    GLOBAL_PRESET_MANUAL,
-    HVAC_ACTION_HEATING,
-    HVAC_MODE_HEAT,
-    HVAC_MODE_OFF,
-    PRESET_MANUAL,
-    PRESET_OFF,
-    KEY_NIGHT_TIME,
-    KEY_MORNING_TIME,
-    KEY_AUTO_NIGHT_MODE,
-    KEY_GEOFENCING_TOGGLE,
-    KEY_PRE_AWAY_PRESET,
-    KEY_PRE_NIGHT_PRESET,
-    KEY_ANTI_SEIZE_ENABLED,
-    KEY_ANTI_SEIZE_IDLE_DAYS,
-    KEY_ANTI_SEIZE_DURATION,
-    CONF_MIN_CYCLE_ON,
-    CONF_MIN_CYCLE_OFF,
-    CONF_VALVE_DELAY,
-    DEFAULT_MIN_CYCLE_ON,
-    DEFAULT_MIN_CYCLE_OFF,
-    DEFAULT_VALVE_DELAY,
-    GLOBAL_PRESET_SLEEP,
-    GLOBAL_PRESET_AWAY,
-    GLOBAL_PRESET_COMFORT,
-    ZONE_MODE_PRIMARY,
-    ZONE_MODE_SECONDARY,
-    ZONE_MODE_BYPASS,
-    CONF_GLOBAL_CALENDAR,
-    KEY_ANTI_FROST_ENABLED,
-    KEY_FROST_PROTECTION_TEMP,
-    DEFAULT_FROST_PROTECTION_TEMP,
-    DEFAULT_ANTI_FROST_ENABLED,
-    KEY_PASSIVE_HEAT_PREFIX,
-    CONF_ZONE_ALLOW_PASSIVE_HEAT,
-    CONF_WEATHER_SENSOR,
-    KEY_WEATHER_CURVE,
-    KEY_DEMAND_STRATEGY,
 )
-from .demand_aggregator import VALID_DEMAND_STRATEGIES
-from .pwm_engine import PWMEngine
-from .thermal_model import ThermalObserver
-from .calendar_parser import parse_calendar_event, CalendarOverride
+from .protocols import (
+    BoilerBackendProtocol,
+    PlantOrchestratorProtocol,
+    ZoneControllerProtocol,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-ATTR_HVAC_ACTION = "hvac_action"
-ATTR_HVAC_MODE = "hvac_mode"
-ATTR_PRESET_MODE = "preset_mode"
-
-_CLIMATE_RELEVANT_ATTRS = (
-    "current_temperature",
-    "temperature",
-    "preset_mode",
-    "zone_mode",
-    "master_hvac_mode",
-    "safety_fallback_active",
-    "temperature_unit",
-    "unit_of_measurement",
-)
-
-WINDOW_STORAGE_VERSION = 1
-WINDOW_STORAGE_KEY = f"{DOMAIN}.window_states"
-PRESET_STORAGE_KEY = f"{DOMAIN}.presets"
-PRESET_STORAGE_VERSION = 1
-SETTINGS_STORAGE_KEY = f"{DOMAIN}.settings"
-SETTINGS_STORAGE_VERSION = 1
-
 
 class MultizoneCoordinator:
-    """Central coordinator that manages all heating logic."""
+    """Central coordinator that acts as composition root and manages heating plant lifecycle."""
+
+    boiler_backend: BoilerBackendProtocol | None
+    plant_orchestrator: PlantOrchestratorProtocol | None
+    zone_controller: ZoneControllerProtocol | None
 
     def __init__(
         self,
@@ -143,141 +46,78 @@ class MultizoneCoordinator:
         """Initialize the coordinator."""
         self.hass = hass
         self.entry_id = entry.entry_id
-        options = getattr(entry, "options", None) or {}
-        config = {**(entry.data or {}), **(options if isinstance(options, dict) else {})}
-        self.boiler_mode = config.get(CONF_BOILER_MODE, MODE_RELAY)
-        self.boiler_switch = config.get(CONF_BOILER_SWITCH)
-        self.opentherm_entity = config.get(CONF_OPENTHERM_ENTITY)
-        self.opentherm_min_temp = config.get(CONF_OPENTHERM_MIN_TEMP, 35.0)
-        self.opentherm_max_temp = config.get(CONF_OPENTHERM_MAX_TEMP, 75.0)
-        self.opentherm_ch_switch = config.get(CONF_OPENTHERM_CH_SWITCH)
-        self.dhw_active_sensor = config.get(CONF_DHW_ACTIVE_SENSOR)
-        self.opentherm_flow_temp_sensor = config.get(CONF_OPENTHERM_FLOW_TEMP_SENSOR)
-        self.opentherm_return_temp_sensor = config.get(CONF_OPENTHERM_RETURN_TEMP_SENSOR)
-        self.opentherm_pressure_sensor = config.get(CONF_OPENTHERM_PRESSURE_SENSOR)
-        self.opentherm_modulation_sensor = config.get(CONF_OPENTHERM_MODULATION_SENSOR)
-        self.opentherm_flame_sensor = config.get(CONF_OPENTHERM_FLAME_SENSOR)
-        self.opentherm_fault_sensor = config.get(CONF_OPENTHERM_FAULT_SENSOR)
-        self.zones = config.get(CONF_ZONES, [])
-        self.presence_sensor = config.get(CONF_PRESENCE_SENSOR)
-        self.weather_sensor_id = config.get(CONF_WEATHER_SENSOR)
-        self.global_calendar_id = config.get(CONF_GLOBAL_CALENDAR)
-        self.master_device_id: str | None = None
-        
+        self.config = PlantConfig.from_entry(entry)
+        self._unsub_listeners: list = []
+        self._apply_config(self.config)
+
         # Internal state tracking
+        self.master_device_id: str | None = None
         self._master_state: bool = False
         self._master_switch: Any = None
-        self._min_cycle_on = float(config.get(CONF_MIN_CYCLE_ON, DEFAULT_MIN_CYCLE_ON))
-        self._min_cycle_off = float(config.get(CONF_MIN_CYCLE_OFF, DEFAULT_MIN_CYCLE_OFF))
-        self._valve_delay = float(config.get(CONF_VALVE_DELAY, DEFAULT_VALVE_DELAY))
-        self._climate_callbacks = {}
-        self._last_active_time = time.monotonic()
-
-        from .zone_manager import ZoneManager
-        self.zone_manager = ZoneManager(hass, self)
-
-        from .demand_aggregator import DemandAggregator
-        self.demand_aggregator = DemandAggregator(
-            zones=self.zones,
-            mode_getter=lambda cid: self.get_zone_mode(cid)
-        )
-        self.demand_aggregator.coordinator = self
-
-        from .zone_controller import ZoneController
-        self.zone_controller = ZoneController(hass, self)
-
-        from .storage.storage_manager import StorageManager
-        self.storage = StorageManager(hass, self.entry_id)
-
-        # Share Store instances and backing dicts with StorageManager to prevent split-brain overwrites
-        self._store = self.storage._window_store
-        self._legacy_window_store = self.storage._legacy_window_store
-        self._preset_store = self.storage._preset_store
-        self._settings_store = self.storage._settings_store
-
-        from .calendar_manager import CalendarManager
-        self.calendar_manager = CalendarManager(self)
-
-        from .schedule_manager import ScheduleProfileManager
-        self.schedule_manager = ScheduleProfileManager(self)
-
-        from .routine_manager import RoutineManager
-        self.routine_manager = RoutineManager(
-            hass,
-            self.presence_sensor,
-            self.get_persistent_data,
-            self.async_set_persistent_data,
-            self.get_global_preset,
-            self.async_set_global_preset
-        )
-
-        from .safety.frost import FrostManager
-        self.frost_manager = FrostManager(hass, self)
-
-        from .safety.anti_seize import AntiSeizeManager
-        self.anti_seize_manager = AntiSeizeManager(hass, self)
-
-        from .plant_diagnostics.engine import PlantDiagnosticsEngine
-        self.plant_diagnostics = PlantDiagnosticsEngine(self)
-
-        from .boiler.opentherm_backend import OpenThermBoilerBackend
-        from .boiler.relay_backend import RelayBoilerBackend
-        from .boiler.centralized_backend import CentralizedBoilerBackend
-        if self.boiler_mode in (MODE_CENTRAL, MODE_NONE):
-            self.boiler_backend = CentralizedBoilerBackend(hass, self)
-        elif self.boiler_mode == "opentherm":
-            self.boiler_backend = OpenThermBoilerBackend(
-                hass, 
-                self, 
-                self.opentherm_entity, 
-                self.opentherm_min_temp, 
-                self.opentherm_max_temp,
-                self.opentherm_ch_switch,
-                int(getattr(self, "_valve_delay", 0)),
-                min_cycle_on=self._min_cycle_on,
-                min_cycle_off=self._min_cycle_off,
-            )
-        else:
-            self.boiler_backend = RelayBoilerBackend(
-                hass, 
-                self, 
-                self.boiler_switch, 
-                self._min_cycle_on, 
-                self._min_cycle_off, 
-                self._valve_delay
-            )
-
-        self._unsub_listeners: list = []
-        self._select_entities: dict[str, Any] = {}  # key -> select object
-        
-        # PID / autotune / thermal models are owned by ZoneController; these are
-        # aliases to the SAME dicts (no duplicate, stale objects).
-        self._pids = self.zone_controller.pids
-        self._autotuners = self.zone_controller.autotuners
-        self._thermal_models = self.zone_controller.thermal_models
-
-        self._presets: dict[str, dict[str, dict[str, Any]]] = self.storage._presets
-        self._current_global_preset: str = GLOBAL_PRESET_MANUAL
-        
-        self._settings: dict[str, Any] = self.storage._settings
-
-        # Software Diagnostics: Ring Buffer and State Reason
+        self._climate_callbacks: dict[str, Any] = {}
+        self._last_active_time: float = time.monotonic()
+        self._select_entities: dict[str, Any] = {}
         self._diagnostics_history: deque[dict[str, Any]] = deque(maxlen=100)
         self._climate_entities: dict[str, Any] = {}
         self._entity_id_aliases: dict[str, str] = {}
-        self._pid_listeners: list = []
-        self._boiler_status_reason: str = "OFF - Initializing"
+        self._pid_listeners: list[Any] = []
+        self._settings: dict[str, Any] = {}
+        self._presets: dict[str, Any] = {}
 
-        from .boiler.plant_orchestrator import PlantOrchestrator
-        self.plant_orchestrator = PlantOrchestrator(hass, self.demand_aggregator, self.boiler_backend, self)
+        # Build and wire all subsystems
+        build_plant_subsystems(self, hass, self.config)
 
+    def _apply_config(self, cfg: PlantConfig) -> None:
+        """Apply PlantConfig fields to coordinator attributes for backward compatibility."""
+        self.boiler_mode = cfg.boiler_mode
+        self.boiler_switch = cfg.boiler_switch
+        self.opentherm_entity = cfg.opentherm_entity
+        self.opentherm_min_temp = cfg.opentherm_min_temp
+        self.opentherm_max_temp = cfg.opentherm_max_temp
+        self.opentherm_ch_switch = cfg.opentherm_ch_switch
+        self.dhw_active_sensor = cfg.dhw_active_sensor
+        self.opentherm_flow_temp_sensor = cfg.opentherm_flow_temp_sensor
+        self.opentherm_return_temp_sensor = cfg.opentherm_return_temp_sensor
+        self.opentherm_pressure_sensor = cfg.opentherm_pressure_sensor
+        self.opentherm_modulation_sensor = cfg.opentherm_modulation_sensor
+        self.opentherm_flame_sensor = cfg.opentherm_flame_sensor
+        self.opentherm_fault_sensor = cfg.opentherm_fault_sensor
+        self.has_mixing_valve = cfg.has_mixing_valve
+        self.zones = cfg.zones
+        self.presence_sensor = cfg.presence_sensor
+        self.weather_sensor_id = cfg.weather_sensor_id
+        self.global_calendar_id = cfg.global_calendar_id
+
+        self.enable_gas_heater = cfg.enable_gas_heater
+        self.enable_heat_pump = cfg.enable_heat_pump
+        self.heat_pump_type = cfg.heat_pump_type
+        self.heat_pump_entity = cfg.heat_pump_entity
+        self.heat_pump_min_temp = cfg.heat_pump_min_temp
+        self.heat_pump_max_temp = cfg.heat_pump_max_temp
+        self.heat_pump_ch_switch = cfg.heat_pump_ch_switch
+        self.heat_pump_cooling = cfg.heat_pump_cooling
+        self.master_hvac_mode = cfg.master_hvac_mode
+
+        self.energy_management_enabled = cfg.energy_management_enabled
+        self.solar_power_sensor = cfg.solar_power_sensor
+        self.grid_export_sensor = cfg.grid_export_sensor
+        self.battery_soc_sensor = cfg.battery_soc_sensor
+        self.external_solar_override_entity = cfg.external_solar_override_entity
+        self.solar_export_threshold = cfg.solar_export_threshold
+        self.battery_min_reserve_soc = cfg.battery_min_reserve_soc
+
+        self._min_cycle_on = cfg.min_cycle_on
+        self._min_cycle_off = cfg.min_cycle_off
+        self._hp_min_cycle_on = getattr(cfg, "hp_min_cycle_on", cfg.min_cycle_on)
+        self._hp_min_cycle_off = getattr(cfg, "hp_min_cycle_off", cfg.min_cycle_off)
+        self._valve_delay = cfg.valve_delay
 
     def register_master_switch(self, switch_entity) -> None:
         """Register the master switch entity."""
         self._master_switch = switch_entity
 
     def resolve_zone_id(self, climate_id: str) -> str:
-        """Resolve a potentially renamed entity_id back to its canonical zone entity_id."""
+        """Resolve an HA-localized or aliased entity_id back to its canonical zone id."""
         return self._entity_id_aliases.get(climate_id, climate_id)
 
     def get_real_entity_id(self, climate_id: str) -> str:
@@ -297,37 +137,48 @@ class MultizoneCoordinator:
         return canon
 
     def register_pid_listener(self, callback_fn) -> None:
-        """Register a callback to be notified when PID or autotune state changes."""
+        """Register a PID/autotuner UI entity listener."""
         if callback_fn not in self._pid_listeners:
             self._pid_listeners.append(callback_fn)
 
     def unregister_pid_listener(self, callback_fn) -> None:
-        """Unregister a PID state listener."""
+        """Unregister a PID/autotuner UI entity listener."""
         if callback_fn in self._pid_listeners:
             self._pid_listeners.remove(callback_fn)
 
     def async_notify_pid_entities(self) -> None:
-        """Notify all PID numbers, unlock switches, autotune sensors, and climate entities."""
+        """Notify registered PID/autotuner UI entities and climate entities of updated values."""
         for cb in list(self._pid_listeners):
             try:
                 cb()
-            except Exception:
-                pass
+            except Exception as err:
+                _LOGGER.debug("Error notifying PID entity listener: %s", err)
         for cb in list(self._climate_callbacks.values()):
             try:
                 cb()
-            except Exception:
-                pass
+            except Exception as err:
+                _LOGGER.debug("Error notifying PID entity listener: %s", err)
+
+    def _pid_unlock_storage_key(self, zone_name: str) -> str:
+        resolved = self.resolve_zone_id(zone_name)
+        target = zone_name
+        if resolved.startswith("climate."):
+            for z in getattr(self, "zones", []) or []:
+                zname = z.get(CONF_ZONE_NAME)
+                if zname and make_zone_entity_id(zname) == resolved:
+                    target = zname
+                    break
+        safe = (target or "").lower().replace(" ", "_").replace("-", "_")
+        safe = "".join(c for c in safe if c.isalnum() or c == "_")
+        return f"pid_manual_unlock_{safe}"
 
     def get_pid_manual_unlock(self, zone_name: str) -> bool:
-        """Return whether manual PID editing is unlocked for a zone."""
-        safe = str(zone_name).lower().replace(" ", "_")
-        return bool(self.get_persistent_data(f"pid_manual_unlock_{safe}", False))
+        """Return True if manual PID override sliders are unlocked for a zone."""
+        return bool(self.get_persistent_data(self._pid_unlock_storage_key(zone_name), False))
 
     async def async_set_pid_manual_unlock(self, zone_name: str, unlocked: bool) -> None:
-        """Persist manual PID edit unlock flag for a zone and notify entities."""
-        safe = str(zone_name).lower().replace(" ", "_")
-        await self.async_set_persistent_data(f"pid_manual_unlock_{safe}", bool(unlocked))
+        """Persist manual PID unlock state for a zone and notify dependent entities."""
+        await self.async_set_persistent_data(self._pid_unlock_storage_key(zone_name), bool(unlocked))
         self.async_notify_pid_entities()
 
     def register_climate(
@@ -338,9 +189,9 @@ class MultizoneCoordinator:
         canonical_id: str | None = None,
     ) -> None:
         """Register a climate entity for state updates and diagnostics."""
-        canon = canonical_id if canonical_id else entity_id
-        if canon != entity_id:
-            self._entity_id_aliases[entity_id] = canon
+        if canonical_id and entity_id and entity_id != canonical_id:
+            self._entity_id_aliases[entity_id] = canonical_id
+        canon = canonical_id or self.resolve_zone_id(entity_id)
         self._climate_callbacks[canon] = callback
         self.demand_aggregator.register_climate_callback(canon, callback)
         if entity_instance is not None:
@@ -349,11 +200,15 @@ class MultizoneCoordinator:
     def unregister_climate(self, entity_id: str) -> None:
         """Unregister a climate entity on removal."""
         canon = self.resolve_zone_id(entity_id)
-        self._entity_id_aliases.pop(entity_id, None)
         self._climate_callbacks.pop(canon, None)
+        self._climate_callbacks.pop(entity_id, None)
         self._climate_entities.pop(canon, None)
+        self._climate_entities.pop(entity_id, None)
+        self._entity_id_aliases.pop(entity_id, None)
         if hasattr(self, "demand_aggregator"):
             self.demand_aggregator.unregister_climate_callback(canon)
+            if canon != entity_id:
+                self.demand_aggregator.unregister_climate_callback(entity_id)
 
     @property
     def _zone_modes(self) -> dict[str, str]:
@@ -361,18 +216,53 @@ class MultizoneCoordinator:
         return self.zone_manager._zone_modes
 
     @property
+    def climate_entities(self) -> dict[str, Any]:
+        """Return registered climate entities keyed by canonical zone id."""
+        return self._climate_entities
+
+    def get_climate_entity(self, climate_id: str) -> Any | None:
+        """Return registered climate entity for a zone id or alias."""
+        canon = self.resolve_zone_id(climate_id)
+        return self._climate_entities.get(canon) or self._climate_entities.get(climate_id)
+
+    @property
+    def select_entities(self) -> dict[str, Any]:
+        """Return registered select entities."""
+        return self._select_entities
+
+    def get_select_entity(self, key: str) -> Any | None:
+        """Return registered select entity by key."""
+        return self._select_entities.get(key)
+
+    @property
+    def zone_demands(self) -> dict[str, float]:
+        """Return current zone demands from DemandAggregator."""
+        return self.demand_aggregator.zone_demands
+
+    @property
     def _zone_demands(self) -> dict[str, float]:
-        """Alias to zone demands owned by DemandAggregator."""
+        """Backward-compatible alias to zone demands owned by DemandAggregator."""
         return self.demand_aggregator._zone_demands
+
+    @property
+    def pre_window_state(self) -> dict[str, str]:
+        """Alias to pre-window states owned by ZoneManager."""
+        zm = getattr(self, "zone_manager", None)
+        return getattr(zm, "pre_window_state", getattr(zm, "_pre_window_state", {}))
 
     @property
     def _pre_window_state(self) -> dict[str, str]:
         """Alias to pre-window states owned by ZoneManager."""
-        return self.zone_manager._pre_window_state
+        return self.pre_window_state
 
     @_pre_window_state.setter
     def _pre_window_state(self, val: dict[str, str]) -> None:
-        self.zone_manager._pre_window_state = val
+        zm = getattr(self, "zone_manager", None)
+        if zm is not None:
+            if hasattr(zm, "set_pre_window_state"):
+                zm.set_pre_window_state(val)
+            else:
+                zm._pre_window_state = val
 
     @property
     def last_active_time(self) -> float:
@@ -382,52 +272,48 @@ class MultizoneCoordinator:
     def reset_last_active_time(self) -> None:
         """Reset the last active time timestamp to now."""
         self._last_active_time = time.monotonic()
-        if hasattr(self, "_settings") and isinstance(self._settings, dict):
-            self._settings["last_active_wall_time"] = time.time()
-        if hasattr(self, "storage") and hasattr(self.storage, "debounced_save_settings"):
-            self.storage.debounced_save_settings()
+        settings = getattr(self, "_settings", None)
+        if isinstance(settings, dict):
+            settings["last_active_wall_time"] = time.time()
+        st = getattr(self, "storage", None)
+        if st is not None:
+            try:
+                st.debounced_save_settings()
+            except AttributeError:
+                pass
+
+    @property
+    def is_modulating_plant(self) -> bool:
+        """Return True if the plant has a modulating generator (OpenTherm or Heat Pump)."""
+        orchestrator = getattr(self, "plant_orchestrator", None)
+        from .boiler.plant_orchestrator import PlantOrchestrator, check_is_modulating_plant
+        if isinstance(orchestrator, PlantOrchestrator):
+            return orchestrator.is_modulating_plant
+        return check_is_modulating_plant(self)
 
     @property
     def is_dhw_active(self) -> bool:
         """Return True if Domestic Hot Water (DHW) production is active."""
-        # 1. Explicit user-configured DHW active sensor
-        dhw_sensor = getattr(self, "dhw_active_sensor", None)
-        if dhw_sensor:
-            st = self.hass.states.get(dhw_sensor)
-            if st and st.state not in ("unavailable", "unknown"):
-                val = str(st.state).lower()
-                if val in ("on", "true", "1", "charging", "heat", "heating", "active"):
-                    return True
-                if st.attributes:
-                    for ak in ("charging", "is_charging", "dhw_active", "active"):
-                        av = st.attributes.get(ak)
-                        if av is True or (isinstance(av, str) and av.lower() in ("true", "on", "1")):
-                            return True
-                return False
+        orchestrator = getattr(self, "plant_orchestrator", None)
+        from .boiler.plant_orchestrator import PlantOrchestrator, check_is_dhw_active
+        if isinstance(orchestrator, PlantOrchestrator):
+            return orchestrator.is_dhw_active
+        return check_is_dhw_active(self)
 
-        # 2. Plant diagnostics / OpenTherm auto-discovery
-        if hasattr(self, "plant_diagnostics"):
-            if self.plant_diagnostics.get_opentherm_diagnostics().get("dhw_active", False):
-                return True
-
-        # 3. Direct fallback for well-known standard EMS-ESP entities (e.g. in Relay mode)
-        for std_id in ("binary_sensor.boiler_dhw_charging", "binary_sensor.dhw_charging"):
-            st = self.hass.states.get(std_id)
-            if st and st.state.lower() in ("on", "true", "1", "charging", "heat", "heating"):
-                return True
-
-        return False
-                    
     @property
     def boiler_status_reason(self) -> str:
         """Return human-readable explanation of why the boiler is currently in its state."""
-        return getattr(self.boiler_backend, "status_reason", "unknown")
-                    
+        orchestrator = getattr(self, "plant_orchestrator", None)
+        from .boiler.plant_orchestrator import PlantOrchestrator, check_boiler_status_reason
+        if isinstance(orchestrator, PlantOrchestrator):
+            return orchestrator.boiler_status_reason
+        return check_boiler_status_reason(self)
+
     @property
     def diagnostics_history(self) -> list[dict[str, Any]]:
         """Return recent diagnostic trace history."""
         return list(self._diagnostics_history)
-        
+
     def record_diagnostic_event(self, event_type: str, details: dict[str, Any] | None = None) -> None:
         """Record a diagnostic event in the circular trace buffer (fail-safe)."""
         try:
@@ -438,9 +324,8 @@ class MultizoneCoordinator:
             if details:
                 entry.update(details)
             self._diagnostics_history.append(entry)
-        except Exception:
+        except (ValueError, TypeError, KeyError, AttributeError):
             pass
-
 
     @property
     def current_global_preset(self) -> str:
@@ -454,153 +339,182 @@ class MultizoneCoordinator:
 
     def get_persistent_data(self, key: str, default: Any = None) -> Any:
         """Get a persistent setting."""
-        return self._settings.get(key, default)
-        
+        st = getattr(self, "storage", None)
+        if st is not None:
+            try:
+                return st.get_data(key, default)
+            except AttributeError:
+                pass
+        settings = getattr(self, "_settings", None)
+        if isinstance(settings, dict):
+            return settings.get(key, default)
+        return default
+
     async def async_set_persistent_data(self, key: str, value: Any) -> None:
         """Set a persistent setting."""
-        self._settings[key] = value
-        if hasattr(self, "storage") and self.storage:
-            self.storage._pending_settings_save_deadline = None
-        await self._settings_store.async_save(self._settings)
-
-
+        st = getattr(self, "storage", None)
+        if st is not None:
+            try:
+                await st.async_set_data(key, value)
+                return
+            except AttributeError:
+                pass
+        settings = getattr(self, "_settings", None)
+        if isinstance(settings, dict):
+            settings[key] = value
+        settings_store = getattr(self, "_settings_store", None)
+        if settings_store is not None:
+            await settings_store.async_save(self._settings)
 
     def debounced_save_thermal_states(self, thermal_models) -> None:
-        if hasattr(self, "storage") and self.storage:
-            self.storage.debounced_save_thermal_states(thermal_models)
+        st = getattr(self, "storage", None)
+        if st is not None:
+            st.debounced_save_thermal_states(thermal_models)
 
     async def async_load_storage(self) -> None:
         """Load stored window states and presets."""
-        try:
-            stored = await self._store.async_load()
-        except Exception as err:
-            _LOGGER.warning("Failed to load window store; resetting to defaults: %s", err)
-            stored = None
-        if stored is None and hasattr(self, "_legacy_window_store"):
-            try:
-                stored = await self._legacy_window_store.async_load()
-            except Exception as err:
-                _LOGGER.warning("Failed to load legacy window store: %s", err)
-                stored = None
-            if stored and isinstance(stored, dict):
-                _LOGGER.info("Migrating legacy window states to entry storage")
-                await self._store.async_save(stored)
-        if stored and isinstance(stored, dict):
-            self.zone_manager._pre_window_state.clear()
-            self.zone_manager._pre_window_state.update(stored)
-            self.storage._pre_window_state.clear()
-            self.storage._pre_window_state.update(stored)
-            _LOGGER.debug("Loaded pre_window_state from storage: %s", self.zone_manager._pre_window_state)
-            
-        try:
-            preset_stored = await self._preset_store.async_load()
-        except Exception as err:
-            _LOGGER.warning("Failed to load preset store; resetting to defaults: %s", err)
-            preset_stored = None
-        if preset_stored and isinstance(preset_stored, dict):
-            self._presets.clear()
-            self._presets.update(preset_stored)
-            _LOGGER.debug("Loaded presets from storage: %s", self._presets)
-            
-        try:
-            settings_stored = await self._settings_store.async_load()
-        except Exception as err:
-            _LOGGER.warning("Failed to load settings store; resetting to defaults: %s", err)
-            settings_stored = None
-        if settings_stored and isinstance(settings_stored, dict):
-            self._settings.clear()
-            self._settings.update(settings_stored)
-            _LOGGER.debug("Loaded settings from storage: %s", self._settings)
-
-        if self._settings.get(KEY_DEMAND_STRATEGY) in VALID_DEMAND_STRATEGIES:
-            self.demand_aggregator.strategy = self._settings[KEY_DEMAND_STRATEGY]
-            
-        # Always load stored state into ZoneManager (even if settings_stored is empty)
-        saved_zone_modes = self._settings.get("zone_modes", {})
-        self.zone_manager.load_state(
-            self.zone_manager._pre_window_state,
-            self._presets,
-            saved_zone_modes
-        )
-        for cid, mode in saved_zone_modes.items():
-            if cid in self._climate_callbacks:
-                self._climate_callbacks[cid]()
-        
-        # Load autotuner states
-        autotune_data = self._settings.get("autotuners", {})
-        for climate_id, tuner in self._autotuners.items():
-            if climate_id in autotune_data:
-                tuner.load_state(autotune_data[climate_id])
-                if tuner.state == tuner.STATE_COMPLETED or getattr(tuner, "manual_overrides", None):
-                    self.zone_controller._apply_tuner_pid_to_controller(climate_id)
-                    _LOGGER.info(
-                        "Restored Smart PID for %s: Kp=%.1f, Ki=%.4f, Kd=%.1f",
-                        climate_id,
-                        tuner.kp,
-                        tuner.ki,
-                        tuner.kd,
-                    )
-
-        # Load thermal models states
-        thermal_data = self._settings.get("thermal_models", {})
-        for climate_id, model in self._thermal_models.items():
-            if climate_id in thermal_data:
-                model.load_state(thermal_data[climate_id])
-                _LOGGER.info("Restored Thermal Model for %s: Heating=%.2f, Cooling=%.2f, Inertia=%.2f", 
-                             climate_id, model.heating_rate, model.cooling_rate, model.thermal_inertia)
-
-        saved_wall_time = self._settings.get("last_active_wall_time")
-        if saved_wall_time is not None:
-            try:
-                self._last_active_time = time.monotonic() - max(0.0, time.time() - float(saved_wall_time))
-            except (ValueError, TypeError):
-                pass
-
-        if hasattr(self, "schedule_manager"):
-            self.schedule_manager.load_from_storage()
-            if self.schedule_manager.scheduler_enabled or self.schedule_manager.profile_expires_at:
-                await self.schedule_manager.async_evaluate_schedule(dt_util.now())
+        from .storage.storage_manager import StorageManager
+        st = getattr(self, "storage", None)
+        if isinstance(st, StorageManager):
+            await st.async_load_coordinator_storage(self)
+        else:
+            hass = getattr(self, "hass", None)
+            entry_id = getattr(self, "entry_id", "default")
+            sm = StorageManager(hass, entry_id)
+            await sm.async_load_coordinator_storage(self)
 
     async def async_save_storage(self) -> None:
         """Save window states, presets and settings to storage."""
-        await self._store.async_save(self.zone_manager._pre_window_state)
-        await self._preset_store.async_save(self.zone_manager._presets)
+        zm = getattr(self, "zone_manager", None)
+        pre_win = getattr(zm, "pre_window_state", getattr(zm, "_pre_window_state", {}))
+        await self._store.async_save(pre_win)
+        await self._preset_store.async_save(self.storage._get_preset_data())
         await self._settings_store.async_save(self._settings)
 
     async def _async_save_autotuner_states(self) -> None:
-        """Save autotuner learning progress to storage."""
-        data = {climate_id: tuner.dump_state() for climate_id, tuner in self._autotuners.items()}
-        await self.async_set_persistent_data("autotuners", data)
+        """Save autotuner learning progress to storage via ZoneController/StorageManager."""
+        if hasattr(self, "zone_controller"):
+            await self.zone_controller.async_save_autotuner_states()
+        else:
+            await self.storage.async_save_autotuner_states(self._autotuners)
 
     async def _async_save_thermal_states(self) -> None:
-        """Save thermal model learning progress to storage."""
-        data = {climate_id: model.dump_state() for climate_id, model in self._thermal_models.items()}
-        await self.async_set_persistent_data("thermal_models", data)
+        """Save thermal model learning progress to storage via StorageManager."""
+        await self.storage.async_save_thermal_states(self._thermal_models)
+
+    async def async_save_presets_storage(self) -> None:
+        """Save presets to storage via StorageManager."""
+        await self.storage.async_save_presets(self.zone_manager._presets_heat, self.zone_manager._presets_cool)
 
     async def _async_save_presets_storage(self) -> None:
-        """Save presets to storage."""
-        # Save the dictionary maintained by the zone manager
-        await self._preset_store.async_save(self.zone_manager._presets)
+        """Backward-compatible alias for async_save_presets_storage."""
+        await self.async_save_presets_storage()
 
     def register_select(self, key: str, select_entity: Any) -> None:
         """Register a select entity."""
         self._select_entities[key] = select_entity
 
+    @property
+    def min_cycle_on(self) -> float:
+        """Return minimum cycle on time in minutes."""
+        return self._min_cycle_on
+
+    def _has_dedicated_hp_cycle_setting(self, flag_attr: str, persist_key: str) -> bool:
+        """Return True if a dedicated heat-pump min cycle time was explicitly configured."""
+        if getattr(self, flag_attr, False) is True:
+            return True
+        persisted = self.get_persistent_data(persist_key, None)
+        if persisted is not None and not isinstance(persisted, bool) and isinstance(persisted, (int, float, str)):
+            try:
+                float(persisted)
+                return True
+            except (ValueError, TypeError):
+                return False
+        return False
 
     def set_min_cycle_on(self, value: float) -> None:
-        self._min_cycle_on = value
-        if hasattr(self, "boiler_backend") and hasattr(self.boiler_backend, "set_min_cycle_on"):
-            self.boiler_backend.set_min_cycle_on(int(value))
-        
+        self._min_cycle_on = float(value)
+        bb = getattr(self, "boiler_backend", None)
+        if bb is not None:
+            try:
+                bb.set_min_cycle_on(int(value))
+            except AttributeError:
+                pass
+        hp = getattr(self, "heat_pump_backend", None)
+        if hp is not None and not self._has_dedicated_hp_cycle_setting(
+            "_hp_min_cycle_on_explicit", KEY_HP_MIN_CYCLE_ON
+        ):
+            try:
+                hp.set_min_cycle_on(float(value))
+            except AttributeError:
+                pass
+
+    @property
+    def min_cycle_off(self) -> float:
+        """Return minimum cycle off time in minutes."""
+        return self._min_cycle_off
+
     def set_min_cycle_off(self, value: float) -> None:
-        self._min_cycle_off = value
-        if hasattr(self, "boiler_backend") and hasattr(self.boiler_backend, "set_min_cycle_off"):
-            self.boiler_backend.set_min_cycle_off(int(value))
-        
+        self._min_cycle_off = float(value)
+        bb = getattr(self, "boiler_backend", None)
+        if bb is not None:
+            try:
+                bb.set_min_cycle_off(int(value))
+            except AttributeError:
+                pass
+        hp = getattr(self, "heat_pump_backend", None)
+        if hp is not None and not self._has_dedicated_hp_cycle_setting(
+            "_hp_min_cycle_off_explicit", KEY_HP_MIN_CYCLE_OFF
+        ):
+            try:
+                hp.set_min_cycle_off(float(value))
+            except AttributeError:
+                pass
+
+    @property
+    def hp_min_cycle_on(self) -> float:
+        """Return heat pump minimum cycle on time in minutes."""
+        return getattr(self, "_hp_min_cycle_on", self._min_cycle_on)
+
+    def set_hp_min_cycle_on(self, value: float) -> None:
+        self._hp_min_cycle_on = float(value)
+        self._hp_min_cycle_on_explicit = True
+        hp = getattr(self, "heat_pump_backend", None)
+        if hp is not None:
+            try:
+                hp.set_min_cycle_on(float(value))
+            except AttributeError:
+                pass
+
+    @property
+    def hp_min_cycle_off(self) -> float:
+        """Return heat pump minimum cycle off time in minutes."""
+        return getattr(self, "_hp_min_cycle_off", self._min_cycle_off)
+
+    def set_hp_min_cycle_off(self, value: float) -> None:
+        self._hp_min_cycle_off = float(value)
+        self._hp_min_cycle_off_explicit = True
+        hp = getattr(self, "heat_pump_backend", None)
+        if hp is not None:
+            try:
+                hp.set_min_cycle_off(float(value))
+            except AttributeError:
+                pass
+
+    @property
+    def valve_delay(self) -> float:
+        """Return valve delay in seconds."""
+        return self._valve_delay
+
     def set_valve_delay(self, value: float) -> None:
-        self._valve_delay = value
-        if hasattr(self, "boiler_backend") and hasattr(self.boiler_backend, "set_valve_delay"):
-            self.boiler_backend.set_valve_delay(int(value))
+        self._valve_delay = float(value)
+        for backend_attr in ("boiler_backend", "heat_pump_backend"):
+            backend = getattr(self, backend_attr, None)
+            if backend is not None:
+                try:
+                    backend.set_valve_delay(int(value))
+                except AttributeError:
+                    pass
 
     @property
     def master_enabled(self) -> bool:
@@ -615,214 +529,172 @@ class MultizoneCoordinator:
     def set_master_state(self, state: bool) -> None:
         """Set master state (called by master switch entity)."""
         self._master_state = state
+        split_mgr = getattr(self, "split_manager", None)
+        if state and split_mgr is not None:
+            split_mgr.reset_all_local_manual_overrides()
+
+    async def async_set_master_enable(self, state: bool) -> None:
+        """Set master enable state asynchronously and apply actions."""
+        self.set_master_state(state)
+        if state:
+            await self.async_apply_master_on()
+        else:
+            await self.async_apply_master_off()
 
     def get_master_state(self) -> bool:
         """Get current master state."""
         return self._master_state
 
     def async_setup_listeners(self) -> None:
-        """Set up state change listeners for all climate entities."""
-        tracked_ids: set[str] = {
-            make_zone_entity_id(z[CONF_ZONE_NAME])
-            for z in self.zones
-            if z.get(CONF_ZONE_NAME)
-        }
-        tracked_ids.update(self._entity_id_aliases.keys())
-        for ent in self._climate_entities.values():
-            eid = getattr(ent, "entity_id", None)
-            if eid:
-                tracked_ids.add(eid)
-        climate_entities = sorted(tracked_ids)
-
-        if climate_entities:
-            self._unsub_listeners.append(
-                async_track_state_change_event(
-                    self.hass,
-                    climate_entities,
-                    self._async_on_climate_state_changed,
-                )
-            )
-            _LOGGER.debug(
-                "Listening to climate state changes for: %s", climate_entities
-            )
-            
-        # Listen for window sensors
-        window_sensors = [
-            z[CONF_ZONE_WINDOW_SENSOR] for z in self.zones 
-            if z.get(CONF_ZONE_WINDOW_SENSOR) and z[CONF_ZONE_WINDOW_SENSOR] != "none"
-        ]
-        
-        if window_sensors:
-            self._unsub_listeners.append(
-                async_track_state_change_event(
-                    self.hass,
-                    window_sensors,
-                    self.zone_manager.async_on_window_state_changed,
-                )
-            )
-            _LOGGER.debug(
-                "Listening to window state changes for: %s", window_sensors
-            )
-
-        # Start periodic PWM evaluation (every 10 seconds)
-        self._unsub_listeners.append(
-            async_track_time_interval(
-                self.hass,
-                self.plant_orchestrator.async_tick,
-                timedelta(seconds=10)
-            )
-        )
-
-        self.routine_manager.async_setup_listeners()
-
-        # Listen every minute for Schedule Profile evaluation
-        if hasattr(self, "schedule_manager"):
-            self._unsub_listeners.append(
-                async_track_time_interval(
-                    self.hass,
-                    self.schedule_manager.async_evaluate_schedule,
-                    timedelta(minutes=1),
-                )
-            )
-
-        # Listen every hour for Anti-Seize check
-        self._unsub_listeners.append(
-            async_track_time_interval(
-                self.hass,
-                self.anti_seize_manager.check_anti_seize,
-                timedelta(hours=1),
-            )
-        )
-        
-        # Listen every 5 minutes for Calendar API checks
-        if self.global_calendar_id:
-            self._unsub_listeners.append(
-                async_track_time_interval(
-                    self.hass,
-                    self.calendar_manager.async_check_global_calendar,
-                    timedelta(minutes=5),
-                )
-            )
-            # Check immediately on startup
-            self.hass.async_create_task(self.calendar_manager.async_check_global_calendar(dt_util.now()))
-
+        """Set up state change listeners for all climate entities and timers."""
+        self.listener_manager.async_setup_listeners()
 
     def async_teardown_listeners(self) -> None:
-        """Remove all state change listeners."""
-        if hasattr(self, "routine_manager") and self.routine_manager:
-            self.routine_manager.cleanup()
-        if hasattr(self, "anti_seize_manager") and self.anti_seize_manager:
-            anti_seize_task = getattr(self.anti_seize_manager, "_task", None)
-            if anti_seize_task and not anti_seize_task.done():
-                anti_seize_task.cancel()
-        backend_task = getattr(self.boiler_backend, "_pending_boiler_task", None)
-        if backend_task and not backend_task.done():
-            backend_task.cancel()
-            self.boiler_backend._pending_boiler_task = None
+        """Remove all state change listeners and cancel background tasks."""
+        self.listener_manager.async_teardown_listeners()
 
-        for unsub in self._unsub_listeners:
-            unsub()
-        self._unsub_listeners.clear()
-
-
-    async def _async_on_climate_state_changed(self, event) -> None:
-        entity_id = event.data.get("entity_id")
-        new_state = event.data.get("new_state")
-        if not new_state:
-            return
-        old_state = event.data.get("old_state")
-        if old_state is not None:
-            old_attrs = getattr(old_state, "attributes", None)
-            new_attrs = getattr(new_state, "attributes", None)
-            if (
-                isinstance(old_attrs, Mapping)
-                and isinstance(new_attrs, Mapping)
-                and getattr(old_state, "state", None) == getattr(new_state, "state", None)
-                and all(old_attrs.get(k) == new_attrs.get(k) for k in _CLIMATE_RELEVANT_ATTRS)
-            ):
-                return
-        canon_id = self.resolve_zone_id(entity_id)
-        demand = await self.zone_controller.async_update_zone(canon_id, new_state)
-        self.demand_aggregator.set_zone_demand(canon_id, demand)
-        # Immediately trigger boiler update to improve UI responsiveness when lowering target
-        if hasattr(self, "plant_orchestrator"):
-            await self.plant_orchestrator._async_update_boiler()
-
+    async def _async_on_climate_state_changed(self, event: Any) -> None:
+        """Handle temperature or preset changes on individual zone climate entities."""
+        await self.listener_manager.async_on_climate_state_changed(event)
 
     def get_zone_mode(self, climate_id: str) -> str:
         return self.zone_manager.get_zone_mode(self.resolve_zone_id(climate_id))
 
     def set_zone_mode(self, climate_id: str, mode: str, save_to_preset: bool = True) -> None:
         self.zone_manager.set_zone_mode(self.resolve_zone_id(climate_id), mode, save_to_preset=save_to_preset)
-        
+
     def get_zone_demand(self, climate_id: str) -> float:
         return self.demand_aggregator.get_zone_demand(self.resolve_zone_id(climate_id))
 
     def set_zone_demand(self, climate_id: str, demand: float) -> None:
         self.demand_aggregator.set_zone_demand(self.resolve_zone_id(climate_id), demand)
 
-    def get_autotuner(self, climate_id: str):
-        return self.zone_controller.get_autotuner(self.resolve_zone_id(climate_id))
+    def get_autotuner(self, climate_id: str, mode: str | None = None):
+        cid = self.resolve_zone_id(climate_id)
+        if mode is None:
+            return self.zone_controller.get_autotuner(cid)
+        return self.zone_controller.get_autotuner(cid, mode=mode)
 
     def is_zone_in_frost_emergency(self, climate_id: str) -> bool:
         """Return True if anti-frost is enabled and zone temperature is below the safety threshold."""
-        if hasattr(self, "frost_manager") and self.frost_manager:
-            return self.frost_manager.is_zone_in_frost_emergency(climate_id)
+        fm = getattr(self, "frost_manager", None)
+        if fm is not None:
+            return fm.is_zone_in_frost_emergency(climate_id)
         return False
-        
+
+    def is_split_heating_allowed(self) -> bool:
+        """Return True if split heating is allowed by master switch."""
+        return bool(self.get_persistent_data(KEY_ALLOW_SPLIT_HEATING, True))
+
+    def is_split_cooling_allowed(self) -> bool:
+        """Return True if split cooling is allowed by master switch."""
+        return bool(self.get_persistent_data(KEY_ALLOW_SPLIT_COOLING, True))
+
+    def get_heat_source_priority(self) -> str:
+        """Return current heat source priority (Gas Priority, Electric Priority, etc.)."""
+        return str(self.get_persistent_data(KEY_HEAT_SOURCE_PRIORITY, DEFAULT_HEAT_SOURCE_PRIORITY))
+
+    # ------------------------------------------------------------------
+    # Cooling Policy & Capability Delegation
+    # ------------------------------------------------------------------
+
+    def can_central_cool(self) -> bool:
+        """Return True if central plant supports cooling."""
+        from .cooling_policy import CoolingPolicy
+        policy = getattr(self, "cooling_policy", None)
+        if isinstance(policy, CoolingPolicy):
+            return policy.can_central_cool()
+        return CoolingPolicy(self).can_central_cool()
+
+    def can_zone_cool(self, climate_id: str) -> bool:
+        """Return True if zone has cooling capabilities."""
+        from .cooling_policy import CoolingPolicy
+        policy = getattr(self, "cooling_policy", None)
+        if isinstance(policy, CoolingPolicy):
+            return policy.can_zone_cool(climate_id)
+        return CoolingPolicy(self).can_zone_cool(climate_id)
+
+    def can_zone_hydronic_cool(self, climate_id: str) -> bool:
+        """Return True if zone supports central hydronic cooling."""
+        from .cooling_policy import CoolingPolicy
+        policy = getattr(self, "cooling_policy", None)
+        if isinstance(policy, CoolingPolicy):
+            return policy.can_zone_hydronic_cool(climate_id)
+        return CoolingPolicy(self).can_zone_hydronic_cool(climate_id)
+
+    def get_zone_cooling_rate(self, climate_id: str) -> float:
+        """Return cooling rate for a zone from schedule_manager or thermal observer."""
+        from .cooling_policy import CoolingPolicy
+        policy = getattr(self, "cooling_policy", None)
+        if isinstance(policy, CoolingPolicy):
+            return policy.get_zone_cooling_rate(climate_id)
+        return CoolingPolicy(self).get_zone_cooling_rate(climate_id)
+
+    # ------------------------------------------------------------------
+    # Master HVAC Coordination Delegation
+    # ------------------------------------------------------------------
+
+    async def async_set_master_hvac_mode(self, mode: str) -> None:
+        """Set master operation mode ('heat' or 'cool') and coordinate whole-house operation."""
+        from .master_controller import MasterController
+        ctrl = getattr(self, "master_controller", None)
+        if isinstance(ctrl, MasterController):
+            await ctrl.async_set_master_hvac_mode(mode)
+        else:
+            await MasterController(self).async_set_master_hvac_mode(mode)
+
     async def async_apply_master_on(self) -> None:
-        """Master turned ON: set heat mode for enabled zones, off for disabled."""
-        _LOGGER.debug("Master ON → applying to all zones")
-        for zone in self.zones:
-            climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
-            mode = self.zone_manager.get_zone_mode(climate_id)
-            zone_enabled = (mode != ZONE_MODE_BYPASS)
-            if zone_enabled:
-                await self._async_set_hvac_mode(climate_id, HVAC_MODE_HEAT)
-            else:
-                await self._async_set_hvac_mode(climate_id, HVAC_MODE_OFF)
+        """Master turned ON: apply mode to all eligible zones."""
+        from .master_controller import MasterController
+        ctrl = getattr(self, "master_controller", None)
+        if isinstance(ctrl, MasterController):
+            await ctrl.async_apply_master_on()
+        else:
+            await MasterController(self).async_apply_master_on()
 
     async def async_apply_master_off(self) -> None:
-        """Master turned OFF: turn off all non-frost zones and stop idle boiler."""
-        _LOGGER.debug("Master OFF → turning off all zones")
-        frost_mgr = getattr(self, "frost_manager", None)
-        any_frost_active = False
-        for zone in self.zones:
-            climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
-            if (
-                frost_mgr is not None
-                and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None))
-                and frost_mgr.is_zone_in_frost_emergency(climate_id) is True
-            ):
-                any_frost_active = True
-                _LOGGER.warning("Master OFF skipped for zone %s due to active frost emergency", climate_id)
-                continue
-            await self._async_set_hvac_mode(climate_id, HVAC_MODE_OFF)
-        if any_frost_active:
-            _LOGGER.warning("Master OFF: keeping boiler available for active frost emergency")
-            return
-        # Boiler will auto-turn off via state change listener,
-        # but we also force it off here for safety ignoring locks
-        await self.plant_orchestrator.boiler_backend.async_emergency_off()
+        """Master turned OFF: turn off all zones and boiler."""
+        from .master_controller import MasterController
+        ctrl = getattr(self, "master_controller", None)
+        if isinstance(ctrl, MasterController):
+            await ctrl.async_apply_master_off()
+        else:
+            await MasterController(self).async_apply_master_off()
 
-
+    async def async_set_hvac_mode(self, climate_entity: str, mode: str) -> None:
+        """Set HVAC mode on a climate entity."""
+        from .master_controller import MasterController
+        ctrl = getattr(self, "master_controller", None)
+        if isinstance(ctrl, MasterController):
+            await ctrl.async_set_hvac_mode(climate_entity, mode)
+        else:
+            await MasterController(self).async_set_hvac_mode(climate_entity, mode)
 
     async def _async_set_hvac_mode(self, climate_entity: str, mode: str) -> None:
-        """Set HVAC mode on a climate entity."""
-        real_entity = self.get_real_entity_id(climate_entity)
-        state = self.hass.states.get(real_entity)
-        if state is None:
-            _LOGGER.warning("Climate entity %s not found, skipping", real_entity)
-            return
-            
-        current_mode = state.state
-        if current_mode == mode:
-            return
-        _LOGGER.debug("Setting %s → hvac_mode: %s", real_entity, mode)
-        await self.hass.services.async_call(
-            CLIMATE_DOMAIN,
-            SERVICE_SET_HVAC_MODE,
-            {ATTR_ENTITY_ID: real_entity, ATTR_HVAC_MODE: mode},
-            blocking=False,
-        )
+        """Backward-compatible alias for async_set_hvac_mode."""
+        await self.async_set_hvac_mode(climate_entity, mode)
 
+    def notify_climate(self, climate_id: str) -> None:
+        """Trigger state update callback for a single climate entity."""
+        canon = self.resolve_zone_id(climate_id)
+        cb = self._climate_callbacks.get(canon) or self._climate_callbacks.get(climate_id)
+        if cb:
+            cb()
+
+    def notify_all_climates(self) -> None:
+        """Trigger state update callbacks for all registered climate entities."""
+        for cb in list(self._climate_callbacks.values()):
+            cb()
+
+    async def async_update_all_climates(self) -> None:
+        """Trigger zone controller re-evaluation and state write on all registered zones."""
+        zc = getattr(self, "zone_controller", None)
+        states = self.hass.states if self.hass else None
+        for entity_id, cb in list(self._climate_callbacks.items()):
+            if zc is not None and states is not None:
+                st = states.get(entity_id)
+                if st is not None:
+                    coro = zc.async_update_zone(entity_id, st)
+                    if inspect.iscoroutine(coro):
+                        await coro
+            cb()

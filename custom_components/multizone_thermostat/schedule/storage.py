@@ -1,20 +1,10 @@
-from __future__ import annotations
-def _parse_time_str(val: str):
-    """Parse HH:MM or HH:MM:SS string to datetime.time."""
-    if not isinstance(val, str):
-        return None
-    for fmt in ("%H:%M", "%H:%M:%S"):
-        try:
-            return datetime.strptime(val.strip(), fmt).time()
-        except ValueError:
-            pass
-    return None
-
 """Storage and profile persistence engine for Multizone Thermostat Schedule."""
+from __future__ import annotations
 
 import copy
 from datetime import datetime, timedelta, time
 import logging
+import math
 from typing import Any
 
 import homeassistant.util.dt as dt_util
@@ -34,6 +24,18 @@ from ..const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _parse_time_str(val: str):
+    """Parse HH:MM or HH:MM:SS string to datetime.time."""
+    if not isinstance(val, str):
+        return None
+    for fmt in ("%H:%M", "%H:%M:%S"):
+        try:
+            return datetime.strptime(val.strip(), fmt).time()
+        except ValueError:
+            pass
+    return None
 
 
 def default_profiles_dict() -> dict[str, dict[str, Any]]:
@@ -251,3 +253,48 @@ class ScheduleProfileStorage:
             self.profile_expires_at = None
             return True, old_profile, self.active_profile
         return False, None, None
+
+    def get_valid_manual_override(
+        self, climate_id: str, current_slot_id: str, now: datetime
+    ) -> float | None:
+        """Validate and return manual override target temperature, or None if expired/slot changed."""
+        if climate_id not in self.manual_overrides:
+            return None
+
+        ov = self.manual_overrides[climate_id]
+        if not isinstance(ov, dict):
+            self.manual_overrides.pop(climate_id, None)
+            return None
+        ov_until_str = ov.get("until")
+        ov_slot_id = ov.get("slot_id")
+
+        is_expired = False
+        if ov_until_str:
+            until_dt = dt_util.parse_datetime(ov_until_str)
+            if until_dt is None:
+                try:
+                    until_dt = datetime.fromisoformat(ov_until_str)
+                except Exception:
+                    is_expired = True
+            if until_dt is not None:
+                check_now = now
+                if until_dt.tzinfo is not None and check_now.tzinfo is None:
+                    check_now = check_now.replace(tzinfo=until_dt.tzinfo)
+                elif until_dt.tzinfo is None and check_now.tzinfo is not None:
+                    until_dt = until_dt.replace(tzinfo=check_now.tzinfo)
+                if check_now >= until_dt:
+                    is_expired = True
+
+        if is_expired or (ov_slot_id and ov_slot_id != current_slot_id):
+            self.manual_overrides.pop(climate_id, None)
+            return None
+
+        try:
+            temp_val = float(ov["target_temp"])
+        except (KeyError, ValueError, TypeError):
+            self.manual_overrides.pop(climate_id, None)
+            return None
+        if not math.isfinite(temp_val):
+            self.manual_overrides.pop(climate_id, None)
+            return None
+        return temp_val

@@ -25,11 +25,11 @@ class Platform(StrEnum):
     CLIMATE = "climate"
     SENSOR = "sensor"
     BINARY_SENSOR = "binary_sensor"
+    BUTTON = "button"
     SWITCH = "switch"
     SELECT = "select"
     NUMBER = "number"
     TIME = "time"
-    BUTTON = "button"
 
 class UnitOfTemperature(StrEnum):
     CELSIUS = "°C"

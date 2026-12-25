@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
-import types
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
@@ -26,37 +24,6 @@ from custom_components.multizone_thermostat.config_flow.helpers import (
     parse_trv_calibration_input,
 )
 from custom_components.multizone_thermostat.sync_manager import ZoneSyncManager
-
-
-def _setup_clean_ha_environment():
-    """Ensure clean Home Assistant config_flow environment while preserving other loaded modules."""
-    saved_meta_path = list(sys.meta_path)
-    saved_modules = dict(sys.modules)
-    sys.meta_path = [f for f in sys.meta_path if f.__class__.__name__ != "HomeAssistantMockFinder"]
-    for mod_name in list(sys.modules.keys()):
-        if (
-            mod_name in (
-                "homeassistant",
-                "homeassistant.data_entry_flow",
-                "homeassistant.config_entries",
-                "homeassistant.helpers",
-                "homeassistant.helpers.selector",
-            )
-            or "config_flow" in mod_name
-        ):
-            del sys.modules[mod_name]
-
-    data_entry_flow_mod = types.ModuleType("homeassistant.data_entry_flow")
-    data_entry_flow_mod.section = lambda s, o=None: s
-    sys.modules["homeassistant.data_entry_flow"] = data_entry_flow_mod
-    return saved_meta_path, saved_modules
-
-
-def _restore_ha_environment(saved_meta_path, saved_modules):
-    """Restore original sys.meta_path and sys.modules."""
-    sys.meta_path[:] = saved_meta_path
-    sys.modules.clear()
-    sys.modules.update(saved_modules)
 
 
 def _make_sync_manager(
@@ -117,6 +84,7 @@ async def test_push_external_temp_c_f_step_clamp_and_unknown_vs_unavailable():
         state=HVACMode.HEAT,
         attributes={ATTR_TEMPERATURE: 20.0, "current_temperature": 19.0, "min_temp": 5.0, "max_temp": 35.0},
     )
+    # Z2M external_temperature_input often starts as STATE_UNKNOWN; step=0.5, max=35.0
     ext_state = MagicMock(
         state=STATE_UNKNOWN,
         attributes={"min": 0.0, "max": 35.0, "step": 0.5, "unit_of_measurement": "°C"},
@@ -137,6 +105,7 @@ async def test_push_external_temp_c_f_step_clamp_and_unknown_vs_unavailable():
     assert len(set_calls) == 1
     assert set_calls[0].args[2] == {"entity_id": "number.sonoff_external_temperature_input", "value": 19.5}
 
+    # Verify target temperature sent to TRV was NOT ±3°C shifted (remains 20.0, none needed since already 20.0)
     trv_temp_calls = [
         c for c in mgr.hass.services.async_call.call_args_list
         if c.args[0] == "climate" and c.args[1] == "set_temperature"
@@ -279,7 +248,7 @@ async def test_sensor_select_switch_and_safety_fallback_recovery():
         state="19.5",
         attributes={"min": 0.0, "max": 35.0, "step": 0.1, "unit_of_measurement": "°C"},
     )
-    # Intentionally put remote_source_offline FIRST to prove it is never chosen
+    # Intentionally put remote_source_offline FIRST to prove it is never chosen!
     sel_state = MagicMock(
         state="local_temperature",
         attributes={"options": ["remote_source_offline", "local_temperature", "remote_temperature"]},
@@ -360,6 +329,11 @@ def test_parse_trv_calibration_input_and_config_options_flows():
     )
     assert calibs == {"climate.trv_a": "number.trv_a_external_temperature_input"}
     assert selects == {"climate.trv_a": "select.trv_a_temperature_sensor_select"}
+
+    from tests.test_config_flow_phase9_10 import (
+        _setup_clean_ha_environment,
+        _restore_ha_environment,
+    )
 
     saved_meta, saved_mods = _setup_clean_ha_environment()
     try:
@@ -461,11 +435,10 @@ async def test_climate_entity_wires_trv_calibration_mode_selects_and_heartbeat()
     coord.get_zone_mode.return_value = "primary"
     coord.demand_aggregator.get_zone_weight.return_value = 1.0
     coord.zone_manager.is_passive_heat_allowed.return_value = False
-    coord.plant_diagnostics = MagicMock()
-    coord.plant_diagnostics.get_zone_battery_level.return_value = None
+    coord.plant_diagnostics = None
     coord.schedule_manager = None
+    coord.master_hvac_mode = "heat"
     coord.master_device_id = "master_dev"
-    coord.get_autotuner.return_value = None
     hass.data = {DOMAIN: {"entry_1": {"coordinator": coord}}}
 
     zone_data = {

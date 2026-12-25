@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 from homeassistant.core import HomeAssistant
-from ..const import get_state_temp_unit, to_celsius
+from ..const import to_celsius
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
             real_id = resolved if isinstance(resolved, str) and resolved else climate_id
             st = hass.states.get(real_id)
             raw_cur = st.attributes.get("current_temperature") if st else None
-            cur_unit = get_state_temp_unit(st) if st else None
+            cur_unit = st.attributes.get("temperature_unit") or st.attributes.get("unit_of_measurement") if (st and getattr(st, "attributes", None)) else None
             current_temp = to_celsius(float(raw_cur), cur_unit, hass) if raw_cur is not None else 20.0
 
             # Outdoor temperature lookup
@@ -40,7 +40,7 @@ def get_zone_energy_class(coordinator: Any, hass: HomeAssistant, climate_id: str
                     try:
                         w_attrs = getattr(w_st, "attributes", None) or {}
                         raw_out = w_attrs.get("temperature") if hasattr(w_attrs, "get") else None
-                        w_unit = get_state_temp_unit(w_st)
+                        w_unit = (w_attrs.get("temperature_unit") or w_attrs.get("unit_of_measurement")) if hasattr(w_attrs, "get") else None
                         outdoor_temp = to_celsius(float(raw_out if raw_out is not None else w_st.state), w_unit, hass)
                     except (ValueError, TypeError):
                         pass
@@ -92,11 +92,42 @@ def get_zone_radiator_sizing(coordinator: Any, climate_id: str) -> str:
     relative to the room's heat loss rate.
     """
     try:
+        is_cooling_only = False
+        zones = getattr(coordinator, "zones", [])
+        for z in zones:
+            cid = z.get("climate_id")
+            if not cid:
+                from ..const import make_zone_entity_id, CONF_ZONE_NAME
+                cid = make_zone_entity_id(z.get(CONF_ZONE_NAME, ""))
+            if cid == climate_id:
+                if z.get("split_role") == "cooling_only" or z.get("cooling_only"):
+                    is_cooling_only = True
+                break
+
+        if not is_cooling_only:
+            climates = getattr(coordinator, "_climate_entities", {})
+            if isinstance(climates, dict) and climate_id in climates:
+                ent = climates[climate_id]
+                modes = getattr(ent, "hvac_modes", None) or getattr(ent, "_attr_hvac_modes", None)
+                if modes and "cool" in modes and "heat" not in modes:
+                    is_cooling_only = True
+
+        master_mode = str(getattr(coordinator, "master_hvac_mode", "heat")).lower()
+
         thermal = coordinator.zone_controller.get_thermal_model(climate_id)
-        if not thermal or thermal.heating_rate < 0.05 or thermal.cooling_rate < 0.02:
+        if not thermal:
             return "Learning..."
 
-        ratio = thermal.heating_rate / thermal.cooling_rate
+        h_rate = getattr(thermal, "heating_rate", 0.0)
+        c_rate = getattr(thermal, "cooling_rate", 0.0)
+
+        if is_cooling_only or (master_mode == "cool" and h_rate <= 0.05):
+            return "Optimal"
+
+        if h_rate < 0.05 or c_rate < 0.02:
+            return "Learning..."
+
+        ratio = h_rate / c_rate
         if ratio < 1.3:
             return "Undersized"
         elif ratio <= 3.8:
@@ -105,3 +136,5 @@ def get_zone_radiator_sizing(coordinator: Any, climate_id: str) -> str:
             return "Oversized"
     except Exception:
         return "Learning..."
+
+calculate_radiator_sizing = get_zone_radiator_sizing

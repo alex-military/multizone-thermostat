@@ -13,6 +13,13 @@ from .helpers import TRV_SENSOR_SELECT_SUFFIX
 
 from ..const import (
     CONF_BOILER_MODE,
+    CONF_ZONE_EMITTER_TYPE,
+    EMITTER_TYPE_RADIATOR,
+    EMITTER_TYPE_UNDERFLOOR,
+    EMITTER_TYPE_FANCOIL,
+    DEFAULT_ZONE_EMITTER_TYPE,
+    CONF_HAS_MIXING_VALVE,
+    DEFAULT_HAS_MIXING_VALVE,
     CONF_BOILER_SWITCH,
     CONF_GEOFENCING_ENABLED,
     CONF_OPENTHERM_ENTITY,
@@ -40,6 +47,7 @@ from ..const import (
     VALVE_SCALE_VOLT,
     DEFAULT_VALVE_SCALE,
     CONF_ZONE_TEMP_SENSOR,
+    CONF_ZONE_HUMIDITY_SENSOR,
     CONF_ZONE_TARGET_TEMP,
     CONF_ZONE_TEMP_STEP,
     DEFAULT_ZONE_TEMP_STEP,
@@ -56,6 +64,7 @@ from ..const import (
     MODE_OPENTHERM,
     MODE_RELAY,
     MODE_CENTRAL,
+    MODE_NONE,
     CONF_ZONE_CALIBRATIONS,
     CONF_ZONE_TRV_CALIBRATION_MODE,
     CONF_ZONE_TRV_SENSOR_SELECTS,
@@ -76,7 +85,280 @@ from ..const import (
     DEFAULT_ZONE_WEIGHT,
     CONF_ZONE_AUTHORITATIVE_SYNC,
     DEFAULT_AUTHORITATIVE_SYNC,
+    CONF_ZONE_ROLE,
+    ZONE_ROLE_HYDRONIC,
+    ZONE_ROLE_DIAGNOSTIC,
+    ZONE_ROLE_INDEPENDENT,
+    DEFAULT_ZONE_ROLE,
+    get_zone_role,
+    # Phase 11 — Central Heating Plants
+    CONF_ENABLE_GAS_HEATER,
+    CONF_ENABLE_HEAT_PUMP,
+    CONF_HEAT_PUMP_TYPE,
+    HP_TYPE_CLIMATE,
+    HP_TYPE_SWITCH,
+    HP_TYPE_OPENTHERM,
+    CONF_HEAT_PUMP_ENTITY,
+    CONF_HEAT_PUMP_CH_SWITCH,
+    CONF_HEAT_PUMP_MIN_TEMP,
+    CONF_HEAT_PUMP_MAX_TEMP,
+    CONF_HEAT_PUMP_COOLING,
+    DEFAULT_HEAT_PUMP_COOLING,
+    CONF_HEAT_PUMP_COOL_MIN_TEMP,
+    CONF_HEAT_PUMP_COOL_MAX_TEMP,
+    DEFAULT_HP_COOL_MIN_TEMP,
+    DEFAULT_HP_COOL_MAX_TEMP,
+    # Phase 11 — Zone Split Climate Actuators
+    CONF_ZONE_SPLIT_CLIMATE,
+    CONF_ZONE_SPLIT_ROLE,
+    SPLIT_ROLE_HEAT_COOL,
+    SPLIT_ROLE_HEATING_ONLY,
+    SPLIT_ROLE_COOLING_ONLY,
+    DEFAULT_SPLIT_ROLE,
+    CONF_ZONE_SPLIT_SOLAR_PRIORITY,
+    DEFAULT_SPLIT_SOLAR_PRIORITY,
+    CONF_ZONE_SPLIT_QUICK_BOOST,
+    DEFAULT_SPLIT_QUICK_BOOST,
+    CONF_ZONE_SPLIT_BOOST_DELTA,
+    DEFAULT_SPLIT_BOOST_DELTA,
+    CONF_ZONE_SPLIT_SENSOR_INJECTION,
+    DEFAULT_SPLIT_SENSOR_INJECTION,
+    # Phase 11 — Energy Management & Solar
+    CONF_ENERGY_MANAGEMENT_ENABLED,
+    CONF_SOLAR_POWER_SENSOR,
+    CONF_GRID_EXPORT_SENSOR,
+    CONF_BATTERY_SOC_SENSOR,
+    CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY,
+    CONF_SOLAR_EXPORT_THRESHOLD,
+    DEFAULT_SOLAR_EXPORT_THRESHOLD,
+    CONF_BATTERY_MIN_RESERVE_SOC,
+    DEFAULT_BATTERY_MIN_RESERVE_SOC,
+    CONF_SOLAR_MIN_RUN_TIME,
+    DEFAULT_SOLAR_MIN_RUN_TIME,
+    CONF_SOLAR_OVERHEAT_OFFSET,
+    DEFAULT_SOLAR_OVERHEAT_OFFSET,
+    CONF_BATTERY_POWER_SENSOR,
+    CONF_SOLAR_FORECAST_SENSOR,
+    CONF_SOLAR_IRRADIANCE_SENSOR,
+    CONF_BATTERY_MAX_DISCHARGE_TIME,
+    DEFAULT_BATTERY_MAX_DISCHARGE_TIME,
+    CONF_BATTERY_POWER_INVERTED,
+    DEFAULT_BATTERY_POWER_INVERTED,
+    CONF_GRID_EXPORT_INVERTED,
+    DEFAULT_GRID_EXPORT_INVERTED,
 )
+
+
+def get_plants_selection_schema(
+    enable_gas: bool = True,
+    enable_hp: bool = False,
+) -> vol.Schema:
+    return vol.Schema({
+        vol.Required(CONF_ENABLE_GAS_HEATER, default=enable_gas): bool,
+        vol.Required(CONF_ENABLE_HEAT_PUMP, default=enable_hp): bool,
+    })
+
+
+def get_heat_pump_schema(
+    hp_type: str = HP_TYPE_CLIMATE,
+    hp_entity: str | None = None,
+    hp_min_temp: float = 25.0,
+    hp_max_temp: float = 55.0,
+    hp_ch_switch: str | None = None,
+    hp_cooling: bool = DEFAULT_HEAT_PUMP_COOLING,
+    hp_cool_min_temp: float = DEFAULT_HP_COOL_MIN_TEMP,
+    hp_cool_max_temp: float = DEFAULT_HP_COOL_MAX_TEMP,
+    has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE,
+) -> vol.Schema:
+    schema_dict: dict[Any, Any] = {
+        vol.Required(CONF_HEAT_PUMP_TYPE, default=hp_type): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=HP_TYPE_CLIMATE, label="Climate Entity (HA Native Climate)"),
+                    selector.SelectOptionDict(value=HP_TYPE_SWITCH, label="Switch / Relay / SG-Ready (ON/OFF)"),
+                    selector.SelectOptionDict(value=HP_TYPE_OPENTHERM, label="OpenTherm (Modulating Gateway)"),
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+    }
+    entity_key = (
+        vol.Required(CONF_HEAT_PUMP_ENTITY, default=hp_entity)
+        if hp_entity
+        else vol.Required(CONF_HEAT_PUMP_ENTITY)
+    )
+    schema_dict[entity_key] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=["climate", "switch", "number", "water_heater"])
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_COOLING, default=hp_cooling)] = bool
+    schema_dict[vol.Required(CONF_HEAT_PUMP_MIN_TEMP, default=hp_min_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=15, max=65, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_MAX_TEMP, default=hp_max_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=20, max=75, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_COOL_MIN_TEMP, default=hp_cool_min_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=5, max=25, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_COOL_MAX_TEMP, default=hp_cool_max_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=10, max=30, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    ch_key = (
+        vol.Optional(CONF_HEAT_PUMP_CH_SWITCH, description={"suggested_value": hp_ch_switch})
+        if hp_ch_switch
+        else vol.Optional(CONF_HEAT_PUMP_CH_SWITCH)
+    )
+    schema_dict[ch_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SWITCH_DOMAIN))
+    schema_dict[vol.Optional(CONF_HAS_MIXING_VALVE, default=has_mixing_valve)] = bool
+    return vol.Schema(schema_dict)
+
+
+def get_options_heat_pump_schema(current_data: dict[str, Any] | None = None) -> vol.Schema:
+    """Generate schema for editing Heat Pump settings in Options Flow."""
+    data = current_data or {}
+    enable_hp = data.get(CONF_ENABLE_HEAT_PUMP, False)
+    hp_type = data.get(CONF_HEAT_PUMP_TYPE, HP_TYPE_CLIMATE)
+    hp_entity = data.get(CONF_HEAT_PUMP_ENTITY)
+    hp_cooling = data.get(CONF_HEAT_PUMP_COOLING, DEFAULT_HEAT_PUMP_COOLING)
+    hp_min_temp = data.get(CONF_HEAT_PUMP_MIN_TEMP, 25.0)
+    hp_max_temp = data.get(CONF_HEAT_PUMP_MAX_TEMP, 55.0)
+    hp_cool_min_temp = data.get(CONF_HEAT_PUMP_COOL_MIN_TEMP, DEFAULT_HP_COOL_MIN_TEMP)
+    hp_cool_max_temp = data.get(CONF_HEAT_PUMP_COOL_MAX_TEMP, DEFAULT_HP_COOL_MAX_TEMP)
+    hp_ch_switch = data.get(CONF_HEAT_PUMP_CH_SWITCH)
+    has_mixing_valve = data.get(CONF_HAS_MIXING_VALVE, DEFAULT_HAS_MIXING_VALVE)
+
+    schema_dict: dict[Any, Any] = {
+        vol.Required(CONF_ENABLE_HEAT_PUMP, default=enable_hp): bool,
+        vol.Required(CONF_HEAT_PUMP_TYPE, default=hp_type): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=HP_TYPE_CLIMATE, label="Climate Entity (HA Native Climate)"),
+                    selector.SelectOptionDict(value=HP_TYPE_SWITCH, label="Switch / Relay / SG-Ready (ON/OFF)"),
+                    selector.SelectOptionDict(value=HP_TYPE_OPENTHERM, label="OpenTherm (Modulating Gateway)"),
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+    }
+    entity_key = (
+        vol.Optional(CONF_HEAT_PUMP_ENTITY, description={"suggested_value": hp_entity})
+        if hp_entity
+        else vol.Optional(CONF_HEAT_PUMP_ENTITY)
+    )
+    schema_dict[entity_key] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=["climate", "switch", "number", "water_heater"])
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_COOLING, default=hp_cooling)] = bool
+    schema_dict[vol.Required(CONF_HEAT_PUMP_MIN_TEMP, default=hp_min_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=15, max=65, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_MAX_TEMP, default=hp_max_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=20, max=75, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_COOL_MIN_TEMP, default=hp_cool_min_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=5, max=25, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_HEAT_PUMP_COOL_MAX_TEMP, default=hp_cool_max_temp)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=10, max=30, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    ch_key = (
+        vol.Optional(CONF_HEAT_PUMP_CH_SWITCH, description={"suggested_value": hp_ch_switch})
+        if hp_ch_switch
+        else vol.Optional(CONF_HEAT_PUMP_CH_SWITCH)
+    )
+    schema_dict[ch_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SWITCH_DOMAIN))
+    schema_dict[vol.Optional(CONF_HAS_MIXING_VALVE, default=has_mixing_valve)] = bool
+    return vol.Schema(schema_dict)
+
+
+def get_energy_management_schema(
+    enabled: bool = False,
+    solar_power_sensor: str | None = None,
+    grid_export_sensor: str | None = None,
+    battery_soc_sensor: str | None = None,
+    battery_power_sensor: str | None = None,
+    solar_forecast_sensor: str | None = None,
+    solar_irradiance_sensor: str | None = None,
+    external_override_entity: str | None = None,
+    export_threshold: float = DEFAULT_SOLAR_EXPORT_THRESHOLD,
+    min_reserve_soc: float = DEFAULT_BATTERY_MIN_RESERVE_SOC,
+    solar_min_run_time: float = DEFAULT_SOLAR_MIN_RUN_TIME,
+    solar_overheat_offset: float = DEFAULT_SOLAR_OVERHEAT_OFFSET,
+    battery_max_discharge_time: float = DEFAULT_BATTERY_MAX_DISCHARGE_TIME,
+    battery_power_inverted: bool = DEFAULT_BATTERY_POWER_INVERTED,
+    grid_export_inverted: bool = DEFAULT_GRID_EXPORT_INVERTED,
+) -> vol.Schema:
+    schema_dict: dict[Any, Any] = {
+        vol.Required(CONF_ENERGY_MANAGEMENT_ENABLED, default=enabled): bool,
+    }
+
+    sp_key = (
+        vol.Optional(CONF_SOLAR_POWER_SENSOR, description={"suggested_value": solar_power_sensor})
+        if solar_power_sensor
+        else vol.Optional(CONF_SOLAR_POWER_SENSOR)
+    )
+    schema_dict[sp_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="power"))
+
+    exp_key = (
+        vol.Optional(CONF_GRID_EXPORT_SENSOR, description={"suggested_value": grid_export_sensor})
+        if grid_export_sensor
+        else vol.Optional(CONF_GRID_EXPORT_SENSOR)
+    )
+    schema_dict[exp_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="power"))
+
+    soc_key = (
+        vol.Optional(CONF_BATTERY_SOC_SENSOR, description={"suggested_value": battery_soc_sensor})
+        if battery_soc_sensor
+        else vol.Optional(CONF_BATTERY_SOC_SENSOR)
+    )
+    schema_dict[soc_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="battery"))
+
+    bp_key = (
+        vol.Optional(CONF_BATTERY_POWER_SENSOR, description={"suggested_value": battery_power_sensor})
+        if battery_power_sensor
+        else vol.Optional(CONF_BATTERY_POWER_SENSOR)
+    )
+    schema_dict[bp_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="power"))
+
+    fc_key = (
+        vol.Optional(CONF_SOLAR_FORECAST_SENSOR, description={"suggested_value": solar_forecast_sensor})
+        if solar_forecast_sensor
+        else vol.Optional(CONF_SOLAR_FORECAST_SENSOR)
+    )
+    schema_dict[fc_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN))
+
+    irr_key = (
+        vol.Optional(CONF_SOLAR_IRRADIANCE_SENSOR, description={"suggested_value": solar_irradiance_sensor})
+        if solar_irradiance_sensor
+        else vol.Optional(CONF_SOLAR_IRRADIANCE_SENSOR)
+    )
+    schema_dict[irr_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN))
+
+    ext_key = (
+        vol.Optional(CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY, description={"suggested_value": external_override_entity})
+        if external_override_entity
+        else vol.Optional(CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY)
+    )
+    schema_dict[ext_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean", "switch", "sensor"]))
+
+    schema_dict[vol.Required(CONF_SOLAR_EXPORT_THRESHOLD, default=export_threshold)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=0, max=10000, step=50, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Required(CONF_BATTERY_MIN_RESERVE_SOC, default=min_reserve_soc)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=5, max=100, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Optional(CONF_SOLAR_MIN_RUN_TIME, default=solar_min_run_time)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=0, max=60, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Optional(CONF_SOLAR_OVERHEAT_OFFSET, default=solar_overheat_offset)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=0.0, max=3.0, step=0.5, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Optional(CONF_BATTERY_MAX_DISCHARGE_TIME, default=battery_max_discharge_time)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=1, max=30, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+    schema_dict[vol.Optional(CONF_BATTERY_POWER_INVERTED, default=battery_power_inverted)] = bool
+    schema_dict[vol.Optional(CONF_GRID_EXPORT_INVERTED, default=grid_export_inverted)] = bool
+    return vol.Schema(schema_dict)
 
 
 def get_boiler_mode_schema() -> vol.Schema:
@@ -94,7 +376,10 @@ def get_boiler_mode_schema() -> vol.Schema:
     })
 
 
-def get_boiler_relay_schema(dhw_active_sensor: str | None = None) -> vol.Schema:
+def get_boiler_relay_schema(
+    dhw_active_sensor: str | None = None,
+    has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE,
+) -> vol.Schema:
     schema_dict: dict[Any, Any] = {
         vol.Required(CONF_BOILER_SWITCH): selector.EntitySelector(selector.EntitySelectorConfig(domain=SWITCH_DOMAIN)),
     }
@@ -106,6 +391,7 @@ def get_boiler_relay_schema(dhw_active_sensor: str | None = None) -> vol.Schema:
     schema_dict[dhw_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean"])
     )
+    schema_dict[vol.Optional(CONF_HAS_MIXING_VALVE, default=has_mixing_valve)] = bool
     return vol.Schema(schema_dict)
 
 
@@ -148,6 +434,7 @@ def _build_opentherm_sensors_section(
 
 def get_boiler_opentherm_schema(
     dhw_active_sensor: str | None = None,
+    has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE,
     opentherm_flow_temp_sensor: str | None = None,
     opentherm_return_temp_sensor: str | None = None,
     opentherm_pressure_sensor: str | None = None,
@@ -173,6 +460,7 @@ def get_boiler_opentherm_schema(
     schema_dict[dhw_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean"])
     )
+    schema_dict[vol.Optional(CONF_HAS_MIXING_VALVE, default=has_mixing_valve)] = bool
     schema_dict[vol.Optional("opentherm_sensors")] = _build_opentherm_sensors_section(
         flow_temp_sensor=opentherm_flow_temp_sensor,
         return_temp_sensor=opentherm_return_temp_sensor,
@@ -184,10 +472,35 @@ def get_boiler_opentherm_schema(
     return vol.Schema(schema_dict)
 
 
+def _zone_role_selector() -> selector.SelectSelector:
+    """Return SelectSelector for per-zone operational role."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                selector.SelectOptionDict(
+                    value=ZONE_ROLE_HYDRONIC,
+                    label="Hydronic / Central Plant (Boiler / Heat Pump)",
+                ),
+                selector.SelectOptionDict(
+                    value=ZONE_ROLE_DIAGNOSTIC,
+                    label="Diagnostic Only (Temperature Sensor Only — No Thermostat / Boiler)",
+                ),
+                selector.SelectOptionDict(
+                    value=ZONE_ROLE_INDEPENDENT,
+                    label="Independent Zone (Standalone Electric / Stove — Excluded from Central Boiler)",
+                ),
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
 def get_add_zone_schema() -> vol.Schema:
     return vol.Schema({
         vol.Required(CONF_ZONE_NAME): str,
+        vol.Optional(CONF_ZONE_ROLE, default=DEFAULT_ZONE_ROLE): _zone_role_selector(),
         vol.Optional(CONF_ZONE_TEMP_SENSOR): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="temperature")),
+        vol.Optional(CONF_ZONE_HUMIDITY_SENSOR): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="humidity")),
         vol.Optional(CONF_ZONE_TARGET_TEMP, default=20.0): selector.NumberSelector(selector.NumberSelectorConfig(min=5, max=35, step=0.1, mode=selector.NumberSelectorMode.BOX)),
         vol.Optional(CONF_ZONE_TEMP_STEP, default=f"{DEFAULT_ZONE_TEMP_STEP:.1f}"): selector.SelectSelector(
             selector.SelectSelectorConfig(
@@ -196,6 +509,17 @@ def get_add_zone_schema() -> vol.Schema:
                     selector.SelectOptionDict(value="0.1", label="0.1° (Fine / High-Resolution Sensor)"),
                 ],
                 mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Optional(CONF_ZONE_EMITTER_TYPE, default=DEFAULT_ZONE_EMITTER_TYPE): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=EMITTER_TYPE_RADIATOR, label="Radiators"),
+                    selector.SelectOptionDict(value=EMITTER_TYPE_UNDERFLOOR, label="Underfloor Heating"),
+                    selector.SelectOptionDict(value=EMITTER_TYPE_FANCOIL, label="Fan Coils"),
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="emitter_type",
             )
         ),
         
@@ -277,6 +601,30 @@ def get_add_zone_schema() -> vol.Schema:
             }),
             {"collapsed": True},
         ),
+
+        # Section 5: Climatizzatori Split d'Ambiente
+        vol.Optional("split_settings"): data_entry_flow.section(
+            vol.Schema({
+                vol.Optional(CONF_ZONE_SPLIT_CLIMATE): selector.EntitySelector(selector.EntitySelectorConfig(domain=CLIMATE_DOMAIN)),
+                vol.Optional(CONF_ZONE_SPLIT_ROLE, default=DEFAULT_SPLIT_ROLE): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[
+                            selector.SelectOptionDict(value=SPLIT_ROLE_HEAT_COOL, label="Heating & Cooling (Both)"),
+                            selector.SelectOptionDict(value=SPLIT_ROLE_HEATING_ONLY, label="Heating Only"),
+                            selector.SelectOptionDict(value=SPLIT_ROLE_COOLING_ONLY, label="Cooling Only"),
+                        ],
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Optional(CONF_ZONE_SPLIT_SOLAR_PRIORITY, default=DEFAULT_SPLIT_SOLAR_PRIORITY): bool,
+                vol.Optional(CONF_ZONE_SPLIT_QUICK_BOOST, default=DEFAULT_SPLIT_QUICK_BOOST): bool,
+                vol.Optional(CONF_ZONE_SPLIT_BOOST_DELTA, default=DEFAULT_SPLIT_BOOST_DELTA): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0.5, max=5.0, step=0.5, mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(CONF_ZONE_SPLIT_SENSOR_INJECTION, default=DEFAULT_SPLIT_SENSOR_INJECTION): bool,
+            }),
+            {"collapsed": True},
+        ),
     })
 
 
@@ -341,7 +689,11 @@ def get_options_change_boiler_schema(boiler_mode: str) -> vol.Schema:
     })
 
 
-def get_options_boiler_relay_schema(boiler_switch: str, dhw_active_sensor: str | None = None) -> vol.Schema:
+def get_options_boiler_relay_schema(
+    boiler_switch: str,
+    dhw_active_sensor: str | None = None,
+    has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE,
+) -> vol.Schema:
     schema_dict: dict[Any, Any] = {}
     if boiler_switch:
         schema_dict[vol.Required(CONF_BOILER_SWITCH, default=boiler_switch)] = selector.EntitySelector(
@@ -359,6 +711,7 @@ def get_options_boiler_relay_schema(boiler_switch: str, dhw_active_sensor: str |
     schema_dict[dhw_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean"])
     )
+    schema_dict[vol.Optional(CONF_HAS_MIXING_VALVE, default=has_mixing_valve)] = bool
     return vol.Schema(schema_dict)
 
 
@@ -368,6 +721,7 @@ def get_options_boiler_opentherm_schema(
     opentherm_max_temp: float,
     opentherm_ch_switch: str | None = None,
     dhw_active_sensor: str | None = None,
+    has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE,
     opentherm_flow_temp_sensor: str | None = None,
     opentherm_return_temp_sensor: str | None = None,
     opentherm_pressure_sensor: str | None = None,
@@ -404,6 +758,7 @@ def get_options_boiler_opentherm_schema(
     schema_dict[dhw_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean"])
     )
+    schema_dict[vol.Optional(CONF_HAS_MIXING_VALVE, default=has_mixing_valve)] = bool
     schema_dict[vol.Optional("opentherm_sensors")] = _build_opentherm_sensors_section(
         flow_temp_sensor=opentherm_flow_temp_sensor,
         return_temp_sensor=opentherm_return_temp_sensor,
@@ -422,9 +777,26 @@ def get_zone_select_schema(zone_options: dict[str, str]) -> vol.Schema:
 
 
 def get_options_edit_zone_schema(zone_data: dict[str, Any], temp_desc: dict[str, Any], window_desc: dict[str, Any]) -> vol.Schema:
+    split_climate = zone_data.get(CONF_ZONE_SPLIT_CLIMATE)
+    split_role = zone_data.get(CONF_ZONE_SPLIT_ROLE, DEFAULT_SPLIT_ROLE)
+    split_solar = zone_data.get(CONF_ZONE_SPLIT_SOLAR_PRIORITY, DEFAULT_SPLIT_SOLAR_PRIORITY)
+    split_boost = zone_data.get(CONF_ZONE_SPLIT_QUICK_BOOST, DEFAULT_SPLIT_QUICK_BOOST)
+    split_delta = zone_data.get(CONF_ZONE_SPLIT_BOOST_DELTA, DEFAULT_SPLIT_BOOST_DELTA)
+    split_injection = zone_data.get(CONF_ZONE_SPLIT_SENSOR_INJECTION, DEFAULT_SPLIT_SENSOR_INJECTION)
+
+    humidity_desc = (
+        {"description": {"suggested_value": zone_data[CONF_ZONE_HUMIDITY_SENSOR]}}
+        if zone_data.get(CONF_ZONE_HUMIDITY_SENSOR)
+        else {}
+    )
+
     current_step_str = f"{normalize_zone_temp_step(zone_data.get(CONF_ZONE_TEMP_STEP, DEFAULT_ZONE_TEMP_STEP)):.1f}"
+    current_role = get_zone_role(zone_data)
+
     return vol.Schema({
+        vol.Optional(CONF_ZONE_ROLE, default=current_role): _zone_role_selector(),
         vol.Optional(CONF_ZONE_TEMP_SENSOR, **temp_desc): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="temperature")),
+        vol.Optional(CONF_ZONE_HUMIDITY_SENSOR, **humidity_desc): selector.EntitySelector(selector.EntitySelectorConfig(domain=SENSOR_DOMAIN, device_class="humidity")),
         vol.Optional(CONF_ZONE_TARGET_TEMP, default=zone_data.get(CONF_ZONE_TARGET_TEMP, 20.0)): selector.NumberSelector(selector.NumberSelectorConfig(min=5, max=35, step=0.1, mode=selector.NumberSelectorMode.BOX)),
         vol.Optional(CONF_ZONE_TEMP_STEP, default=current_step_str): selector.SelectSelector(
             selector.SelectSelectorConfig(
@@ -433,6 +805,17 @@ def get_options_edit_zone_schema(zone_data: dict[str, Any], temp_desc: dict[str,
                     selector.SelectOptionDict(value="0.1", label="0.1° (Fine / High-Resolution Sensor)"),
                 ],
                 mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Optional(CONF_ZONE_EMITTER_TYPE, default=zone_data.get(CONF_ZONE_EMITTER_TYPE, DEFAULT_ZONE_EMITTER_TYPE)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=EMITTER_TYPE_RADIATOR, label="Radiators"),
+                    selector.SelectOptionDict(value=EMITTER_TYPE_UNDERFLOOR, label="Underfloor Heating"),
+                    selector.SelectOptionDict(value=EMITTER_TYPE_FANCOIL, label="Fan Coils"),
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="emitter_type",
             )
         ),
 
@@ -511,6 +894,34 @@ def get_options_edit_zone_schema(zone_data: dict[str, Any], temp_desc: dict[str,
                 ),
                 vol.Optional(CONF_ZONE_ANTI_SEIZE, default=zone_data.get(CONF_ZONE_ANTI_SEIZE, True)): bool,
                 vol.Optional(CONF_ZONE_ALLOW_PASSIVE_HEAT, default=zone_data.get(CONF_ZONE_ALLOW_PASSIVE_HEAT, False)): bool,
+            }),
+            {"collapsed": True},
+        ),
+
+        # Section 5: Climatizzatori Split d'Ambiente
+        vol.Optional("split_settings"): data_entry_flow.section(
+            vol.Schema({
+                **(
+                    {vol.Optional(CONF_ZONE_SPLIT_CLIMATE, description={"suggested_value": split_climate}): selector.EntitySelector(selector.EntitySelectorConfig(domain=CLIMATE_DOMAIN))}
+                    if split_climate
+                    else {vol.Optional(CONF_ZONE_SPLIT_CLIMATE): selector.EntitySelector(selector.EntitySelectorConfig(domain=CLIMATE_DOMAIN))}
+                ),
+                vol.Optional(CONF_ZONE_SPLIT_ROLE, default=split_role): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[
+                            selector.SelectOptionDict(value=SPLIT_ROLE_HEAT_COOL, label="Heating & Cooling (Both)"),
+                            selector.SelectOptionDict(value=SPLIT_ROLE_HEATING_ONLY, label="Heating Only"),
+                            selector.SelectOptionDict(value=SPLIT_ROLE_COOLING_ONLY, label="Cooling Only"),
+                        ],
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Optional(CONF_ZONE_SPLIT_SOLAR_PRIORITY, default=split_solar): bool,
+                vol.Optional(CONF_ZONE_SPLIT_QUICK_BOOST, default=split_boost): bool,
+                vol.Optional(CONF_ZONE_SPLIT_BOOST_DELTA, default=split_delta): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0.5, max=5.0, step=0.5, mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(CONF_ZONE_SPLIT_SENSOR_INJECTION, default=split_injection): bool,
             }),
             {"collapsed": True},
         ),

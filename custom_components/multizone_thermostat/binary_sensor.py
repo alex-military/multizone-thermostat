@@ -10,12 +10,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import DOMAIN, CONF_ZONES, CONF_ZONE_NAME, make_zone_entity_id, make_via_device_kwargs
+from .const import DOMAIN, CONF_ZONES, CONF_ZONE_NAME, make_zone_entity_id, make_via_device_kwargs, make_zone_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,27 +100,34 @@ class MultizonePlantAnomalyBinarySensor(BinarySensorEntity):
                 return
             summary = engine.get_plant_health_summary()
             anomalies = summary.get("anomalies", [])
+            notif_id = f"multizone_thermostat_plant_anomaly_{self._entry_id}"
             if anomalies and not self._notified_active:
-                self._notified_active = True
                 bullet_lines = "\n".join([f"- **{a['zone']}**: {a['description']}" for a in anomalies])
-                await self.hass.services.async_call(
-                    "persistent_notification",
-                    "create",
-                    {
-                        "notification_id": "multizone_thermostat_plant_anomaly",
-                        "title": "Multizone Thermostat — Plant Notification",
-                        "message": f"Warning: anomalies detected in heating plant:\n\n{bullet_lines}\n\nCheck Diagnostics dashboard for details.",
-                    },
-                )
+                try:
+                    await self.hass.services.async_call(
+                        "persistent_notification",
+                        "create",
+                        {
+                            "notification_id": notif_id,
+                            "title": "Multizone Thermostat — Plant Notification",
+                            "message": f"Warning: anomalies detected in heating plant:\n\n{bullet_lines}\n\nCheck Diagnostics dashboard for details.",
+                        },
+                    )
+                    self._notified_active = True
+                except Exception as err:
+                    _LOGGER.debug("Failed to create plant anomaly notification %s: %s", notif_id, err)
             elif not anomalies and self._notified_active:
-                self._notified_active = False
-                await self.hass.services.async_call(
-                    "persistent_notification",
-                    "dismiss",
-                    {
-                        "notification_id": "multizone_thermostat_plant_anomaly",
-                    },
-                )
+                try:
+                    await self.hass.services.async_call(
+                        "persistent_notification",
+                        "dismiss",
+                        {
+                            "notification_id": notif_id,
+                        },
+                    )
+                    self._notified_active = False
+                except Exception as err:
+                    _LOGGER.debug("Failed to dismiss plant anomaly notification %s: %s", notif_id, err)
 
         self.async_on_remove(
             async_track_time_interval(
@@ -134,6 +142,7 @@ class MultizoneZoneAnomalyBinarySensor(BinarySensorEntity):
     """Binary sensor that turns ON if an anomaly is detected in this specific zone."""
 
     _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_icon = "mdi:radiator-alert"
 
@@ -143,16 +152,10 @@ class MultizoneZoneAnomalyBinarySensor(BinarySensorEntity):
         self._entry_id = entry_id
         self._name = name
         self._climate_id = climate_id
-        self._attr_name = f"{name} Anomaly"
+        self._attr_name = "Anomaly"
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_anomaly_{climate_id}"
         master_dev_id = getattr(coordinator, "master_device_id", None)
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_zones")},
-            name="Heating Zones",
-            manufacturer="Multizone Thermostat",
-            model="Hybrid Zone Controller",
-            **make_via_device_kwargs(entry_id, master_dev_id),
-        )
+        self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)
 
     @property
     def is_on(self) -> bool:

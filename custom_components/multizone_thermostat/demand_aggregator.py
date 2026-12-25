@@ -12,10 +12,15 @@ from typing import Any, Callable
 
 from .const import (
     CONF_ZONE_NAME,
+    CONF_ZONE_ROLE,
+    DEFAULT_ZONE_ROLE,
     ZONE_MODE_BYPASS,
     ZONE_MODE_PRIMARY,
     ZONE_MODE_SECONDARY,
+    ZONE_ROLE_HYDRONIC,
+    get_zone_role,
     make_zone_entity_id,
+    zone_calls_central_plant,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +37,7 @@ VALID_DEMAND_STRATEGIES = (
 )
 
 DEFAULT_ZONE_WEIGHT = 1.0
+DEFAULT_WEIGHTED_AVERAGE_PEAK_FLOOR = 0.70  # Safety floor: 70% of peak room demand to avoid starving
 
 
 @dataclass
@@ -62,12 +68,14 @@ class DemandAggregator:
         zones: list[dict[str, Any]] | None = None,
         strategy: str = DEMAND_STRATEGY_MAX,
         mode_getter: Callable[[str], str] | None = None,
+        fault_checker: Callable[[str], bool] | None = None,
     ) -> None:
         """Initialize the demand aggregator.
 
         :param zones: Optional initial list of zone configuration dictionaries.
         :param strategy: Calculation strategy (max, weighted_average, sum_capped).
         :param mode_getter: Optional external callable to resolve zone mode (e.g. calendar overrides).
+        :param fault_checker: Optional callable to check if a zone has a critical sensor fault.
         """
         if strategy not in VALID_DEMAND_STRATEGIES:
             raise ValueError(
@@ -76,10 +84,12 @@ class DemandAggregator:
 
         self._strategy: str = strategy
         self._mode_getter: Callable[[str], str] | None = mode_getter
+        self._fault_checker: Callable[[str], bool] | None = fault_checker
 
         # Internal state
         self._zone_demands: dict[str, float] = {}
         self._zone_modes: dict[str, str] = {}
+        self._zone_roles: dict[str, str] = {}
         self._zone_weights: dict[str, float] = {}
         self._zone_names: dict[str, str] = {}
 
@@ -93,7 +103,8 @@ class DemandAggregator:
                 if name:
                     weight = float(zone_cfg.get("weight", DEFAULT_ZONE_WEIGHT))
                     climate_id = zone_cfg.get("climate_id", None)
-                    self.register_zone(name=name, climate_id=climate_id, weight=weight)
+                    zone_role = get_zone_role(zone_cfg)
+                    self.register_zone(name=name, climate_id=climate_id, weight=weight, zone_role=zone_role)
 
     @property
     def strategy(self) -> str:
@@ -116,6 +127,7 @@ class DemandAggregator:
         climate_id: str | None = None,
         weight: float = DEFAULT_ZONE_WEIGHT,
         mode: str = ZONE_MODE_PRIMARY,
+        zone_role: str = DEFAULT_ZONE_ROLE,
     ) -> str:
         """Register a new zone in the aggregator.
 
@@ -123,6 +135,7 @@ class DemandAggregator:
         :param climate_id: Entity ID of the climate device (auto-generated if None).
         :param weight: Weight for weighted average calculations (e.g., surface area or kW).
         :param mode: Priority mode (primary, secondary, bypass).
+        :param zone_role: Operational role ('hydronic', 'diagnostic_only', 'independent').
         :return: The climate_id key used for tracking.
         """
         if not climate_id:
@@ -130,6 +143,7 @@ class DemandAggregator:
 
         self._zone_names[climate_id] = name
         self._zone_modes[climate_id] = mode
+        self._zone_roles[climate_id] = get_zone_role({CONF_ZONE_ROLE: zone_role})
         self._zone_weights[climate_id] = max(0.0, float(weight))
         self._zone_demands.setdefault(climate_id, 0.0)
 
@@ -157,6 +171,13 @@ class DemandAggregator:
     ) -> None:
         """Register a general listener called when any zone's demand changes."""
         self._on_demand_changed_listeners.append(callback)
+
+    def unregister_on_demand_changed(
+        self, callback: Callable[[str, float], None]
+    ) -> None:
+        """Unregister a previously registered demand change listener."""
+        if callback in self._on_demand_changed_listeners:
+            self._on_demand_changed_listeners.remove(callback)
 
     # -------------------------------------------------------------
     # Demand Management
@@ -198,6 +219,11 @@ class DemandAggregator:
     def get_all_demands(self) -> dict[str, float]:
         """Return a copy of all current zone demands."""
         return dict(self._zone_demands)
+
+    @property
+    def zone_demands(self) -> dict[str, float]:
+        """Return a copy of all current zone demands."""
+        return self.get_all_demands()
 
     def reset_zone_demand(self, climate_id: str) -> None:
         """Reset demand of a single zone to 0.0%."""
@@ -260,15 +286,6 @@ class DemandAggregator:
     # -------------------------------------------------------------
     # Calculation & Aggregation
     # -------------------------------------------------------------
-    def _is_zone_faulted(self, cid: str) -> bool:
-        """Return True if a zone has an active critical sensor fault."""
-        coord = getattr(self, "coordinator", None)
-        if coord and hasattr(coord, "plant_diagnostics"):
-            fn = getattr(coord.plant_diagnostics, "has_critical_sensor_fault", None)
-            if callable(fn):
-                return fn(cid) is True
-        return False
-
     def calculate(
         self,
         zones: list[dict[str, Any]] | None = None,
@@ -289,27 +306,33 @@ class DemandAggregator:
         :param is_dhw_active: Whether Domestic Hot Water is currently being produced.
         :return: AggregatedDemand object (also unpackable as (demand, peak_zone)).
         """
-        # Resolve target zones to evaluate
+        # Resolve target zones to evaluate (excluding diagnostic_only / independent zones)
         zone_entries: list[tuple[str, str]] = []  # (climate_id, display_name)
         if zones is not None:
             for z in zones:
+                if not zone_calls_central_plant(z):
+                    continue
                 name = z.get(CONF_ZONE_NAME, "")
                 cid = z.get("climate_id") or make_zone_entity_id(name)
                 zone_entries.append((cid, name))
         else:
             for cid, name in self._zone_names.items():
+                z_role = self._zone_roles.get(cid, ZONE_ROLE_HYDRONIC)
+                if not zone_calls_central_plant({CONF_ZONE_ROLE: z_role}):
+                    continue
                 zone_entries.append((cid, name))
 
         primary_demands: dict[str, float] = {}
         secondary_demands: dict[str, float] = {}
+        faulted_cids: set[str] = set()
 
         for cid, name in zone_entries:
             mode = self.get_zone_mode(cid)
             demand = self.get_zone_demand(cid)
 
-            coord = getattr(self, "coordinator", None)
-            if coord and hasattr(coord, "plant_diagnostics") and coord.plant_diagnostics.has_critical_sensor_fault(cid):
+            if self._is_zone_faulted(cid):
                 demand = 0.0
+                faulted_cids.add(cid)
 
             if mode == ZONE_MODE_BYPASS:
                 continue
@@ -322,7 +345,7 @@ class DemandAggregator:
         active_primary = sum(1 for d in primary_demands.values() if d > 0.0)
         active_secondary = sum(1 for d in secondary_demands.values() if d > 0.0)
 
-        # 1. Frost Emergency Priority Override (safety always wins over DHW)
+        # 1. Frost Emergency Priority Override (pipe-freeze protection overrides DHW)
         if frost_emergency:
             _LOGGER.debug("Frost emergency active: plant heating demand forced to 100.0%%")
             return AggregatedDemand(
@@ -334,7 +357,7 @@ class DemandAggregator:
                 active_primary_count=active_primary,
                 active_secondary_count=active_secondary,
                 frost_emergency=True,
-                dhw_active=False,
+                dhw_active=bool(is_dhw_active),
             )
 
         # 2. Domestic Hot Water Priority Interlock
@@ -377,15 +400,12 @@ class DemandAggregator:
             final_demand = peak_demand
 
         elif self._strategy == DEMAND_STRATEGY_WEIGHTED_AVERAGE:
-            # Weighted average over all configured primary zones to ensure monotonicity
-            # (activating another zone never drops central plant output).
-            faulted_cids = {
-                cid for cid, _ in zone_entries
-                if self._is_zone_faulted(cid)
-            }
+            # Weighted average over all configured primary zones to ensure monotonicity.
+            # Using total primary weight in the denominator guarantees:
+            #   ∂Demand / ∂Demand_i >= 0  (activating or increasing demand in any zone never drops output)
             total_primary_weight = sum(
                 self.get_zone_weight(cid)
-                for cid, _ in zone_entries
+                for cid, name in zone_entries
                 if self.get_zone_mode(cid) == ZONE_MODE_PRIMARY and cid not in faulted_cids
             )
 
@@ -399,6 +419,7 @@ class DemandAggregator:
                 final_demand = 0.0
                 peak_zone = None
             elif total_primary_weight <= 0:
+                # Fallback if all configured weights are 0
                 peak_item = max(active_items, key=lambda item: item[2])
                 peak_zone = peak_item[1]
                 final_demand = peak_item[2]
@@ -412,7 +433,7 @@ class DemandAggregator:
                 # Peak zone is the one with highest demand among primary
                 peak_item = max(active_items, key=lambda item: item[2])
                 peak_zone = peak_item[1]
-                peak_floor = peak_item[2] * 0.70
+                peak_floor = peak_item[2] * DEFAULT_WEIGHTED_AVERAGE_PEAK_FLOOR
                 effective_demand = max(raw_avg, peak_floor)
 
                 final_demand = min(100.0, max(0.0, round(effective_demand, 2)))
@@ -442,17 +463,31 @@ class DemandAggregator:
             dhw_active=False,
         )
 
+    def _is_zone_faulted(self, cid: str) -> bool:
+        """Return True if a zone currently has a critical sensor fault."""
+        if self._fault_checker is not None:
+            return bool(self._fault_checker(cid))
+        coord = getattr(self, "coordinator", None)
+        if coord and hasattr(coord, "plant_diagnostics") and coord.plant_diagnostics is not None:
+            return bool(coord.plant_diagnostics.has_critical_sensor_fault(cid))
+        return False
+
+    def _calls_central_plant(self, cid: str) -> bool:
+        """Return True if zone role connects to central plant (defaults to hydronic)."""
+        role = self._zone_roles.get(cid, ZONE_ROLE_HYDRONIC) if hasattr(self, "_zone_roles") else ZONE_ROLE_HYDRONIC
+        return zone_calls_central_plant({CONF_ZONE_ROLE: role})
+
     def has_active_primary_demand(self) -> bool:
-        """Return True if any primary zone has demand > 0%."""
+        """Return True if any non-faulted hydronic primary zone has demand > 0%."""
         for cid, demand in self._zone_demands.items():
-            if self.is_primary(cid) and demand > 0.0:
+            if self._calls_central_plant(cid) and self.is_primary(cid) and demand > 0.0 and not self._is_zone_faulted(cid):
                 return True
         return False
 
     def has_active_secondary_demand(self) -> bool:
-        """Return True if any secondary zone has demand > 0%."""
+        """Return True if any non-faulted hydronic secondary zone has demand > 0%."""
         for cid, demand in self._zone_demands.items():
-            if self.is_secondary(cid) and demand > 0.0:
+            if self._calls_central_plant(cid) and self.is_secondary(cid) and demand > 0.0 and not self._is_zone_faulted(cid):
                 return True
         return False
 

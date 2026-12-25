@@ -1,6 +1,7 @@
 """Switch platform for Multizone Thermostat: master switch + per-zone switches."""
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -16,7 +17,7 @@ except ImportError:
         class EntityCategory(StrEnum):
             CONFIG = "config"
             DIAGNOSTIC = "diagnostic"
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -36,6 +37,8 @@ from .const import (
     CONF_ZONE_CLIMATES,
     make_zone_entity_id,
     make_via_device_kwargs,
+    make_zone_device_info,
+    is_diagnostic_zone,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -78,13 +81,19 @@ async def async_setup_entry(
     # Per-Zone Physical Control Synchronization Switches (for zones with climates)
     zones = coordinator.zones
     for zone in zones:
+        if is_diagnostic_zone(zone):
+            continue
         zone_name = zone[CONF_ZONE_NAME]
         if zone.get(CONF_ZONE_CLIMATES) or zone.get("climate_entities"):
             entities.append(MultizonePhysicalSyncSwitch(coordinator, config_entry.entry_id, zone_name))
         # Per-Zone Passive Heat Switch (Dynamic Toggle for fancoils without valves / mezzanines)
         entities.append(MultizonePassiveHeatSwitch(coordinator, config_entry.entry_id, zone_name))
-        # Per-Zone PID Manual Unlock Switch (safety lock protecting internal autotuner gains)
+        # Per-Zone Manual PID Safety Unlock Switch (on Master Control device)
         entities.append(MultizonePIDManualUnlockSwitch(coordinator, config_entry.entry_id, zone_name))
+
+    # Phase 11: Master Split Heating & Cooling switches
+    entities.append(MultizoneMasterAllowSplitHeatingSwitch(coordinator, config_entry.entry_id))
+    entities.append(MultizoneMasterAllowSplitCoolingSwitch(coordinator, config_entry.entry_id))
 
     async_add_entities(entities, True)
 
@@ -98,14 +107,6 @@ def _make_device_info(entry_id: str, master_device_id: str | None = None, device
             name="Time & Geofencing",
             manufacturer="Custom Integration",
             model="Time & Geofencing Settings",
-            **via_kwargs,
-        )
-    elif device_type == "zone_modes":
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_zone_modes")},
-            name="Zone Modes",
-            manufacturer="Custom Integration",
-            model="Zone Modes",
             **via_kwargs,
         )
         
@@ -145,6 +146,8 @@ class MultizoneMasterSwitch(RestoreEntity, SwitchEntity):
             "boiler_switch": self._coordinator.boiler_switch,
             "boiler_status_reason": self._coordinator.boiler_status_reason,
             "boiler_mode": self._coordinator.boiler_mode,
+            "master_hvac_mode": getattr(self._coordinator, "master_hvac_mode", "heat"),
+            "season": "summer" if getattr(self._coordinator, "master_hvac_mode", "heat") == "cool" else "winter",
         }
         if hasattr(self._coordinator, "schedule_manager") and hasattr(self._coordinator.schedule_manager, "get_state_summary"):
             attrs["schedule_status"] = self._coordinator.schedule_manager.get_state_summary()
@@ -175,7 +178,7 @@ class MultizoneMasterSwitch(RestoreEntity, SwitchEntity):
             _LOGGER.debug("Master switch restored to: %s", is_on)
 
     async def async_will_remove_from_hass(self) -> None:
-        """Clear coordinator reference on entity removal."""
+        """Clean up when entity is removed from hass."""
         if getattr(self._coordinator, "_master_switch", None) is self:
             self._coordinator._master_switch = None
         await super().async_will_remove_from_hass()
@@ -297,11 +300,21 @@ class MultizoneAntiFrostSwitch(SwitchEntity):
         """Enable anti-frost."""
         await self._coordinator.async_set_persistent_data(KEY_ANTI_FROST_ENABLED, True)
         self.async_write_ha_state()
+        orch = getattr(self._coordinator, "plant_orchestrator", None)
+        if orch is not None and callable(getattr(orch, "async_refresh", None)):
+            res = orch.async_refresh()
+            if inspect.isawaitable(res):
+                await res
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable anti-frost."""
         await self._coordinator.async_set_persistent_data(KEY_ANTI_FROST_ENABLED, False)
         self.async_write_ha_state()
+        orch = getattr(self._coordinator, "plant_orchestrator", None)
+        if orch is not None and callable(getattr(orch, "async_refresh", None)):
+            res = orch.async_refresh()
+            if inspect.isawaitable(res):
+                await res
 
 
 class MultizonePhysicalSyncSwitch(SwitchEntity):
@@ -319,8 +332,9 @@ class MultizonePhysicalSyncSwitch(SwitchEntity):
         safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
         self._safe_name = safe_name
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_physical_sync_{safe_name}"
-        self._attr_name = f"Physical Controls Sync {zone_name}"
-        self._attr_device_info = _make_device_info(entry_id, getattr(coordinator, "master_device_id", None), "zone_modes")
+        self._attr_name = "Physical Controls Sync"
+        master_dev_id = getattr(coordinator, "master_device_id", None)
+        self._attr_device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)
 
     @property
     def is_on(self) -> bool:
@@ -356,8 +370,9 @@ class MultizonePassiveHeatSwitch(SwitchEntity):
         self._safe_name = safe_name
         self._climate_id = make_zone_entity_id(zone_name)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_passive_heat_{safe_name}"
-        self._attr_name = f"Passive Heat {zone_name}"
-        self._attr_device_info = _make_device_info(entry_id, getattr(coordinator, "master_device_id", None), "zone_modes")
+        self._attr_name = "Passive Heat"
+        master_dev_id = getattr(coordinator, "master_device_id", None)
+        self._attr_device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)
 
     @property
     def is_on(self) -> bool:
@@ -374,12 +389,18 @@ class MultizonePassiveHeatSwitch(SwitchEntity):
         key = f"{KEY_PASSIVE_HEAT_PREFIX}{self._safe_name}"
         await self._coordinator.async_set_persistent_data(key, True)
         self.async_write_ha_state()
+        notify = getattr(self._coordinator, "notify_climate", None)
+        if callable(notify):
+            notify(self._climate_id)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable passive heat allowance."""
         key = f"{KEY_PASSIVE_HEAT_PREFIX}{self._safe_name}"
         await self._coordinator.async_set_persistent_data(key, False)
         self.async_write_ha_state()
+        notify = getattr(self._coordinator, "notify_climate", None)
+        if callable(notify):
+            notify(self._climate_id)
 
 
 
@@ -429,6 +450,87 @@ class MultizoneSchedulerSwitch(RestoreEntity, SwitchEntity):
             await self._coordinator.schedule_manager.async_set_scheduler_enabled(False)
         self.async_write_ha_state()
 
+    async def async_will_remove_from_hass(self) -> None:
+        """Clear coordinator reference on entity removal."""
+        await super().async_will_remove_from_hass()
+        if getattr(self._coordinator, "_scheduler_switch", None) is self:
+            self._coordinator._scheduler_switch = None
+
+
+
+class MultizoneMasterAllowSplitHeatingSwitch(SwitchEntity):
+    """Switch to globally enable or disable Split AC heating."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "master_allow_split_heating"
+    _attr_icon = "mdi:heat-pump"
+
+    def __init__(self, coordinator: Any, entry_id: str) -> None:
+        """Initialize switch."""
+        self._coordinator = coordinator
+        self._entry_id = entry_id
+        self._attr_unique_id = f"{DOMAIN}_{entry_id}_allow_split_heating"
+        self._attr_device_info = _make_device_info(entry_id, getattr(coordinator, "master_device_id", None))
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if split heating is allowed."""
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            return bool(energy_mgr.is_split_heating_allowed())
+        return True
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on split heating permission."""
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            await energy_mgr.async_set_split_heating_allowed(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off split heating permission."""
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            await energy_mgr.async_set_split_heating_allowed(False)
+        self.async_write_ha_state()
+
+
+class MultizoneMasterAllowSplitCoolingSwitch(SwitchEntity):
+    """Switch to globally enable or disable Split AC cooling."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "master_allow_split_cooling"
+    _attr_icon = "mdi:air-conditioner"
+
+    def __init__(self, coordinator: Any, entry_id: str) -> None:
+        """Initialize switch."""
+        self._coordinator = coordinator
+        self._entry_id = entry_id
+        self._attr_unique_id = f"{DOMAIN}_{entry_id}_allow_split_cooling"
+        self._attr_device_info = _make_device_info(entry_id, getattr(coordinator, "master_device_id", None))
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if split cooling is allowed."""
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            return bool(energy_mgr.is_split_cooling_allowed())
+        return True
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on split cooling permission."""
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            await energy_mgr.async_set_split_cooling_allowed(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off split cooling permission."""
+        energy_mgr = getattr(self._coordinator, "energy_manager", None)
+        if energy_mgr is not None:
+            await energy_mgr.async_set_split_cooling_allowed(False)
+        self.async_write_ha_state()
+
 
 class MultizonePIDManualUnlockSwitch(SwitchEntity):
     """Safety switch unlocking manual PID parameter editing for a zone on Master Control."""
@@ -443,10 +545,12 @@ class MultizonePIDManualUnlockSwitch(SwitchEntity):
         self._zone_name = zone_name
         self._climate_id = make_zone_entity_id(zone_name)
 
-        safe_name = zone_name.lower().replace(" ", "_")
+        safe_name = zone_name.lower().replace(" ", "_").replace("-", "_")
+        safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_pid_manual_unlock_{safe_name}"
-        self._attr_name = f"{zone_name} PID Manual Unlock"
-        self._attr_device_info = _make_device_info(entry_id, getattr(coordinator, "master_device_id", None))
+        self._attr_name = "PID Manual Unlock"
+        master_dev_id = getattr(coordinator, "master_device_id", None)
+        self._attr_device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)
 
     @property
     def icon(self) -> str:
@@ -462,7 +566,7 @@ class MultizonePIDManualUnlockSwitch(SwitchEntity):
             "target_climate_entity": self._climate_id,
             "multizone_type": "pid_manual_unlock",
             "zone_name": self._zone_name,
-            "warning": "Unlocking allows manual modification of Kp/Ki/Kd on Master Control.",
+            "warning": "Unlocking allows manual modification of Kp/Ki/Kd for this zone.",
         }
 
     async def async_added_to_hass(self) -> None:
@@ -473,6 +577,7 @@ class MultizonePIDManualUnlockSwitch(SwitchEntity):
                 lambda: self._coordinator.unregister_pid_listener(self._on_pid_change)
             )
 
+    @callback
     def _on_pid_change(self) -> None:
         self.async_write_ha_state()
 

@@ -6,7 +6,7 @@ import time
 from typing import Any
 from collections import deque
 
-from ..const import CONF_ZONE_NAME, make_zone_entity_id
+from ..const import CONF_ZONE_NAME, MODE_CENTRAL, MODE_NONE, make_zone_entity_id, resolve_zone_id_safe
 from .const import (
     ANOMALY_NONE,
     ANOMALY_VALVE_STUCK_CLOSED,
@@ -42,7 +42,10 @@ class PlantDiagnosticsEngine:
         self.coordinator = coordinator
         self.hass = coordinator.hass
 
-        # Boiler tracking
+        # Multi-generator tracking (L2 fix: isolated per generator)
+        self._generator_on_events: dict[str, deque[float]] = {}
+        self._generator_run_intervals: dict[str, deque[tuple[float, float]]] = {}
+        self._current_generator_start: dict[str, float | None] = {}
         self._boiler_on_events: deque[float] = deque(maxlen=200) # Timestamps when boiler turned ON
         self._boiler_run_intervals: deque[tuple[float, float]] = deque(maxlen=1000) # (start, end)
         self._current_boiler_start: float | None = None
@@ -66,41 +69,112 @@ class PlantDiagnosticsEngine:
     # Boiler Metrics
     # ------------------------------------------------------------------
 
-    def record_boiler_state(self, is_on: bool) -> None:
-        """Record a boiler switch ON or OFF transition."""
+    def record_generator_state(self, generator_id: str, is_on: bool) -> None:
+        """Record an individual generator switch ON or OFF transition (L2 fix)."""
         now = time.monotonic()
         try:
-            if is_on:
-                if self._current_boiler_start is None:
-                    self._boiler_on_events.append(now)
-                    self._current_boiler_start = now
-            else:
-                if self._current_boiler_start is not None:
-                    self._boiler_run_intervals.append((self._current_boiler_start, now))
-                    self._current_boiler_start = None
-        except Exception as err:
-            _LOGGER.debug("Error recording boiler state in plant diagnostics: %s", err)
+            if generator_id not in self._generator_on_events:
+                self._generator_on_events[generator_id] = deque(maxlen=200)
+                self._generator_run_intervals[generator_id] = deque(maxlen=1000)
+                self._current_generator_start[generator_id] = None
 
-    def get_boiler_cycles_per_hour(self) -> int:
-        """Calculate boiler ignition cycles in the past 60 minutes."""
+            cur_start = self._current_generator_start[generator_id]
+            if is_on:
+                if cur_start is None:
+                    self._generator_on_events[generator_id].append(now)
+                    self._current_generator_start[generator_id] = now
+                    if generator_id in ("gas", "boiler"):
+                        self._boiler_on_events.append(now)
+                        self._current_boiler_start = now
+            else:
+                if cur_start is not None:
+                    self._generator_run_intervals[generator_id].append((cur_start, now))
+                    self._current_generator_start[generator_id] = None
+                    if generator_id in ("gas", "boiler"):
+                        self._boiler_run_intervals.append((cur_start, now))
+                        self._current_boiler_start = None
+        except Exception as err:
+            _LOGGER.debug("Error recording generator state (%s): %s", generator_id, err)
+
+    def record_boiler_state(self, is_on: bool) -> None:
+        """Record a boiler switch ON or OFF transition (backward compatible)."""
+        self.record_generator_state("gas", is_on)
+
+    def is_any_generator_running(self) -> bool:
+        """Return True if at least one generator is actively running."""
+        if any(v is not None for v in self._current_generator_start.values()) or (self._current_boiler_start is not None):
+            return True
+        boiler_mode = getattr(self.coordinator, "boiler_mode", None)
+        enable_hp = getattr(self.coordinator, "enable_heat_pump", False) is True
+        if boiler_mode in (MODE_CENTRAL, MODE_NONE) and not enable_hp:
+            orch = getattr(self.coordinator, "plant_orchestrator", None)
+            last_agg = getattr(orch, "last_aggregate", None) if orch is not None else None
+            agg_demand = getattr(last_agg, "demand", None)
+            if isinstance(agg_demand, (int, float)) and not isinstance(agg_demand, bool) and float(agg_demand) > 0.0:
+                return True
+            zone_demands = getattr(self.coordinator, "zone_demands", None)
+            if isinstance(zone_demands, dict) and any(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) > 0.0
+                for v in zone_demands.values()
+            ):
+                return True
+        return False
+
+    def _resolve_default_generator_id(self, generator_id: str | None) -> str:
+        """Resolve which generator track to inspect when generator_id is omitted."""
+        if generator_id:
+            return generator_id
+        gas_enabled = getattr(self.coordinator, "enable_gas_heater", True) is not False
+        hp_enabled = getattr(self.coordinator, "enable_heat_pump", False) is True
+        if not gas_enabled and hp_enabled:
+            return "heat_pump"
+        if (
+            "gas" not in self._generator_on_events
+            and "heat_pump" in self._generator_on_events
+            and not self._boiler_on_events
+        ):
+            return "heat_pump"
+        return "gas"
+
+    def get_boiler_cycles_per_hour(self, generator_id: str | None = None) -> int:
+        """Calculate generator ignition cycles in the past 60 minutes."""
         now = time.monotonic()
         one_hour_ago = now - 3600.0
+        eff_gen = self._resolve_default_generator_id(generator_id)
+        if eff_gen in self._generator_on_events:
+            return sum(1 for t in self._generator_on_events[eff_gen] if t >= one_hour_ago)
+        if generator_id is None and "gas" in self._generator_on_events:
+            return sum(1 for t in self._generator_on_events["gas"] if t >= one_hour_ago)
+        if generator_id is not None:
+            return 0
         return sum(1 for t in self._boiler_on_events if t >= one_hour_ago)
 
-    def get_boiler_daily_runtime_hours(self) -> float:
-        """Calculate total boiler running hours in the past 24 hours."""
+    def get_boiler_daily_runtime_hours(self, generator_id: str | None = None) -> float:
+        """Calculate total running hours in the past 24 hours."""
         now = time.monotonic()
         twenty_four_hours_ago = now - 86400.0
         total_seconds = 0.0
+        eff_gen = self._resolve_default_generator_id(generator_id)
 
-        for start, end in self._boiler_run_intervals:
+        if eff_gen in self._generator_run_intervals:
+            target_intervals = list(self._generator_run_intervals[eff_gen])
+            cur_start = self._current_generator_start.get(eff_gen)
+        elif generator_id is None and "gas" in self._generator_run_intervals:
+            target_intervals = list(self._generator_run_intervals["gas"])
+            cur_start = self._current_generator_start.get("gas")
+        elif generator_id is not None:
+            return 0.0
+        else:
+            target_intervals = list(self._boiler_run_intervals)
+            cur_start = self._current_boiler_start
+
+        for start, end in target_intervals:
             if end >= twenty_four_hours_ago:
                 actual_start = max(start, twenty_four_hours_ago)
                 total_seconds += max(0.0, end - actual_start)
 
-        # Include currently active run if any
-        if self._current_boiler_start is not None:
-            actual_start = max(self._current_boiler_start, twenty_four_hours_ago)
+        if cur_start is not None:
+            actual_start = max(cur_start, twenty_four_hours_ago)
             total_seconds += max(0.0, now - actual_start)
 
         return round(total_seconds / 3600.0, 1)
@@ -113,12 +187,14 @@ class PlantDiagnosticsEngine:
         return get_battery_level(self.hass, entity_id)
 
     def get_zone_battery_level(self, climate_id: str) -> int | None:
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         return get_zone_battery_level(self.coordinator, self.hass, climate_id)
 
     def get_opentherm_diagnostics(self) -> dict[str, Any]:
         return get_opentherm_diagnostics(self.coordinator, self.hass)
 
     def evaluate_zone_anomalies(self, climate_id: str) -> tuple[str, str]:
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         state = self._zone_anomaly_state.setdefault(climate_id, {
             "active_anomaly": ANOMALY_NONE,
             "anomaly_details": "No anomaly detected",
@@ -130,20 +206,24 @@ class PlantDiagnosticsEngine:
             "last_heating_time": None,
             "trv_closed_start_time": None,
         })
-        boiler_on = self.coordinator.get_master_state() and self._current_boiler_start is not None
+        boiler_on = self.coordinator.get_master_state() and self.is_any_generator_running()
         return evaluate_zone_anomalies(self.coordinator, self.hass, climate_id, state, boiler_on)
 
     def get_zone_energy_class(self, climate_id: str) -> str:
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         return get_zone_energy_class(self.coordinator, self.hass, climate_id)
 
     def get_zone_thermal_retention_hours(self, climate_id: str) -> float | None:
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         return get_zone_thermal_retention_hours(self.coordinator, climate_id)
 
     def get_zone_radiator_sizing(self, climate_id: str) -> str:
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         return get_zone_radiator_sizing(self.coordinator, climate_id)
 
     def has_critical_sensor_fault(self, climate_id: str) -> bool:
-        """Return True if the zone sensor has a low battery, implausible reading, or watchdog timeout."""
+        """Return True if the zone sensor has an implausible reading or critical watchdog timeout."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
         state = self._zone_anomaly_state.get(climate_id)
         if not state:
             return False
@@ -151,7 +231,7 @@ class PlantDiagnosticsEngine:
         if anomaly == ANOMALY_SENSOR_TIMEOUT and state.get("fallback_ok"):
             # Degraded: a valid TRV fallback measurement exists, keep heating.
             return False
-        return anomaly in (ANOMALY_LOW_BATTERY, ANOMALY_SENSOR_FAULT, ANOMALY_SENSOR_TIMEOUT)
+        return anomaly in (ANOMALY_SENSOR_FAULT, ANOMALY_SENSOR_TIMEOUT)
 
     def get_plant_health_summary(self) -> dict[str, Any]:
         """
@@ -159,7 +239,7 @@ class PlantDiagnosticsEngine:
         """
         anomalies_found = []
         for zone in self.coordinator.zones:
-            climate_id = zone.get("climate_id") or make_zone_entity_id(zone.get(CONF_ZONE_NAME, ""))
+            climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
             anomaly_type, desc = self.evaluate_zone_anomalies(climate_id)
             if anomaly_type != ANOMALY_NONE:
                 anomalies_found.append({

@@ -81,6 +81,10 @@ Organized into collapsible accordion sections:
 
 * **Main Settings**:
   * **Room Name (`name`)**: Display label in the dashboard (e.g. "Living Room", "Master Bedroom").
+  * **Zone Role (`zone_role`)** <span class="badge-beta">BETA</span>: Choose how the room interacts with the central plant:
+    * `hydronic` *(default)*: Standard room controlled by the central boiler or hydronic heat pump.
+    * `diagnostic_only`: Sensor-only passive diagnostic room (e.g. wood/pellet stove area or radiator without TRV). Requires `temp_sensor` and allows 0 actuators; skips TRV calibration, creates no `climate.*`/PID/boiler calls, and tracks cooling rate, `k_loss`, Energy Class, retention time, and sensor/battery anomalies. You can upgrade it anytime in **Options Flow** to `hydronic` or `independent` while preserving its learned `thermal_models`.
+    * `independent`: Standalone zone with its own `climate.*`, PID controller, and Weekly Scheduler entry, excluded from igniting the central boiler or heat pump (ideal for electric heaters or towel warmers).
   * **Primary Temperature Sensor (`temp_sensor`)**: Eye-level reference thermometer (`sensor.*`). For wireless/battery sensors (Zigbee, Thread, BLE), configure reporting to `<= 0.2 °C` and `10–15 min` max interval so PID and autotuning don't wait on `0.5–1.0 °C` jumps (see [FAQ #11](faq_troubleshooting.md)).
   * **Humidity Sensor (`humidity_sensor`)** *(Optional)*: Used for indoor dew-point anti-condensation protection during hydronic cooling.
   * **Emitter Type (`emitter_type`)**: Choose `radiator` *(default)*, `underfloor`, or `fancoil` to tailor flow curves and safety ceilings.

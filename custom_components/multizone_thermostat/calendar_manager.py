@@ -8,12 +8,16 @@ from .calendar_parser import parse_calendar_event
 from .const import (
     CONF_ZONE_NAME,
     GLOBAL_PRESET_AWAY,
+    HVAC_MODE_COOL,
     get_state_temp_unit,
+    is_diagnostic_zone,
     make_zone_entity_id,
+    resolve_zone_id_safe,
     to_celsius,
 )
 
 _LOGGER = logging.getLogger(__name__)
+MAX_SMART_START_HOURS = 6.0
 
 class CalendarManager:
     """Manages Home Assistant Calendar integration and Smart Start logic."""
@@ -44,6 +48,36 @@ class CalendarManager:
     def temp_overrides(self) -> dict[str, float]:
         """Combine active current event overrides with smart start overrides."""
         return {**self.current_event_overrides, **self.smart_start_overrides}
+
+    def set_temp_override(self, climate_id: str, temp: float) -> None:
+        """Update an active calendar or Smart Start override temperature."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        updated = False
+        if climate_id in self.current_event_overrides:
+            self.current_event_overrides[climate_id] = temp
+            updated = True
+        if climate_id in self.smart_start_overrides:
+            self.smart_start_overrides[climate_id] = temp
+            updated = True
+        if not updated:
+            self.current_event_overrides[climate_id] = temp
+
+    def clear_temp_override(self, climate_id: str) -> None:
+        """Clear any calendar or Smart Start temperature override for a zone."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        self.current_event_overrides.pop(climate_id, None)
+        self.smart_start_overrides.pop(climate_id, None)
+
+    def _get_thermal_model(self, climate_id: str):
+        """Look up zone ThermalObserver from ZoneController or coordinator fallback."""
+        climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
+        zc = getattr(self.coordinator, "zone_controller", None)
+        if zc is not None and isinstance(getattr(zc, "thermal_models", None), dict):
+            obs = zc.thermal_models.get(climate_id)
+            if obs is not None:
+                return obs
+        models = getattr(self.coordinator, "_thermal_models", None)
+        return models.get(climate_id) if isinstance(models, dict) else None
 
     def _parse_event_datetime(self, raw_val: str | None) -> datetime | None:
         """Parse an ISO datetime or all-day YYYY-MM-DD date string into a local timezone-aware datetime."""
@@ -78,7 +112,7 @@ class CalendarManager:
                         coro = ent._trigger_trv_sync()
                         if hasattr(coro, "__await__"):
                             self.hass.async_create_task(coro)
-                    except Exception:
+                    except (ValueError, TypeError, AttributeError, RuntimeError):
                         pass
         
     async def async_check_global_calendar(self, now: datetime) -> None:
@@ -161,21 +195,28 @@ class CalendarManager:
                 self.current_event_overrides.clear()
                 self.mode_overrides.clear()
                 saw_global_preset = False
-                
+
                 # Parse all active events (later events override earlier ones if conflict)
                 for current_event in current_events:
                     parsed = parse_calendar_event(current_event.get("summary", ""))
-                    
+
                     # Apply Global Settings (protect geofenced AWAY unless event explicitly sets AWAY)
                     if parsed["global_preset"]:
                         saw_global_preset = True
                         if not is_away_locked or parsed["global_preset"] == GLOBAL_PRESET_AWAY:
                             self.active_global_preset = parsed["global_preset"]
                             await self.coordinator.zone_manager.async_set_global_preset(parsed["global_preset"])
-                        
+
+                    master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
+                    is_cool = (master_mode in ("cool", HVAC_MODE_COOL.lower()))
+
                     if parsed["global_temperature"] is not None and not is_away_locked:
                         for zone in self.coordinator.zones:
+                            if is_diagnostic_zone(zone):
+                                continue
                             climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
+                            if is_cool and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(climate_id):
+                                continue
                             self.current_event_overrides[climate_id] = parsed["global_temperature"]
                             
                     # Apply Zone Overrides
@@ -207,10 +248,16 @@ class CalendarManager:
                             if hasattr(self.coordinator.zone_manager, "get_preset_temperature"):
                                 target_temp = self.coordinator.zone_manager.get_preset_temperature(override.preset, climate_id)
                             else:
-                                target_temp = self.coordinator.zone_manager._presets.get(override.preset, {}).get(climate_id, {}).get("target_temp")
+                                zm = self.coordinator.zone_manager
+                                presets = getattr(zm, "presets", None)
+                                if not isinstance(presets, dict):
+                                    presets = getattr(zm, "_presets", {})
+                                target_temp = presets.get(override.preset, {}).get(climate_id, {}).get("target_temp")
 
                         if target_temp is not None:
-                            if override.is_permanent:
+                            if is_cool and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(climate_id):
+                                pass
+                            elif override.is_permanent:
                                 # Save permanently to current preset (Demeter violation fixed)
                                 if self.coordinator.zone_manager.current_global_preset:
                                     self.coordinator.zone_manager.update_preset_temperature(
@@ -228,7 +275,7 @@ class CalendarManager:
                         if self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY or self.active_global_preset == GLOBAL_PRESET_AWAY:
                             await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
                     self.active_global_preset = None
-                                
+
                 # Trigger a refresh of climate entities and sync TRVs
                 self._notify_climates_and_sync_trvs()
         else:
@@ -241,8 +288,8 @@ class CalendarManager:
                 if self.pre_calendar_preset is not None and self.active_global_preset is not None:
                     if self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY or self.active_global_preset == GLOBAL_PRESET_AWAY:
                         await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
-                self.active_global_preset = None
                 self.pre_calendar_preset = None
+                self.active_global_preset = None
                     
                 self._notify_climates_and_sync_trvs()
 
@@ -258,14 +305,24 @@ class CalendarManager:
             future_events = []
 
         evaluated_zones: set[str] = set()
-        for fut_event in future_events:
+        master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
+        is_cool = (master_mode in ("cool", HVAC_MODE_COOL.lower()))
+        is_away_geofence = (
+            getattr(self.coordinator.zone_manager, "current_global_preset", None) == GLOBAL_PRESET_AWAY
+            and self.active_global_preset is None
+        )
+        for fut_event in future_events if not is_away_geofence else []:
             start_time = self._parse_event_datetime(fut_event.get("start"))
             if not start_time:
                 continue
             parsed_next = parse_calendar_event(fut_event.get("summary", ""))
             for zone in self.coordinator.zones:
+                if is_diagnostic_zone(zone):
+                    continue
                 climate_id = make_zone_entity_id(zone[CONF_ZONE_NAME])
                 if climate_id in evaluated_zones:
+                    continue
+                if is_cool and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(climate_id):
                     continue
                 target = None
                 
@@ -278,7 +335,11 @@ class CalendarManager:
                         if hasattr(self.coordinator.zone_manager, "get_preset_temperature"):
                             target = self.coordinator.zone_manager.get_preset_temperature(fut_override.preset, climate_id)
                         else:
-                            target = self.coordinator.zone_manager._presets.get(fut_override.preset, {}).get(climate_id, {}).get("target_temp")
+                            zm = self.coordinator.zone_manager
+                            presets = getattr(zm, "presets", None)
+                            if not isinstance(presets, dict):
+                                presets = getattr(zm, "_presets", {})
+                            target = presets.get(fut_override.preset, {}).get(climate_id, {}).get("target_temp")
                     
                 if target is None and parsed_next["global_temperature"] is not None:
                     target = parsed_next["global_temperature"]
@@ -288,38 +349,70 @@ class CalendarManager:
                     if hasattr(self.coordinator.zone_manager, "get_preset_temperature"):
                         target = self.coordinator.zone_manager.get_preset_temperature(parsed_next["global_preset"], climate_id)
                     else:
-                        target = self.coordinator.zone_manager._presets.get(parsed_next["global_preset"], {}).get(climate_id, {}).get("target_temp")
+                        zm = self.coordinator.zone_manager
+                        presets = getattr(zm, "presets", None)
+                        if not isinstance(presets, dict):
+                            presets = getattr(zm, "_presets", {})
+                        target = presets.get(parsed_next["global_preset"], {}).get(climate_id, {}).get("target_temp")
                     
                 if target is not None:
-                    evaluated_zones.add(climate_id)
                     current_temp = None
-                    get_real = getattr(self.coordinator, "get_real_entity_id", None)
-                    resolved = get_real(climate_id) if callable(get_real) else None
-                    real_id = resolved if isinstance(resolved, str) and resolved else climate_id
-                    state = self.hass.states.get(real_id)
-                    if state:
-                        raw_ct = state.attributes.get("current_temperature")
-                        if raw_ct is not None:
-                            try:
-                                current_temp = to_celsius(float(raw_ct), get_state_temp_unit(state), self.hass)
-                            except (ValueError, TypeError):
-                                current_temp = None
-                        
-                    if current_temp is not None and current_temp < target:
-                        # We need to heat. Calculate time.
-                        thermal_model = self.coordinator._thermal_models.get(climate_id)
-                        if thermal_model and thermal_model.heating_rate > 0.05: # At least 0.05 deg/hour
+                    c_ent = getattr(self.coordinator, "_climate_entities", {}).get(climate_id)
+                    ent_cur = getattr(c_ent, "current_temperature", None) if c_ent is not None else None
+                    if isinstance(ent_cur, (int, float)) and not isinstance(ent_cur, bool):
+                        current_temp = float(ent_cur)
+                    else:
+                        state = self.hass.states.get(climate_id)
+                        if state and state.attributes:
+                            raw_cur = state.attributes.get("current_temperature")
+                            if raw_cur is not None:
+                                try:
+                                    current_temp = to_celsius(
+                                        float(raw_cur),
+                                        get_state_temp_unit(state),
+                                        self.hass,
+                                    )
+                                except (ValueError, TypeError):
+                                    current_temp = None
+
+                    need_smart_start = False
+                    delta_t = 0.0
+                    rate = 1.0
+                    thermal_model = self._get_thermal_model(climate_id)
+
+                    if is_cool:
+                        if current_temp is not None and current_temp > target:
+                            delta_t = current_temp - target
+                            ac_rate = getattr(thermal_model, "active_cooling_rate", 0.0) if thermal_model else 0.0
+                            c_rate = getattr(thermal_model, "cooling_rate", 0.0) if thermal_model else 0.0
+                            if ac_rate > 0.05:
+                                rate = ac_rate
+                            elif c_rate > 0.05:
+                                rate = c_rate
+                            else:
+                                h_rate = getattr(thermal_model, "heating_rate", 0.0) if thermal_model else 0.0
+                                rate = h_rate if h_rate > 0.05 else 1.0
+                            need_smart_start = True
+                    else:
+                        if current_temp is not None and current_temp < target:
                             delta_t = target - current_temp
-                            hours_needed = delta_t / thermal_model.heating_rate
-                            time_needed = timedelta(hours=hours_needed)
-                            
-                            if now + time_needed >= start_time:
-                                _LOGGER.info("Smart Start Active for %s! Target: %.1f, Need: %s", climate_id, target, time_needed)
-                                # Override current target temp temporarily
-                                self.smart_start_overrides[climate_id] = target
-                                # Wake up zone if temporarily bypassed/off by calendar
-                                if self.mode_overrides.get(climate_id) in ("off", "bypass"):
-                                    del self.mode_overrides[climate_id]
+                            h_rate = getattr(thermal_model, "heating_rate", 0.0) if thermal_model else 0.0
+                            if h_rate > 0.05:
+                                rate = h_rate
+                                need_smart_start = True
+
+                    if need_smart_start and rate > 0:
+                        hours_needed = min(MAX_SMART_START_HOURS, max(0.0, delta_t / rate))
+                        time_needed = timedelta(hours=hours_needed)
+
+                        if now + time_needed >= start_time:
+                            _LOGGER.info("Smart Start Active for %s! Target: %.1f, Need: %s", climate_id, target, time_needed)
+                            # Override current target temp temporarily
+                            self.smart_start_overrides[climate_id] = target
+                            evaluated_zones.add(climate_id)
+                            # Wake up zone if temporarily bypassed/off by calendar
+                            if self.mode_overrides.get(climate_id) in ("off", "bypass"):
+                                del self.mode_overrides[climate_id]
                                         
         # If smart start state changed for any zone, trigger refresh
         if old_smart_start != self.smart_start_overrides:

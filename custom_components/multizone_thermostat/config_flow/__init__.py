@@ -5,7 +5,6 @@ import copy
 import logging
 from typing import Any
 
-
 from homeassistant import config_entries
 from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
@@ -17,6 +16,10 @@ from homeassistant.helpers import selector
 
 from ..const import (
     CONF_BOILER_MODE,
+    CONF_ZONE_EMITTER_TYPE,
+    DEFAULT_ZONE_EMITTER_TYPE,
+    CONF_HAS_MIXING_VALVE,
+    DEFAULT_HAS_MIXING_VALVE,
     CONF_BOILER_SWITCH,
     CONF_GEOFENCING_ENABLED,
     CONF_OPENTHERM_ENTITY,
@@ -42,6 +45,7 @@ from ..const import (
     CONF_VALVE_SCALE,
     DEFAULT_VALVE_SCALE,
     CONF_ZONE_TEMP_SENSOR,
+    CONF_ZONE_HUMIDITY_SENSOR,
     CONF_ZONE_TARGET_TEMP,
     CONF_ZONE_TEMP_STEP,
     DEFAULT_ZONE_TEMP_STEP,
@@ -76,18 +80,85 @@ from ..const import (
     DEFAULT_ZONE_WEIGHT,
     CONF_ZONE_AUTHORITATIVE_SYNC,
     DEFAULT_AUTHORITATIVE_SYNC,
+    CONF_ZONE_ROLE,
+    ZONE_ROLE_DIAGNOSTIC,
+    get_zone_role,
+    # Phase 11
+    CONF_ENABLE_GAS_HEATER,
+    CONF_ENABLE_HEAT_PUMP,
+    CONF_HEAT_PUMP_TYPE,
+    HP_TYPE_CLIMATE,
+    HP_TYPE_SWITCH,
+    HP_TYPE_OPENTHERM,
+    CONF_HEAT_PUMP_ENTITY,
+    CONF_HEAT_PUMP_CH_SWITCH,
+    CONF_HEAT_PUMP_MIN_TEMP,
+    CONF_HEAT_PUMP_MAX_TEMP,
+    CONF_HEAT_PUMP_COOLING,
+    DEFAULT_HEAT_PUMP_COOLING,
+    CONF_HEAT_PUMP_COOL_MIN_TEMP,
+    CONF_HEAT_PUMP_COOL_MAX_TEMP,
+    DEFAULT_HP_COOL_MIN_TEMP,
+    DEFAULT_HP_COOL_MAX_TEMP,
+    CONF_ZONE_SPLIT_CLIMATE,
+    CONF_ZONE_SPLIT_ROLE,
+    DEFAULT_SPLIT_ROLE,
+    CONF_ZONE_SPLIT_SOLAR_PRIORITY,
+    DEFAULT_SPLIT_SOLAR_PRIORITY,
+    CONF_ZONE_SPLIT_QUICK_BOOST,
+    DEFAULT_SPLIT_QUICK_BOOST,
+    CONF_ZONE_SPLIT_BOOST_DELTA,
+    DEFAULT_SPLIT_BOOST_DELTA,
+    CONF_ZONE_SPLIT_SENSOR_INJECTION,
+    DEFAULT_SPLIT_SENSOR_INJECTION,
+    CONF_ENERGY_MANAGEMENT_ENABLED,
+    CONF_SOLAR_POWER_SENSOR,
+    CONF_GRID_EXPORT_SENSOR,
+    CONF_BATTERY_SOC_SENSOR,
+    CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY,
+    CONF_SOLAR_EXPORT_THRESHOLD,
+    DEFAULT_SOLAR_EXPORT_THRESHOLD,
+    CONF_BATTERY_MIN_RESERVE_SOC,
+    DEFAULT_BATTERY_MIN_RESERVE_SOC,
+    CONF_BATTERY_POWER_SENSOR,
+    CONF_SOLAR_FORECAST_SENSOR,
+    CONF_SOLAR_IRRADIANCE_SENSOR,
+    CONF_BATTERY_MAX_DISCHARGE_TIME,
+    DEFAULT_BATTERY_MAX_DISCHARGE_TIME,
+    CONF_BATTERY_POWER_INVERTED,
+    DEFAULT_BATTERY_POWER_INVERTED,
+    CONF_GRID_EXPORT_INVERTED,
+    DEFAULT_GRID_EXPORT_INVERTED,
+    CONF_SOLAR_MIN_RUN_TIME,
+    DEFAULT_SOLAR_MIN_RUN_TIME,
+    CONF_SOLAR_OVERHEAT_OFFSET,
+    DEFAULT_SOLAR_OVERHEAT_OFFSET,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+from .validators import (
+    validate_opentherm_temps,
+    validate_zone_input,
+    validate_geofencing,
+    validate_plants_selection,
+    validate_heat_pump_temps,
+    validate_heat_pump_cool_temps,
+)
 from ..plant_diagnostics.anomalies import find_suggested_dhw_sensor
-
-from .validators import validate_opentherm_temps, validate_zone_input, validate_geofencing
 from .schemas import *
-from .helpers import _get_switch_entities, _get_climate_entities, _get_binary_sensor_entities, _get_temperature_sensor_entities, _remove_entity_from_registry, flatten_zone_user_input, flatten_opentherm_user_input, parse_trv_calibration_input
-
-
+from .helpers import (
+    _get_switch_entities,
+    _get_climate_entities,
+    _get_binary_sensor_entities,
+    _get_temperature_sensor_entities,
+    _remove_entity_from_registry,
+    flatten_zone_user_input,
+    flatten_opentherm_user_input,
+    parse_trv_calibration_input,
+)
 from .options_flow import MultizoneOptionsFlow
+
 
 class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Multizone Thermostat."""
@@ -96,11 +167,14 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         """Initialize."""
+        self._enable_gas: bool = True
+        self._enable_hp: bool = False
         self._boiler_mode: str = MODE_RELAY
         self._boiler_switch: str | None = None
         self._opentherm_entity: str | None = None
         self._opentherm_min_temp: float = 35.0
         self._opentherm_max_temp: float = 75.0
+        self._has_mixing_valve: bool = DEFAULT_HAS_MIXING_VALVE
         self._opentherm_ch_switch: str | None = None
         self._dhw_active_sensor: str | None = None
         self._opentherm_flow_temp_sensor: str | None = None
@@ -109,6 +183,32 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._opentherm_modulation_sensor: str | None = None
         self._opentherm_flame_sensor: str | None = None
         self._opentherm_fault_sensor: str | None = None
+        # Heat pump
+        self._hp_type: str = HP_TYPE_CLIMATE
+        self._hp_entity: str | None = None
+        self._hp_min_temp: float = 25.0
+        self._hp_max_temp: float = 55.0
+        self._hp_ch_switch: str | None = None
+        self._hp_cooling: bool = DEFAULT_HEAT_PUMP_COOLING
+        self._hp_cool_min_temp: float = DEFAULT_HP_COOL_MIN_TEMP
+        self._hp_cool_max_temp: float = DEFAULT_HP_COOL_MAX_TEMP
+        # Energy management
+        self._energy_management_enabled: bool = False
+        self._solar_power_sensor: str | None = None
+        self._grid_export_sensor: str | None = None
+        self._battery_soc_sensor: str | None = None
+        self._external_solar_override_entity: str | None = None
+        self._solar_export_threshold: float = DEFAULT_SOLAR_EXPORT_THRESHOLD
+        self._battery_min_reserve_soc: float = DEFAULT_BATTERY_MIN_RESERVE_SOC
+        self._battery_power_sensor: str | None = None
+        self._solar_forecast_sensor: str | None = None
+        self._solar_irradiance_sensor: str | None = None
+        self._battery_max_discharge_time: float = DEFAULT_BATTERY_MAX_DISCHARGE_TIME
+        self._battery_power_inverted: bool = DEFAULT_BATTERY_POWER_INVERTED
+        self._grid_export_inverted: bool = DEFAULT_GRID_EXPORT_INVERTED
+        self._solar_min_run_time: float = DEFAULT_SOLAR_MIN_RUN_TIME
+        self._solar_overheat_offset: float = DEFAULT_SOLAR_OVERHEAT_OFFSET
+        # Zones & extras
         self._zones: list[dict] = []
         self._geofencing_enabled: bool = True
         self._presence_sensor: str | None = None
@@ -119,10 +219,50 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
-        """Step 1: Select boiler mode."""
+        """Step 1: Select Central Heating Plants (Gas and/or Heat Pump)."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
 
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if CONF_BOILER_MODE in user_input and CONF_ENABLE_GAS_HEATER not in user_input:
+                # Direct backward compatibility with boiler mode
+                self._enable_gas = True
+                self._enable_hp = False
+                self._boiler_mode = user_input[CONF_BOILER_MODE]
+                if self._boiler_mode == MODE_RELAY:
+                    return await self.async_step_boiler_relay()
+                elif self._boiler_mode == MODE_OPENTHERM:
+                    return await self.async_step_boiler_opentherm()
+                else:
+                    self._boiler_switch = None
+                    self._opentherm_entity = None
+                    return await self.async_step_add_zone()
+
+            self._enable_gas = user_input.get(CONF_ENABLE_GAS_HEATER, True)
+            self._enable_hp = user_input.get(CONF_ENABLE_HEAT_PUMP, False)
+            errors.update(validate_plants_selection(self._enable_gas, self._enable_hp))
+            if not errors:
+                if self._enable_gas:
+                    return await self.async_step_boiler_mode()
+                elif self._enable_hp:
+                    return await self.async_step_heat_pump()
+                else:
+                    self._boiler_mode = MODE_CENTRAL
+                    self._boiler_switch = None
+                    return await self.async_step_add_zone()
+
+        schema = get_plants_selection_schema(self._enable_gas, self._enable_hp)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            errors=errors,
+        )
+
+    async def async_step_boiler_mode(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Select gas boiler mode (Relay vs OpenTherm)."""
         if user_input is not None:
             self._boiler_mode = user_input[CONF_BOILER_MODE]
             if self._boiler_mode == MODE_RELAY:
@@ -132,19 +272,20 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 self._boiler_switch = None
                 self._opentherm_entity = None
+                if self._enable_hp:
+                    return await self.async_step_heat_pump()
                 return await self.async_step_add_zone()
 
         schema = get_boiler_mode_schema()
-
         return self.async_show_form(
-            step_id="user",
+            step_id="boiler_mode",
             data_schema=schema,
         )
 
     async def async_step_boiler_relay(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
-        """Step 1a: Select boiler relay."""
+        """Step: Select boiler relay."""
         errors: dict[str, str] = {}
         switches = _get_switch_entities(self.hass)
 
@@ -154,10 +295,13 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._boiler_switch = user_input[CONF_BOILER_SWITCH]
             self._dhw_active_sensor = user_input.get(CONF_DHW_ACTIVE_SENSOR) or None
+            self._has_mixing_valve = user_input.get(CONF_HAS_MIXING_VALVE, DEFAULT_HAS_MIXING_VALVE)
+            if self._enable_hp:
+                return await self.async_step_heat_pump()
             return await self.async_step_add_zone()
 
         suggested_dhw = self._dhw_active_sensor or find_suggested_dhw_sensor(self.hass)
-        schema = get_boiler_relay_schema(suggested_dhw)
+        schema = get_boiler_relay_schema(suggested_dhw, self._has_mixing_valve)
         return self.async_show_form(
             step_id="boiler_relay",
             data_schema=schema,
@@ -169,7 +313,7 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_boiler_opentherm(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
-        """Step 1b: Select OpenTherm entity."""
+        """Step: Select OpenTherm entity."""
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input = flatten_opentherm_user_input(user_input)
@@ -184,13 +328,17 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._opentherm_modulation_sensor = user_input.get(CONF_OPENTHERM_MODULATION_SENSOR) or None
             self._opentherm_flame_sensor = user_input.get(CONF_OPENTHERM_FLAME_SENSOR) or None
             self._opentherm_fault_sensor = user_input.get(CONF_OPENTHERM_FAULT_SENSOR) or None
+            self._has_mixing_valve = user_input.get(CONF_HAS_MIXING_VALVE, DEFAULT_HAS_MIXING_VALVE)
             errors.update(validate_opentherm_temps(self._opentherm_min_temp, self._opentherm_max_temp))
             if not errors:
+                if self._enable_hp:
+                    return await self.async_step_heat_pump()
                 return await self.async_step_add_zone()
 
         suggested_dhw = self._dhw_active_sensor or find_suggested_dhw_sensor(self.hass, self._opentherm_entity)
         schema = get_boiler_opentherm_schema(
             dhw_active_sensor=suggested_dhw,
+            has_mixing_valve=self._has_mixing_valve,
             opentherm_flow_temp_sensor=self._opentherm_flow_temp_sensor,
             opentherm_return_temp_sensor=self._opentherm_return_temp_sensor,
             opentherm_pressure_sensor=self._opentherm_pressure_sensor,
@@ -200,6 +348,43 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(
             step_id="boiler_opentherm",
+            data_schema=schema,
+            errors=errors,
+        )
+
+    async def async_step_heat_pump(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Step: Configure Heat Pump (PDC)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._hp_type = user_input[CONF_HEAT_PUMP_TYPE]
+            self._hp_entity = user_input[CONF_HEAT_PUMP_ENTITY]
+            self._hp_min_temp = user_input.get(CONF_HEAT_PUMP_MIN_TEMP, 25.0)
+            self._hp_max_temp = user_input.get(CONF_HEAT_PUMP_MAX_TEMP, 55.0)
+            self._hp_ch_switch = user_input.get(CONF_HEAT_PUMP_CH_SWITCH) or None
+            self._hp_cooling = user_input.get(CONF_HEAT_PUMP_COOLING, DEFAULT_HEAT_PUMP_COOLING)
+            self._hp_cool_min_temp = user_input.get(CONF_HEAT_PUMP_COOL_MIN_TEMP, DEFAULT_HP_COOL_MIN_TEMP)
+            self._hp_cool_max_temp = user_input.get(CONF_HEAT_PUMP_COOL_MAX_TEMP, DEFAULT_HP_COOL_MAX_TEMP)
+            self._has_mixing_valve = user_input.get(CONF_HAS_MIXING_VALVE, self._has_mixing_valve)
+            errors.update(validate_heat_pump_temps(self._hp_min_temp, self._hp_max_temp))
+            if self._hp_cooling:
+                errors.update(validate_heat_pump_cool_temps(self._hp_cool_min_temp, self._hp_cool_max_temp))
+            if not errors:
+                return await self.async_step_add_zone()
+
+        schema = get_heat_pump_schema(
+            self._hp_type,
+            self._hp_entity,
+            self._hp_min_temp,
+            self._hp_max_temp,
+            self._hp_ch_switch,
+            self._hp_cooling,
+            self._hp_cool_min_temp,
+            self._hp_cool_max_temp,
+        )
+        return self.async_show_form(
+            step_id="heat_pump",
             data_schema=schema,
             errors=errors,
         )
@@ -214,14 +399,31 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             user_input = flatten_zone_user_input(user_input)
             zone_name = user_input[CONF_ZONE_NAME].strip()
+            zone_role = get_zone_role(user_input)
+            temp_sensor = user_input.get(CONF_ZONE_TEMP_SENSOR)
             climates = user_input.get(CONF_ZONE_CLIMATES, [])
             switches = user_input.get(CONF_ZONE_SWITCHES, [])
             valves = user_input.get(CONF_ZONE_VALVES, [])
+            split_climate = user_input.get(CONF_ZONE_SPLIT_CLIMATE)
+            if split_climate == "none":
+                split_climate = None
             
-            errors.update(validate_zone_input(zone_name, climates, switches, already_added, valves=valves))
+            errors.update(
+                validate_zone_input(
+                    zone_name,
+                    climates,
+                    switches,
+                    already_added,
+                    valves=valves,
+                    split_climate=split_climate,
+                    zone_role=zone_role,
+                    temp_sensor=temp_sensor,
+                )
+            )
             if not errors:
                 zone_data = {
                     CONF_ZONE_NAME: zone_name,
+                    CONF_ZONE_ROLE: zone_role,
                     CONF_ZONE_CLIMATES: climates,
                     CONF_ZONE_SWITCHES: switches,
                     CONF_ZONE_INVERT_SWITCH: bool(user_input.get(CONF_ZONE_INVERT_SWITCH, DEFAULT_ZONE_INVERT_SWITCH)),
@@ -242,18 +444,29 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_ZONE_TRV_CONTROL_MODE: user_input.get(CONF_ZONE_TRV_CONTROL_MODE, DEFAULT_TRV_CONTROL_MODE),
                     CONF_ZONE_TRV_OPEN_BOOST: float(user_input.get(CONF_ZONE_TRV_OPEN_BOOST, DEFAULT_TRV_OPEN_BOOST)),
                     CONF_ZONE_TRV_CLOSE_OFFSET: float(user_input.get(CONF_ZONE_TRV_CLOSE_OFFSET, DEFAULT_TRV_CLOSE_OFFSET)),
+                    CONF_ZONE_EMITTER_TYPE: user_input.get(CONF_ZONE_EMITTER_TYPE, DEFAULT_ZONE_EMITTER_TYPE),
+                    # Phase 11 Split Settings
+                    CONF_ZONE_SPLIT_CLIMATE: split_climate,
+                    CONF_ZONE_SPLIT_ROLE: user_input.get(CONF_ZONE_SPLIT_ROLE, DEFAULT_SPLIT_ROLE),
+                    CONF_ZONE_SPLIT_SOLAR_PRIORITY: user_input.get(CONF_ZONE_SPLIT_SOLAR_PRIORITY, DEFAULT_SPLIT_SOLAR_PRIORITY),
+                    CONF_ZONE_SPLIT_QUICK_BOOST: user_input.get(CONF_ZONE_SPLIT_QUICK_BOOST, DEFAULT_SPLIT_QUICK_BOOST),
+                    CONF_ZONE_SPLIT_BOOST_DELTA: float(user_input.get(CONF_ZONE_SPLIT_BOOST_DELTA, DEFAULT_SPLIT_BOOST_DELTA)),
+                    CONF_ZONE_SPLIT_SENSOR_INJECTION: user_input.get(CONF_ZONE_SPLIT_SENSOR_INJECTION, DEFAULT_SPLIT_SENSOR_INJECTION),
                 }
                 
                 if user_input.get(CONF_ZONE_TEMP_SENSOR) and user_input[CONF_ZONE_TEMP_SENSOR] != "none":
                     zone_data[CONF_ZONE_TEMP_SENSOR] = user_input[CONF_ZONE_TEMP_SENSOR]
-                    
+
+                if user_input.get(CONF_ZONE_HUMIDITY_SENSOR) and user_input[CONF_ZONE_HUMIDITY_SENSOR] != "none":
+                    zone_data[CONF_ZONE_HUMIDITY_SENSOR] = user_input[CONF_ZONE_HUMIDITY_SENSOR]
+
                 if user_input.get(CONF_ZONE_WINDOW_SENSOR) and user_input[CONF_ZONE_WINDOW_SENSOR] != "none":
                     zone_data[CONF_ZONE_WINDOW_SENSOR] = user_input[CONF_ZONE_WINDOW_SENSOR]
                     
                 self._current_zone_data = zone_data
                 
                 # If they added an external temp sensor AND there are TRVs, ask for calibration entities
-                if CONF_ZONE_TEMP_SENSOR in zone_data and climates:
+                if zone_role != ZONE_ROLE_DIAGNOSTIC and CONF_ZONE_TEMP_SENSOR in zone_data and climates:
                     return await self.async_step_trv_calibration()
                 
                 self._zones.append(zone_data)
@@ -261,7 +474,6 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self.async_step_another_zone()
 
         schema = get_add_zone_schema()
-
         zones_added = len(self._zones)
         return self.async_show_form(
             step_id="add_zone",
@@ -306,7 +518,6 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self.async_step_calendar()
 
         schema = get_another_zone_schema()
-
         return self.async_show_form(
             step_id="another_zone",
             data_schema=schema,
@@ -328,7 +539,6 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_weather()
 
         schema = get_calendar_schema()
-
         return self.async_show_form(
             step_id="calendar",
             data_schema=schema,
@@ -348,7 +558,6 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         sensor_options.update(temp_sensors)
 
         schema = get_weather_schema(sensor_options)
-
         return self.async_show_form(
             step_id="weather",
             data_schema=schema,
@@ -359,24 +568,67 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.FlowResult:
         """Step: Geofencing Setup."""
         errors: dict[str, str] = {}
-        
         if user_input is not None:
             self._geofencing_enabled = user_input.get(CONF_GEOFENCING_ENABLED, True)
             if self._geofencing_enabled:
                 self._presence_sensor = user_input.get(CONF_PRESENCE_SENSOR)
                 errors.update(validate_geofencing(self._geofencing_enabled, self._presence_sensor))
                 if not errors:
-                    return await self.async_step_confirm()
+                    return await self.async_step_energy_management()
             else:
                 self._presence_sensor = None
-                return await self.async_step_confirm()
+                return await self.async_step_energy_management()
 
         schema = get_geofencing_schema()
-
         return self.async_show_form(
             step_id="geofencing",
             data_schema=schema,
             errors=errors,
+        )
+
+    async def async_step_energy_management(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Step: Energy & Solar Surplus Setup (Phase 11)."""
+        if user_input is not None:
+            self._energy_management_enabled = user_input.get(CONF_ENERGY_MANAGEMENT_ENABLED, False)
+            if self._energy_management_enabled:
+                self._solar_power_sensor = user_input.get(CONF_SOLAR_POWER_SENSOR)
+                self._grid_export_sensor = user_input.get(CONF_GRID_EXPORT_SENSOR)
+                self._battery_soc_sensor = user_input.get(CONF_BATTERY_SOC_SENSOR)
+                self._external_solar_override_entity = user_input.get(CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY)
+                self._solar_export_threshold = float(user_input.get(CONF_SOLAR_EXPORT_THRESHOLD, DEFAULT_SOLAR_EXPORT_THRESHOLD))
+                self._battery_min_reserve_soc = float(user_input.get(CONF_BATTERY_MIN_RESERVE_SOC, DEFAULT_BATTERY_MIN_RESERVE_SOC))
+                self._battery_power_sensor = user_input.get(CONF_BATTERY_POWER_SENSOR)
+                self._solar_forecast_sensor = user_input.get(CONF_SOLAR_FORECAST_SENSOR)
+                self._solar_irradiance_sensor = user_input.get(CONF_SOLAR_IRRADIANCE_SENSOR)
+                self._battery_max_discharge_time = float(user_input.get(CONF_BATTERY_MAX_DISCHARGE_TIME, DEFAULT_BATTERY_MAX_DISCHARGE_TIME))
+                self._battery_power_inverted = bool(user_input.get(CONF_BATTERY_POWER_INVERTED, DEFAULT_BATTERY_POWER_INVERTED))
+                self._grid_export_inverted = bool(user_input.get(CONF_GRID_EXPORT_INVERTED, DEFAULT_GRID_EXPORT_INVERTED))
+                self._solar_min_run_time = float(user_input.get(CONF_SOLAR_MIN_RUN_TIME, DEFAULT_SOLAR_MIN_RUN_TIME))
+                self._solar_overheat_offset = float(user_input.get(CONF_SOLAR_OVERHEAT_OFFSET, DEFAULT_SOLAR_OVERHEAT_OFFSET))
+            return await self.async_step_confirm()
+
+        schema = get_energy_management_schema(
+            enabled=self._energy_management_enabled,
+            solar_power_sensor=self._solar_power_sensor,
+            grid_export_sensor=self._grid_export_sensor,
+            battery_soc_sensor=self._battery_soc_sensor,
+            battery_power_sensor=self._battery_power_sensor,
+            solar_forecast_sensor=self._solar_forecast_sensor,
+            solar_irradiance_sensor=self._solar_irradiance_sensor,
+            external_override_entity=self._external_solar_override_entity,
+            export_threshold=self._solar_export_threshold,
+            min_reserve_soc=self._battery_min_reserve_soc,
+            solar_min_run_time=self._solar_min_run_time,
+            solar_overheat_offset=self._solar_overheat_offset,
+            battery_max_discharge_time=self._battery_max_discharge_time,
+            battery_power_inverted=self._battery_power_inverted,
+            grid_export_inverted=self._grid_export_inverted,
+        )
+        return self.async_show_form(
+            step_id="energy_management",
+            data_schema=schema,
         )
 
     async def async_step_confirm(
@@ -387,60 +639,96 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_zones_configured")
 
         if user_input is not None:
-            if self._boiler_mode == MODE_RELAY:
-                data = {
-                    CONF_BOILER_MODE: self._boiler_mode,
-                    CONF_BOILER_SWITCH: self._boiler_switch,
-                    CONF_ZONES: self._zones,
-                    CONF_GEOFENCING_ENABLED: self._geofencing_enabled,
-                }
-            elif self._boiler_mode == MODE_OPENTHERM:
-                data = {
-                    CONF_BOILER_MODE: self._boiler_mode,
-                    CONF_OPENTHERM_ENTITY: self._opentherm_entity,
-                    CONF_OPENTHERM_MIN_TEMP: self._opentherm_min_temp,
-                    CONF_OPENTHERM_MAX_TEMP: self._opentherm_max_temp,
-                    CONF_ZONES: self._zones,
-                    CONF_GEOFENCING_ENABLED: self._geofencing_enabled,
-                }
-                if self._opentherm_ch_switch:
-                    data[CONF_OPENTHERM_CH_SWITCH] = self._opentherm_ch_switch
-                for key, val in (
-                    (CONF_OPENTHERM_FLOW_TEMP_SENSOR, self._opentherm_flow_temp_sensor),
-                    (CONF_OPENTHERM_RETURN_TEMP_SENSOR, self._opentherm_return_temp_sensor),
-                    (CONF_OPENTHERM_PRESSURE_SENSOR, self._opentherm_pressure_sensor),
-                    (CONF_OPENTHERM_MODULATION_SENSOR, self._opentherm_modulation_sensor),
-                    (CONF_OPENTHERM_FLAME_SENSOR, self._opentherm_flame_sensor),
-                    (CONF_OPENTHERM_FAULT_SENSOR, self._opentherm_fault_sensor),
-                ):
-                    if val:
-                        data[key] = val
-            else:
-                data = {
-                    CONF_BOILER_MODE: self._boiler_mode,
-                    CONF_ZONES: self._zones,
-                    CONF_GEOFENCING_ENABLED: self._geofencing_enabled,
-                }
-            if self._dhw_active_sensor:
-                data[CONF_DHW_ACTIVE_SENSOR] = self._dhw_active_sensor
+            data: dict[str, Any] = {
+                CONF_HAS_MIXING_VALVE: self._has_mixing_valve,
+                CONF_ENABLE_GAS_HEATER: self._enable_gas,
+                CONF_ENABLE_HEAT_PUMP: self._enable_hp,
+                CONF_ZONES: self._zones,
+                CONF_GEOFENCING_ENABLED: self._geofencing_enabled,
+            }
+            if self._enable_gas:
+                data[CONF_BOILER_MODE] = self._boiler_mode
+                if self._boiler_mode == MODE_RELAY:
+                    data[CONF_BOILER_SWITCH] = self._boiler_switch
+                elif self._boiler_mode == MODE_OPENTHERM:
+                    data[CONF_OPENTHERM_ENTITY] = self._opentherm_entity
+                    data[CONF_OPENTHERM_MIN_TEMP] = self._opentherm_min_temp
+                    data[CONF_OPENTHERM_MAX_TEMP] = self._opentherm_max_temp
+                    if self._opentherm_ch_switch:
+                        data[CONF_OPENTHERM_CH_SWITCH] = self._opentherm_ch_switch
+                    for key, val in (
+                        (CONF_OPENTHERM_FLOW_TEMP_SENSOR, self._opentherm_flow_temp_sensor),
+                        (CONF_OPENTHERM_RETURN_TEMP_SENSOR, self._opentherm_return_temp_sensor),
+                        (CONF_OPENTHERM_PRESSURE_SENSOR, self._opentherm_pressure_sensor),
+                        (CONF_OPENTHERM_MODULATION_SENSOR, self._opentherm_modulation_sensor),
+                        (CONF_OPENTHERM_FLAME_SENSOR, self._opentherm_flame_sensor),
+                        (CONF_OPENTHERM_FAULT_SENSOR, self._opentherm_fault_sensor),
+                    ):
+                        if val:
+                            data[key] = val
+                if self._dhw_active_sensor:
+                    data[CONF_DHW_ACTIVE_SENSOR] = self._dhw_active_sensor
+            elif not self._enable_hp:
+                data[CONF_BOILER_MODE] = MODE_CENTRAL
+            if self._enable_hp:
+                data[CONF_HEAT_PUMP_TYPE] = self._hp_type
+                data[CONF_HEAT_PUMP_ENTITY] = self._hp_entity
+                data[CONF_HEAT_PUMP_MIN_TEMP] = self._hp_min_temp
+                data[CONF_HEAT_PUMP_MAX_TEMP] = self._hp_max_temp
+                data[CONF_HEAT_PUMP_COOLING] = self._hp_cooling
+                data[CONF_HEAT_PUMP_COOL_MIN_TEMP] = self._hp_cool_min_temp
+                data[CONF_HEAT_PUMP_COOL_MAX_TEMP] = self._hp_cool_max_temp
+                if self._hp_ch_switch:
+                    data[CONF_HEAT_PUMP_CH_SWITCH] = self._hp_ch_switch
             if self._geofencing_enabled and self._presence_sensor:
                 data[CONF_PRESENCE_SENSOR] = self._presence_sensor
             if self._weather_sensor:
                 data[CONF_WEATHER_SENSOR] = self._weather_sensor
             if self._global_calendar:
                 data[CONF_GLOBAL_CALENDAR] = self._global_calendar
+            if self._energy_management_enabled:
+                data[CONF_ENERGY_MANAGEMENT_ENABLED] = True
+                if self._solar_power_sensor:
+                    data[CONF_SOLAR_POWER_SENSOR] = self._solar_power_sensor
+                if self._grid_export_sensor:
+                    data[CONF_GRID_EXPORT_SENSOR] = self._grid_export_sensor
+                if self._battery_soc_sensor:
+                    data[CONF_BATTERY_SOC_SENSOR] = self._battery_soc_sensor
+                if self._battery_power_sensor:
+                    data[CONF_BATTERY_POWER_SENSOR] = self._battery_power_sensor
+                if self._solar_forecast_sensor:
+                    data[CONF_SOLAR_FORECAST_SENSOR] = self._solar_forecast_sensor
+                if self._solar_irradiance_sensor:
+                    data[CONF_SOLAR_IRRADIANCE_SENSOR] = self._solar_irradiance_sensor
+                if self._external_solar_override_entity:
+                    data[CONF_EXTERNAL_SOLAR_OVERRIDE_ENTITY] = self._external_solar_override_entity
+                data[CONF_SOLAR_EXPORT_THRESHOLD] = self._solar_export_threshold
+                data[CONF_BATTERY_MIN_RESERVE_SOC] = self._battery_min_reserve_soc
+                data[CONF_BATTERY_MAX_DISCHARGE_TIME] = self._battery_max_discharge_time
+                data[CONF_BATTERY_POWER_INVERTED] = self._battery_power_inverted
+                data[CONF_GRID_EXPORT_INVERTED] = self._grid_export_inverted
+                data[CONF_SOLAR_MIN_RUN_TIME] = self._solar_min_run_time
+                data[CONF_SOLAR_OVERHEAT_OFFSET] = self._solar_overheat_offset
+
             return self.async_create_entry(
                 title="Multizone Thermostat",
                 data=data,
             )
 
         schema = get_confirm_schema()
+        plant_desc = []
+        if self._enable_gas:
+            plant_desc.append(f"Gas: {self._boiler_switch or self._opentherm_entity or ('Centralized' if self._boiler_mode in (MODE_CENTRAL, MODE_NONE) else 'N/A')}")
+        if self._enable_hp:
+            plant_desc.append(f"Heat Pump: {self._hp_entity or 'N/A'} ({self._hp_type})")
+        if not self._enable_gas and not self._enable_hp:
+            plant_desc.append("Centralized Heating (Condominio)")
 
         return self.async_show_form(
             step_id="confirm",
             data_schema=schema,
             description_placeholders={
-                "boiler_switch": self._boiler_switch or self._opentherm_entity or ("Centralized Heating" if self._boiler_mode in (MODE_CENTRAL, MODE_NONE) else "N/A"),
+                "boiler_switch": ", ".join(plant_desc) if plant_desc else "N/A",
                 "zones_count": str(len(self._zones)),
                 "zones_list": "\n".join(
                     f"- {z.get(CONF_ZONE_NAME, 'Unnamed Zone')}"
@@ -456,5 +744,3 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.OptionsFlow:
         """Get options flow."""
         return MultizoneOptionsFlow()
-
-

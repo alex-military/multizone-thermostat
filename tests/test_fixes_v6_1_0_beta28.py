@@ -1,4 +1,4 @@
-"""Regression tests for v6.0.31 PID overshoot unwind & OpenTherm fault filter fixes."""
+"""Regression tests for v6.1.0-beta.28 PID overshoot unwind & OpenTherm fault filter fixes."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -13,9 +13,12 @@ from custom_components.multizone_thermostat.plant_diagnostics.anomalies import g
 def test_pid_positive_integral_unwinds_during_slight_overshoot():
     """Verify positive steady-state integral unwinds cleanly to 0 during +0.1C overshoot even when P+I <= 0."""
     pid = PID(kp=30.0, ki=0.005, kd=0.0, out_min=0.0, out_max=100.0)
+    # Seed initial state at setpoint 19.4 with steady-state integral = 1.4%
     pid.calc(19.4, 19.4, input_time=1000.0, last_input_time=None)
     pid.integral = 1.4
 
+    # Temperature rises to 19.5 (+0.1C overshoot): P = -3.0%, I = +1.4%, pre_output = -1.6% <= 0
+    # Over 30 min (6 steps x 300s), delta_i = 0.005 * (-0.1) * 300 = -0.15% per step -> must unwind to 0.0
     for step in range(1, 15):
         t = 1000.0 + step * 300.0
         out, _ = pid.calc(19.5, 19.4, input_time=t, last_input_time=t - 300.0)
@@ -23,9 +26,11 @@ def test_pid_positive_integral_unwinds_during_slight_overshoot():
 
     assert pid.integral == pytest.approx(0.0)
 
+    # Returning back to exact setpoint 19.4 must output 0.0% (not jump back to 1.4%)
     out_return, _ = pid.calc(19.4, 19.4, input_time=1000.0 + 15 * 300.0, last_input_time=1000.0 + 14 * 300.0)
     assert out_return == pytest.approx(0.0)
 
+    # Verify upper saturation anti-windup still blocks positive growth when pre_output >= out_max
     pid_sat = PID(kp=120.0, ki=0.1, kd=0.0, out_min=0.0, out_max=100.0)
     pid_sat.calc(19.0, 20.0, input_time=100.0, last_input_time=None)
     pid_sat.integral = 10.0
@@ -67,6 +72,7 @@ def test_opentherm_empty_and_benign_fault_states_do_not_trigger_alarm():
         assert diag["fault_active"] is False, f"False fault triggered for state={benign!r}"
         assert diag["fault_code"] is None
 
+    # Real fault code still triggers properly
     hass = MagicMock()
     states_map = {
         "climate.boiler_ot": SimpleNamespace(state="heat", attributes={"current_temperature": 40.0}),

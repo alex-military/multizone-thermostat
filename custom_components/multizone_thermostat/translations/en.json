@@ -2,10 +2,11 @@
   "config": {
     "step": {
       "user": {
-        "title": "Multizone Thermostat — Boiler Mode",
-        "description": "Select how you want to control your central heating system (Relay ON/OFF, OpenTherm Modulating or Centralized / No Boiler).",
+        "title": "Multizone Thermostat — Central Heating Plants",
+        "description": "Select the central heating generators available on your system.",
         "data": {
-          "boiler_mode": "Boiler Control Mode"
+          "enable_gas_heater": "Gas / Combustion Boiler",
+          "enable_heat_pump": "Electric Heat Pump (PDC)"
         }
       },
       "weather": {
@@ -30,8 +31,11 @@
           "temp_sensor": "Zone Temperature Sensor",
           "target_temperature": "Base Target Temperature",
           "target_temp_step": "Setpoint Temperature Step",
+          "emitter_type": "Emitter Type",
+          "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
-          "invert_valve": "Invert valve position (Normally Open / Inverted action)"
+          "invert_valve": "Invert valve position (Normally Open / Inverted action)",
+          "zone_role": "Zone Role"
         },
         "sections": {
           "trv_settings": {
@@ -74,18 +78,34 @@
               "allow_passive_heat": "Allow Passive Heat (Fancoil without valve / Mezzanine)",
               "weight": "Zone Thermal Weight (Area / Emitter Power)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
           "name": "A friendly name for this zone (pre-filled from climate entity name)",
           "temp_sensor": "Zone primary ambient temperature sensor",
           "target_temperature": "Default setpoint target for this zone",
-          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)"
+          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
+          "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
         }
       },
       "trv_calibration": {
         "title": "TRV Temperature Feed & Calibration",
-        "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used."
+        "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used.",
+        "data": {}
       },
       "another_zone": {
         "title": "Add Another Zone?",
@@ -104,7 +124,8 @@
       },
       "confirm": {
         "title": "Confirm Configuration",
-        "description": "Ready to set up Multizone Thermostat.\n\n**Zones ({zones_count}):**\n{zones_list}\n\nClick Submit to create the integration."
+        "description": "Ready to set up Multizone Thermostat.\n\n**Zones ({zones_count}):**\n{zones_list}\n\nClick Submit to create the integration.",
+        "data": {}
       },
       "boiler_relay": {
         "title": "Boiler Relay Setup",
@@ -126,7 +147,8 @@
           "opentherm_min_temp": "Minimum Water Temperature (°C)",
           "opentherm_max_temp": "Maximum Water Temperature (°C)",
           "opentherm_ch_switch": "CH enable switch (optional)",
-          "dhw_active_sensor": "DHW Active Sensor (optional)"
+          "dhw_active_sensor": "DHW Active Sensor (optional)",
+          "has_mixing_valve": "Mixing valve present (for underfloor heating circuit)"
         },
         "data_description": {
           "dhw_active_sensor": "Sensor reporting active Domestic Hot Water production. If omitted, auto-discovery is used (EMS-ESP/OpenTherm)."
@@ -153,6 +175,49 @@
             }
           }
         }
+      },
+      "boiler_mode": {
+        "title": "Gas Boiler Mode",
+        "description": "Select how you want to control your gas boiler (Relay ON/OFF or OpenTherm Modulating).",
+        "data": {
+          "boiler_mode": "Boiler Control Mode"
+        }
+      },
+      "heat_pump": {
+        "title": "Central Heat Pump (PDC) Setup",
+        "description": "Configure your central hydronic heat pump entity and temperature limits.",
+        "data": {
+          "heat_pump_type": "Heat Pump Control Type",
+          "heat_pump_entity": "Heat Pump Entity",
+          "heat_pump_min_temp": "Minimum Flow Water Temperature (°C)",
+          "heat_pump_max_temp": "Maximum Flow Water Temperature (°C)",
+          "heat_pump_ch_switch": "Heating Enable Switch (Optional)",
+          "heat_pump_cooling": "Enable Cooling Mode",
+          "hp_cool_min_temp": "Minimum Cooling Water Temperature (°C)",
+          "hp_cool_max_temp": "Maximum Cooling Water Temperature (°C)",
+          "has_mixing_valve": "Mixing valve present (for underfloor heating circuit)"
+        }
+      },
+      "energy_management": {
+        "title": "Solar Self-Consumption & Energy Management",
+        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "data": {
+          "energy_management_enabled": "Enable Solar Energy Management",
+          "solar_power_sensor": "Solar Production Power Sensor (W)",
+          "grid_export_sensor": "Grid Export Power Sensor (W)",
+          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
+          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
+          "solar_export_threshold": "Surplus Export Threshold (W)",
+          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "solar_min_run_time": "Minimum Solar Run Time Anti-Chatter (minutes)",
+          "solar_overheat_offset": "Solar / EMHASS Thermal Storage Overheat Offset (+°C)",
+          "battery_power_sensor": "Battery Power Sensor (W, optional)",
+          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
+          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
+          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
+          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
+          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+        }
       }
     },
     "abort": {
@@ -166,7 +231,10 @@
       "presence_sensor_required": "A presence sensor is required when geofencing is enabled.",
       "invalid_temp_range": "Minimum temperature must be lower than maximum temperature.",
       "no_actuators_selected": "You must select at least one climate entity or switch for the zone.",
-      "zone_name_exists": "A zone with this name already exists."
+      "zone_name_exists": "A zone with this name already exists.",
+      "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
+      "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature.",
+      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone."
     }
   },
   "options": {
@@ -176,6 +244,17 @@
         "description": "Configured zones: **{zones_count}**\n\nWhat would you like to change?",
         "data": {
           "action": "Action"
+        },
+        "menu_options": {
+          "change_boiler": "Change boiler / plant mode",
+          "edit_heat_pump": "Edit Heat Pump (PDC)",
+          "edit_energy_management": "Edit Solar & Energy Management",
+          "add_zone": "Add a zone",
+          "edit_zone": "Edit a zone",
+          "remove_zone": "Remove a zone",
+          "edit_weather_comp": "Configure Outdoor Temperature Sensor",
+          "edit_geofencing": "Edit Geofencing Settings",
+          "edit_calendar": "Edit Global Calendar"
         }
       },
       "change_boiler": {
@@ -205,8 +284,11 @@
           "target_temperature": "Base Target Temperature",
           "target_temp_step": "Setpoint Temperature Step",
           "sensor_timeout_min": "Sensor Watchdog Timeout (minutes)",
+          "emitter_type": "Emitter Type",
+          "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
-          "invert_valve": "Invert valve position (Normally Open / Inverted action)"
+          "invert_valve": "Invert valve position (Normally Open / Inverted action)",
+          "zone_role": "Zone Role"
         },
         "sections": {
           "trv_settings": {
@@ -249,6 +331,18 @@
               "allow_passive_heat": "Allow Passive Heat (Fancoil without valve / Mezzanine)",
               "weight": "Zone Thermal Weight (Area / Emitter Power)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
@@ -258,7 +352,10 @@
           "sensor_timeout_min": "Max duration without updates before falling back to onboard TRV sensors / safety mode",
           "name": "A friendly name for this zone (pre-filled from climate entity name)",
           "trv_preset_sync": "Automatically sync preset mode when HVAC mode changes (for physical TRV valves)",
-          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)"
+          "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
+          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
         }
       },
       "remove_zone": {
@@ -276,8 +373,11 @@
           "temp_sensor": "Zone Temperature Sensor",
           "target_temperature": "Base Target Temperature",
           "target_temp_step": "Setpoint Temperature Step",
+          "emitter_type": "Emitter Type",
+          "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
-          "invert_valve": "Invert valve position (Normally Open / Inverted action)"
+          "invert_valve": "Invert valve position (Normally Open / Inverted action)",
+          "zone_role": "Zone Role"
         },
         "sections": {
           "trv_settings": {
@@ -320,10 +420,25 @@
               "allow_passive_heat": "Allow Passive Heat (Fancoil without valve / Mezzanine)",
               "weight": "Zone Thermal Weight (Area / Emitter Power)"
             }
+          },
+          "split_settings": {
+            "name": "Room Air Split Actuators",
+            "description": "Secondary direct-expansion split AC / Heat Pump unit for this room.",
+            "data": {
+              "split_climate_entity": "Split AC / Heat Pump Entity",
+              "split_role": "Operational Role",
+              "split_solar_priority": "Solar Priority (Prefer Split on PV Surplus)",
+              "split_quick_boost": "Thermal Shock / Quick Heat Boost",
+              "split_boost_delta": "Boost Delta-T Threshold (°C)",
+              "split_sensor_injection": "Inject Room Sensor (Bypass Ceiling Probe)"
+            }
           }
         },
         "data_description": {
-          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)"
+          "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
+          "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
+          "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
         }
       },
       "edit_geofencing": {
@@ -336,11 +451,13 @@
       },
       "trv_calibration_add": {
         "title": "TRV Temperature Feed & Calibration (Add)",
-        "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used."
+        "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used.",
+        "data": {}
       },
       "trv_calibration_edit": {
         "title": "TRV Temperature Feed & Calibration (Edit)",
-        "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used."
+        "description": "For each TRV in zone {zone_name}, select either a temperature offset entity (e.g. `local_temperature_calibration`) or an absolute external temperature input entity (e.g. `external_temperature_input`). Optionally, select the TRV's sensor source `select` entity (`...__sensor_select`, e.g. `temperature_sensor_select`) for automatic remote/local fallback. If left empty, Target Temperature Compensation will be used.",
+        "data": {}
       },
       "edit_weather_comp": {
         "title": "Outdoor Temperature Sensor (Weather Compensation)",
@@ -369,7 +486,8 @@
           "opentherm_min_temp": "Minimum Water Temperature (°C)",
           "opentherm_max_temp": "Maximum Water Temperature (°C)",
           "opentherm_ch_switch": "CH enable switch (optional)",
-          "dhw_active_sensor": "DHW Active Sensor (optional)"
+          "dhw_active_sensor": "DHW Active Sensor (optional)",
+          "has_mixing_valve": "Mixing valve present (for underfloor heating circuit)"
         },
         "data_description": {
           "dhw_active_sensor": "Sensor reporting active Domestic Hot Water production. If omitted, auto-discovery is used (EMS-ESP/OpenTherm)."
@@ -396,6 +514,48 @@
             }
           }
         }
+      },
+      "edit_energy_management": {
+        "title": "Solar Self-Consumption & Energy Management",
+        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "data": {
+          "energy_management_enabled": "Enable Solar Energy Management",
+          "solar_power_sensor": "Solar Production Power Sensor (W)",
+          "grid_export_sensor": "Grid Export Power Sensor (W)",
+          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
+          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
+          "solar_export_threshold": "Surplus Export Threshold (W)",
+          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "solar_min_run_time": "Minimum Solar Run Time Anti-Chatter (minutes)",
+          "solar_overheat_offset": "Solar / EMHASS Thermal Storage Overheat Offset (+°C)",
+          "battery_power_sensor": "Battery Power Sensor (W, optional)",
+          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
+          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
+          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
+          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
+          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+        }
+      },
+      "edit_heat_pump": {
+        "title": "Edit Central Heat Pump (PDC)",
+        "description": "Modify your central hydronic heat pump entity and temperature limits.",
+        "data": {
+          "enable_heat_pump": "Enable Central Heat Pump (PDC)",
+          "heat_pump_type": "Heat Pump Control Type",
+          "heat_pump_entity": "Heat Pump Entity",
+          "heat_pump_cooling": "Enable Cooling Mode",
+          "heat_pump_min_temp": "Minimum Flow Water Temperature (°C)",
+          "heat_pump_max_temp": "Maximum Flow Water Temperature (°C)",
+          "hp_cool_min_temp": "Minimum Cooling Water Temperature (°C)",
+          "hp_cool_max_temp": "Maximum Cooling Water Temperature (°C)",
+          "heat_pump_ch_switch": "Heating Enable Switch (Optional)",
+          "has_mixing_valve": "Mixing valve present (for underfloor heating circuit)"
+        }
+      },
+      "trv_calibration": {
+        "title": "TRV Configuration (Offset Sensor)",
+        "description": "Select the temperature offset (calibration) entities for each TRV in zone {zone_name}. These are usually `number` entities provided by your TRV integration (e.g. Better Thermostat, Z2M, ZHA). If left empty, we will use 'Target Temperature Compensation' (faking the target temp to match the external sensor).",
+        "data": {}
       }
     },
     "abort": {
@@ -403,20 +563,30 @@
       "no_climates_available": "All available climate entities are already configured as zones.",
       "no_temp_sensors_found": "No temperature sensors found in Home Assistant.",
       "no_switches_found": "No switch entities found in Home Assistant.",
-      "no_virtual_thermostats": "No virtual thermostats configured."
+      "no_virtual_thermostats": "No virtual thermostats configured.",
+      "zone_not_found": "Selected zone was not found."
     },
     "error": {
       "zone_name_required": "Zone name cannot be empty.",
       "presence_sensor_required": "A presence sensor is required when geofencing is enabled.",
       "invalid_temp_range": "Minimum temperature must be lower than maximum temperature.",
       "no_actuators_selected": "You must select at least one climate entity or switch for the zone.",
-      "zone_name_exists": "A zone with this name already exists."
+      "zone_name_exists": "A zone with this name already exists.",
+      "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature.",
+      "no_plants_selected": "You must select at least one plant generator (Gas boiler, Heat pump, or Split zone).",
+      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone."
     }
   },
   "entity": {
     "switch": {
       "master": {
         "name": "Heating Master"
+      },
+      "master_allow_split_heating": {
+        "name": "Allow Split Heating"
+      },
+      "master_allow_split_cooling": {
+        "name": "Allow Split Cooling"
       }
     },
     "select": {
@@ -437,6 +607,55 @@
           "weighted_average": "Weighted Average",
           "sum_capped": "Cumulative Sum (Capped 100%)"
         }
+      },
+      "master_heat_source_priority": {
+        "name": "Heat Source Priority",
+        "state": {
+          "auto": "Automatic (PV Surplus, Quick Boost & AI)",
+          "hybrid": "Manual Hybrid (Split where present, Gas for others)",
+          "combined": "Manual Combined (Gas + Split simultaneously)",
+          "gas_only": "Manual Gas Only (Blocks Split)",
+          "electric_only": "Manual Electric Only (Blocks Boiler)",
+          "gas_priority": "Gas Priority (Boiler primary, Heat Pump/Split secondary)",
+          "electric_priority": "Electric Priority (Heat Pump/Split primary, Boiler secondary)"
+        }
+      },
+      "master_operation_mode": {
+        "name": "Master Operation Mode",
+        "state": {
+          "heat": "Heating",
+          "cool": "Cooling"
+        }
+      },
+      "schedule_profile": {
+        "name": "Schedule Profile"
+      }
+    },
+    "sensor": {
+      "energy_class": {
+        "name": "Energy Class"
+      }
+    }
+  },
+  "selector": {
+    "action": {
+      "options": {
+        "change_boiler": "Change boiler / plant mode",
+        "edit_heat_pump": "Edit Heat Pump (PDC)",
+        "edit_energy_management": "Edit Solar & Energy Management",
+        "add_zone": "Add a zone",
+        "edit_zone": "Edit a zone",
+        "remove_zone": "Remove a zone",
+        "edit_weather_comp": "Configure Outdoor Temperature Sensor",
+        "edit_geofencing": "Edit Geofencing Settings",
+        "edit_calendar": "Edit Global Calendar"
+      }
+    },
+    "emitter_type": {
+      "options": {
+        "radiator": "Radiators",
+        "underfloor": "Underfloor Heating",
+        "fancoil": "Fan Coils"
       }
     }
   }

@@ -11,6 +11,8 @@ from custom_components.multizone_thermostat.const import (
     CONF_ZONE_NAME,
     CONF_ZONE_CLIMATES,
     CONF_ZONE_SWITCHES,
+    CONF_ENABLE_GAS_HEATER,
+    CONF_ENABLE_HEAT_PUMP,
     MODE_CENTRAL,
     MODE_RELAY,
     MODE_OPENTHERM,
@@ -56,13 +58,15 @@ async def test_centralized_boiler_backend():
 
 @pytest.mark.asyncio
 async def test_config_flow_centralized_mode():
-    """Verify that selecting Centralized mode in config flow skips boiler switch step."""
+    """Verify that selecting Centralized mode in config flow skips boiler steps."""
     hass = _mock_hass()
     flow = MultizoneConfigFlow()
     flow.hass = hass
 
     # Step user with Centralized mode
-    result = await flow.async_step_user({CONF_BOILER_MODE: MODE_CENTRAL})
+    result = await flow.async_step_user({
+        CONF_BOILER_MODE: MODE_CENTRAL,
+    })
     assert result["type"] == "form"
     assert result["step_id"] == "add_zone"
     assert flow._boiler_mode == MODE_CENTRAL
@@ -76,6 +80,8 @@ async def test_options_flow_change_to_centralized():
     entry = MagicMock()
     entry.entry_id = "test_entry"
     entry.data = {
+        CONF_ENABLE_GAS_HEATER: True,
+        CONF_ENABLE_HEAT_PUMP: False,
         CONF_BOILER_MODE: MODE_RELAY,
         CONF_BOILER_SWITCH: "switch.old_boiler",
         CONF_ZONES: [],
@@ -86,11 +92,16 @@ async def test_options_flow_change_to_centralized():
     flow.hass = hass
     flow.config_entry = entry
     flow._zones = []
+    flow._enable_gas = True
+    flow._enable_hp = False
     flow._boiler_mode = MODE_RELAY
     flow._boiler_switch = "switch.old_boiler"
 
-    # User changes boiler mode to Centralized
-    result = await flow.async_step_change_boiler({CONF_BOILER_MODE: MODE_CENTRAL})
+    # User changes to Centralized
+    result = await flow.async_step_change_boiler({
+        CONF_ENABLE_GAS_HEATER: True,
+        CONF_BOILER_MODE: MODE_CENTRAL,
+    })
     assert result["type"] == "create_entry"
     assert flow._boiler_mode == MODE_CENTRAL
     assert flow._boiler_switch == ""
@@ -110,6 +121,8 @@ async def test_coordinator_centralized_initialization():
     entry = MagicMock()
     entry.entry_id = "test_central_entry"
     entry.data = {
+        CONF_ENABLE_GAS_HEATER: False,
+        CONF_ENABLE_HEAT_PUMP: False,
         CONF_BOILER_MODE: MODE_CENTRAL,
         CONF_ZONES: [
             {
