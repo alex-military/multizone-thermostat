@@ -40,6 +40,7 @@ from ..const import (
     DEFAULT_HP_MIN_CYCLE_ON,
     DEFAULT_HP_MIN_CYCLE_OFF,
     SPLIT_ROLE_COOLING_ONLY,
+    get_climate_current_temperature,
     make_zone_entity_id,
 )
 
@@ -506,7 +507,7 @@ class CentralHeatPumpBackend(BoilerBackend):
                             c_obj = candidate
                             break
                 if c_obj is not None:
-                    cur_t = getattr(c_obj, "current_temperature", None)
+                    cur_t = get_climate_current_temperature(c_obj)
                     if isinstance(cur_t, (int, float)):
                         t_val = float(cur_t)
                     cur_h = getattr(c_obj, "current_humidity", None)

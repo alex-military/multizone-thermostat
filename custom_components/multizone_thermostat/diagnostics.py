@@ -11,6 +11,8 @@ from .const import (
     CONF_ZONE_TEMP_STEP,
     DEFAULT_ZONE_TEMP_STEP,
     DOMAIN,
+    get_climate_current_temperature,
+    get_climate_target_temperature,
     make_zone_entity_id,
     normalize_zone_temp_step,
 )
@@ -195,8 +197,8 @@ async def async_get_config_entry_diagnostics(
             else:
                 pending_targets = getattr(climate_entity, "_pending_trv_targets", {})
                 last_known_targets = getattr(climate_entity, "_last_known_trv_targets", {})
-            zone_info["current_temperature"] = climate_entity.current_temperature
-            zone_info["target_temperature"] = climate_entity.target_temperature
+            zone_info["current_temperature"] = get_climate_current_temperature(climate_entity)
+            zone_info["target_temperature"] = get_climate_target_temperature(climate_entity)
             zone_info["hvac_mode"] = str(climate_entity.hvac_mode)
             zone_info["hvac_action"] = str(climate_entity.hvac_action)
             zone_info["trv_health"] = climate_entity.get_trv_health()

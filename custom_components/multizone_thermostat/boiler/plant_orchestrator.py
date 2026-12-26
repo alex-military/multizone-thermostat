@@ -22,6 +22,8 @@ from ..const import (
     make_zone_entity_id,
     is_diagnostic_zone,
     zone_calls_central_plant,
+    get_climate_current_temperature,
+    get_climate_target_temperature,
     HVAC_MODE_HEAT,
     HVAC_MODE_COOL,
     ZONE_MODE_BYPASS,
@@ -226,17 +228,18 @@ class PlantOrchestrator:
                 attrs: dict[str, Any] = {}
                 if st is not None and isinstance(getattr(st, "attributes", None), Mapping):
                     attrs.update(dict(st.attributes))
-                for attr_name, key in (
-                    ("current_temperature", "current_temperature"),
-                    ("target_temperature", "temperature"),
-                    ("preset_mode", "preset_mode"),
-                ):
-                    try:
-                        val = getattr(ent, attr_name)
-                    except AttributeError:
-                        val = None
-                    if val is not None:
-                        attrs.setdefault(key, val)
+                cur_val = get_climate_current_temperature(ent)
+                if cur_val is not None:
+                    attrs.setdefault("current_temperature", cur_val)
+                tgt_val = get_climate_target_temperature(ent)
+                if tgt_val is not None:
+                    attrs.setdefault("temperature", tgt_val)
+                try:
+                    preset_val = getattr(ent, "preset_mode")
+                except AttributeError:
+                    preset_val = None
+                if preset_val is not None:
+                    attrs.setdefault("preset_mode", preset_val)
                 raw_tu = (
                     getattr(ent, "native_temperature_unit", None)
                     or getattr(ent, "_attr_native_temperature_unit", None)
@@ -326,11 +329,8 @@ class PlantOrchestrator:
             z_dem = float(dem_fn(cid) or 0.0) if callable(dem_fn) else 0.0
 
             if z_dem <= 0.0:
-                try:
-                    curr_t = ent.current_temperature
-                    targ_t = ent.target_temperature
-                except AttributeError:
-                    curr_t = targ_t = None
+                curr_t = get_climate_current_temperature(ent)
+                targ_t = get_climate_target_temperature(ent)
                 if isinstance(curr_t, (int, float)) and isinstance(targ_t, (int, float)):
                     delta = float(curr_t) - float(targ_t)
                     if delta > 0.2:
@@ -543,7 +543,7 @@ class PlantOrchestrator:
 
         if not frost_emergency and isinstance(climate_entities, dict):
             for climate_id, ent in list(climate_entities.items()):
-                if getattr(ent, "current_temperature", False) is None:
+                if get_climate_current_temperature(ent, default=False) is None:
                     self.demand_aggregator.set_zone_demand(climate_id, 0.0)
                 elif plant_diag is not None:
                     try:
@@ -620,11 +620,8 @@ class PlantOrchestrator:
                         pass
                 if _get_hvac_mode_str(ent).lower() in ("off", "cool"):
                     continue
-                try:
-                    c_t = ent.current_temperature
-                    t_t = ent.target_temperature
-                except AttributeError:
-                    c_t = t_t = None
+                c_t = get_climate_current_temperature(ent)
+                t_t = get_climate_target_temperature(ent)
                 if isinstance(c_t, (int, float)) and isinstance(t_t, (int, float)):
                     diff = float(t_t) - float(c_t)
                     if diff > max_delta:

@@ -24,6 +24,7 @@ from ..const import (
     CONF_ZONE_ROLE,
     ZONE_ROLE_DIAGNOSTIC,
     ZONE_ROLE_INDEPENDENT,
+    async_get_device_by_identifier_compat,
     get_zone_role,
     make_zone_entity_id,
     CONF_ZONE_WEIGHT,
@@ -616,7 +617,11 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                 dev_reg = dr.async_get(self.hass)
                 slug_name = climate_id_for_unique.replace(f"climate.{DOMAIN}_", "", 1)
                 for zone_ident in dict.fromkeys((safe_name, slug_name)):
-                    device = dev_reg.async_get_device(identifiers={(DOMAIN, f"{self.config_entry.entry_id}_zone_{zone_ident}")})
+                    device = async_get_device_by_identifier_compat(
+                        dev_reg,
+                        (DOMAIN, f"{self.config_entry.entry_id}_zone_{zone_ident}"),
+                        self.config_entry.entry_id,
+                    )
                     if device is not None:
                         try:
                             dev_entities = er.async_entries_for_device(ent_reg, device.id, include_disabled_entities=True)

@@ -12,6 +12,7 @@ from ..const import (
     CONF_ZONE_NAME,
     DEFAULT_SMART_START_HEATING_RATE,
     MAX_SMART_START_HOURS,
+    get_climate_current_temperature,
     get_state_temp_unit,
     make_zone_entity_id,
     resolve_zone_id_safe,
@@ -95,7 +96,7 @@ class SmartReturnPlanner:
         if isinstance(entities, dict):
             climate_ent = entities.get(climate_id)
             if climate_ent is not None:
-                cur = getattr(climate_ent, "current_temperature", None)
+                cur = get_climate_current_temperature(climate_ent)
                 if isinstance(cur, (int, float)):
                     return float(cur)
         if self.hass and hasattr(self.hass, "states") and self.hass.states:

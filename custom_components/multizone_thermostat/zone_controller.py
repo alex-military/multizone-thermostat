@@ -32,6 +32,7 @@ from .const import (
     SOURCE_PRIORITY_ELECTRIC_ONLY,
     SOURCE_PRIORITY_GAS_ONLY,
     SOURCE_PRIORITY_GAS,
+    get_climate_target_temperature,
     get_state_temp_unit,
     is_diagnostic_zone,
     to_celsius,
@@ -227,9 +228,7 @@ class ZoneController:
                 if control_mode in ("off", "bypass", "sensor_fault"):
                     set_pt = diag.get("pid_target")
                     if climate_ent is not None:
-                        tgt = getattr(climate_ent, "native_target_temperature", None)
-                        if tgt is None:
-                            tgt = getattr(climate_ent, "target_temperature", None)
+                        tgt = get_climate_target_temperature(climate_ent)
                         if isinstance(tgt, (int, float)) and not isinstance(tgt, bool):
                             set_pt = tgt
                     attrs.update(

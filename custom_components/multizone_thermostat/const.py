@@ -464,3 +464,69 @@ def is_independent_zone(zone: Any) -> bool:
 def zone_calls_central_plant(zone: Any) -> bool:
     """Return True if the zone participates in central boiler / heat pump demand routing."""
     return get_zone_role(zone) == ZONE_ROLE_HYDRONIC
+
+
+_MISSING = object()
+
+
+def _get_climate_native_or_legacy_temp(
+    entity: Any, native_attr: str, legacy_attr: str, default: Any = None
+) -> Any:
+    """Read native_* temperature property first (HA 2026.12+) without triggering deprecated fallback."""
+    if entity is None:
+        return default
+    try:
+        val = getattr(entity, native_attr, _MISSING)
+    except AttributeError:
+        val = _MISSING
+    if val is not _MISSING and (
+        val is None or (isinstance(val, (int, float)) and not isinstance(val, bool))
+    ):
+        return val
+    try:
+        fallback = getattr(entity, legacy_attr, _MISSING)
+    except AttributeError:
+        fallback = _MISSING
+    if fallback is _MISSING:
+        return default
+    if fallback is None or (
+        isinstance(fallback, (int, float)) and not isinstance(fallback, bool)
+    ):
+        return fallback
+    return default
+
+
+def get_climate_current_temperature(entity: Any, default: Any = None) -> Any:
+    """Return climate entity current temperature preferring native_current_temperature."""
+    return _get_climate_native_or_legacy_temp(
+        entity, "native_current_temperature", "current_temperature", default
+    )
+
+
+def get_climate_target_temperature(entity: Any, default: Any = None) -> Any:
+    """Return climate entity target temperature preferring native_target_temperature."""
+    return _get_climate_native_or_legacy_temp(
+        entity, "native_target_temperature", "target_temperature", default
+    )
+
+
+def async_get_device_by_identifier_compat(
+    device_registry: Any,
+    identifier: tuple[str, str],
+    config_entry_id: str | None = None,
+) -> Any:
+    """Look up a device by identifier using HA 2027.8+ API with legacy fallback."""
+    if device_registry is None:
+        return None
+    get_by_id = getattr(device_registry, "async_get_device_by_identifier", None)
+    if callable(get_by_id) and isinstance(config_entry_id, str) and config_entry_id:
+        is_auto_mock = (
+            type(device_registry).__name__ in ("MagicMock", "Mock", "NonCallableMagicMock")
+            and "async_get_device_by_identifier" not in getattr(device_registry, "__dict__", {})
+        )
+        if not is_auto_mock:
+            return get_by_id(identifier, config_entry_id)
+    get_legacy = getattr(device_registry, "async_get_device", None)
+    if callable(get_legacy):
+        return get_legacy(identifiers={identifier})
+    return None

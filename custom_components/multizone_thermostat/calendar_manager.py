@@ -9,6 +9,7 @@ from .const import (
     CONF_ZONE_NAME,
     GLOBAL_PRESET_AWAY,
     HVAC_MODE_COOL,
+    get_climate_current_temperature,
     get_state_temp_unit,
     is_diagnostic_zone,
     make_zone_entity_id,
@@ -358,7 +359,7 @@ class CalendarManager:
                 if target is not None:
                     current_temp = None
                     c_ent = getattr(self.coordinator, "_climate_entities", {}).get(climate_id)
-                    ent_cur = getattr(c_ent, "current_temperature", None) if c_ent is not None else None
+                    ent_cur = get_climate_current_temperature(c_ent)
                     if isinstance(ent_cur, (int, float)) and not isinstance(ent_cur, bool):
                         current_temp = float(ent_cur)
                     else:

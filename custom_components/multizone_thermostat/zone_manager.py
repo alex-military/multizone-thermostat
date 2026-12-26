@@ -25,6 +25,7 @@ from .const import (
     HVAC_MODE_COOL,
     to_celsius,
     from_celsius,
+    get_climate_target_temperature,
     get_state_temp_unit,
     is_diagnostic_zone,
     resolve_zone_id_safe,
@@ -281,8 +282,9 @@ class ZoneManager:
                 cid = zone.get("climate_id") or make_zone_entity_id(name)
                 cur_temp = None
                 climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(cid)
-                if climate_ent is not None and getattr(climate_ent, "target_temperature", None) is not None:
-                    cur_temp = float(climate_ent.target_temperature)
+                ent_tgt = get_climate_target_temperature(climate_ent)
+                if ent_tgt is not None:
+                    cur_temp = float(ent_tgt)
                 elif hasattr(self, "hass") and self.hass and hasattr(self.hass, "states"):
                     st = self.hass.states.get(cid)
                     if st and st.attributes.get("temperature") is not None:

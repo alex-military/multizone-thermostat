@@ -43,6 +43,7 @@ from .const import (
     DEFAULT_ZONE_EMITTER_TYPE,
     HVAC_MODE_COOL,
     HVAC_MODE_HEAT,
+    async_get_device_by_identifier_compat,
     from_celsius,
     make_zone_entity_id,
     resolve_zone_id_safe,
@@ -273,7 +274,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entity_registry = er.async_get(hass)
         legacy_suffixes = ["_zones", "_virtual_thermostats", "_zone_modes"]
         for suffix in legacy_suffixes:
-            dev = device_registry.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}{suffix}")})
+            dev = async_get_device_by_identifier_compat(
+                device_registry,
+                (DOMAIN, f"{entry.entry_id}{suffix}"),
+                entry.entry_id,
+            )
             if dev is not None:
                 entries = er.async_entries_for_device(entity_registry, dev.id)
                 if not entries:
