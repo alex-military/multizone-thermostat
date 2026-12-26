@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.1.3] - 2026-12-26
+### Maintenance Release: Fix Home Assistant 2026.12 / 2027.x Deprecation Warnings
+
+- **Device Registry Lookup Migration (`const.py`, `__init__.py`, `config_flow/options_flow.py`)**:
+  - Added `async_get_device_by_identifier_compat()` using `device_registry.async_get_device_by_identifier(identifier, config_entry_id)` (HA 2027.8+ API) with backward-compatible fallback for older Home Assistant cores and legacy test mocks.
+  - Replaced both remaining `device_registry.async_get_device()` calls (legacy empty device cleanup on setup and zone device cleanup on removal).
+- **Climate Native Temperature Property Migration (`const.py`, `boiler/plant_orchestrator.py`, `boiler/heat_pump_backend.py`, `calendar_manager.py`, `diagnostics.py`, `zone_controller.py`, `zone_manager.py`, `schedule/smart_return.py`)**:
+  - Added `get_climate_current_temperature()` and `get_climate_target_temperature()` helpers reading `native_current_temperature` / `native_target_temperature` first (returning `None` immediately when the native property is `None`, without falling back to the deprecated properties on HA 2026.12+ / 2027.11) while preserving legacy fallback compatibility.
+  - Replaced all direct reads of `.current_temperature` / `.target_temperature` on climate entity objects across plant arbitration, cooling dew-point calculation, calendar smart start, diagnostics, zone controller/manager, and smart return planner.
+- **Regression Tests (`tests/test_ha_2027_deprecation_fixes.py`)**:
+  - Added 4 regression tests using strict HA 2026.12+ / 2027.8+ stubs that raise if any deprecated API is accessed (619 passing tests).
+
 ## [6.1.2] - 2026-12-25
 ### Bugfix Release: Eliminate Redundant Split AC IR & HVAC Commands
 
