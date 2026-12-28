@@ -8,6 +8,7 @@ from .flow_curve import (
 )
 """OpenTherm boiler backend."""
 import logging
+import math
 import time
 
 from homeassistant.core import HomeAssistant
@@ -18,6 +19,7 @@ from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, to_celsius, fr
 _LOGGER = logging.getLogger(__name__)
 
 COMMAND_CONFIRM_TIMEOUT = 60.0  # seconds to wait for entity confirmation
+SETPOINT_KEEPALIVE_INTERVAL = 45.0  # seconds between periodic setpoint refreshes while heating (EMS-ESP / OpenTherm watchdog)
 
 class OpenThermBoilerBackend(BoilerBackend):
     """Handles OpenTherm modulating boilers."""
@@ -53,6 +55,40 @@ class OpenThermBoilerBackend(BoilerBackend):
         self._valve_delay_start: float | None = None
         self._status_reason = "INIT"
         self._pending_command: tuple[str, float] | None = None
+        self._last_setpoint_sent_time: float = 0.0
+
+    @staticmethod
+    def _quantize_number_value(value: float, st) -> float:
+        """Align a numeric setpoint to the entity's reported step (and min offset)."""
+        attrs = getattr(st, "attributes", None) if st is not None else None
+        raw_step = attrs.get("step") if attrs is not None and hasattr(attrs, "get") else None
+        if not isinstance(raw_step, (int, float, str)) or isinstance(raw_step, bool):
+            return value
+        try:
+            step = float(raw_step)
+        except (ValueError, TypeError):
+            return value
+        if not math.isfinite(step) or step <= 0.0:
+            return value
+
+        base_min: float | None = None
+        raw_min = attrs.get("min") if attrs is not None and hasattr(attrs, "get") else None
+        if isinstance(raw_min, (int, float, str)) and not isinstance(raw_min, bool):
+            try:
+                parsed_min = float(raw_min)
+                if math.isfinite(parsed_min):
+                    base_min = parsed_min
+            except (ValueError, TypeError):
+                base_min = None
+
+        if base_min is not None:
+            aligned = base_min + round((value - base_min) / step) * step
+        else:
+            aligned = round(value / step) * step
+        aligned = round(aligned, 4)
+        if step >= 1.0 and float(step).is_integer() and (base_min is None or float(base_min).is_integer()):
+            aligned = float(int(round(aligned)))
+        return aligned
 
     def set_valve_delay(self, value: int) -> None:
         """Set the valve delay time (seconds)."""
@@ -405,6 +441,7 @@ class OpenThermBoilerBackend(BoilerBackend):
                 value = target_temp
                 if num_unit is not None and str(num_unit).strip().lower() in ("°f", "f", "fahrenheit"):
                     value = round(from_celsius(target_temp, unit=num_unit), 1)
+                value = self._quantize_number_value(value, st)
                 ch_st = (
                     self.hass.states.get(self.ch_switch)
                     if (self.ch_switch and hasattr(self.hass, "states") and self.hass.states)
@@ -430,14 +467,25 @@ class OpenThermBoilerBackend(BoilerBackend):
                 except (ValueError, TypeError):
                     current_val = None
                 target_temp = value
-                if current_val != target_temp:
-                    self._pending_command = ("on" if heat_enabled else "off", time.monotonic())
+                now_mono = time.monotonic()
+                value_changed = current_val is None or abs(current_val - target_temp) > 1e-6
+                keepalive_due = bool(
+                    heat_enabled
+                    and self._last_setpoint_sent_time > 0.0
+                    and (now_mono - self._last_setpoint_sent_time) >= SETPOINT_KEEPALIVE_INTERVAL
+                )
+                if value_changed or keepalive_due:
+                    if value_changed:
+                        self._pending_command = ("on" if heat_enabled else "off", now_mono)
+                    self._last_setpoint_sent_time = now_mono
                     await self.hass.services.async_call(
                         "number",
                         "set_value",
                         {"entity_id": self.opentherm_entity, "value": target_temp},
                         blocking=False,
                     )
+                elif heat_enabled and self._last_setpoint_sent_time == 0.0:
+                    self._last_setpoint_sent_time = now_mono
 
             await self._async_set_ch_enabled(wanted_on)
         except Exception as err:
