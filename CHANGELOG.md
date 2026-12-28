@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.1.5] - 2026-12-28
+### Feature & Localization Release: PresetCard Priority Pills, Native 6-Language Entity Localization & Wiki Cleanup
+
+- **`PresetCard` Priority Pills (`frontend/src/components/preset_card.js`, `frontend/src/01_translations.js`)**:
+  - Added the `electric_priority` and `gas_priority` pills alongside the existing 5 priority modes exposed by `select.master_control_heat_source_priority`, with dedicated active styling, responsive wrapping, and 6-language translations (`EN`, `IT`, `RU`, `FR`, `DE`, `ES`).
+  - Rebuilt all production Lovelace card bundles (`multizone-thermostat-card.js`, `multizone-thermostat-card-v24.js`, `docs/`, and `docs/wiki/`).
+  - Updated `ZoneEnergyCard` PID badge detection to recognize localized `AutotuneSensor` states and `heat_status` / `cool_status === 'completed'`.
+- **Native 6-Language Entity Localization (`sensor.py`, `switch.py`, `binary_sensor.py`, `button.py`, `number.py`, `strings.json`, `translations/*.json`) (#22)**:
+  - Migrated all remaining hardcoded entity names across `sensor`, `switch`, `binary_sensor`, `button`, and `number` platforms to `_attr_translation_key`, preserving identical English default names in `strings.json` / `en.json` and full key parity (44 entity keys across all 6 languages: `EN`, `IT`, `ES`, `FR`, `DE`, `RU`).
+  - Localized `AutotuneSensor.native_value` based on `hass.config.language` across all 6 languages.
+  - Completed the remaining Russian translations for `edit_energy_management` in `translations/ru.json`.
+- **Documentation & Wiki Promotion to `v6.1` Stable (`docs/wiki/`, `ROADMAP.md`)**:
+  - Removed obsolete `BETA` badges, beta callouts, beta installation instructions, and `v6.1.0-beta.*` labels across the English and Italian wiki pages (introducing `.callout-info` in `docs/wiki/index.html`) and updated `ROADMAP.md` to mark Phase 11 completed in `v6.1.0`.
+- **Regression Tests (`tests/test_entity_localization_and_preset_pills.py`)**:
+  - Added unit tests verifying `_attr_translation_key` coverage and 6-language JSON parity, localized `AutotuneSensor` states, completed Russian `edit_energy_management` strings, and `PresetCard` priority pills (**634 passing tests**).
+
 ## [6.1.4] - 2026-12-28
 ### Bugfix Release: OpenTherm / EMS-ESP Setpoint Keepalive & Step Quantization (#26)
 
