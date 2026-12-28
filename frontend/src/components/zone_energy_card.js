@@ -1386,7 +1386,15 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           pillEl.innerText = t('pid_manual_badge');
         } else if (
           autotuneState === 'completed'
-          || (typeof autotuneState === 'string' && (autotuneState.includes('Smart PID Attivo') || autotuneState.includes('Smart PID Active')))
+          || (
+            ((attrs.active_season === 'cool' && attrs.cool_status === 'completed')
+              || (attrs.active_season !== 'cool' && attrs.heat_status === 'completed'))
+          )
+          || (typeof autotuneState === 'string' && (
+            autotuneState.includes('Smart PID')
+            || autotuneState.includes('Smart PID Attivo')
+            || autotuneState.includes('Smart PID Active')
+          ))
         ) {
           pillEl.innerText = t('pid_auto_badge');
         } else {

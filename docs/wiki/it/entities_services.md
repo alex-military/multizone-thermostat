@@ -12,23 +12,23 @@ Queste entità coordinano lo stato globale dell'abitazione, i parametri di sicur
 |---|---|---|---|
 | `switch.master_control_heating_master` | Switch | `on` / `off` | **Interruttore Master Generale**: spegne o accende l'intera termoregolazione dell'edificio. |
 | `switch.master_control_weekly_scheduler` | Switch | `on` / `off` | Abilita o sospende la programmazione oraria settimanale integrata. |
-| `switch.master_control_allow_split_heating` | Switch | `on` / `off` | <span class="badge-beta">BETA</span> Consente o inibisce l'uso degli split elettrici in riscaldamento. |
-| `switch.master_control_allow_split_cooling` | Switch | `on` / `off` | <span class="badge-beta">BETA</span> Consente o inibisce l'uso degli split elettrici in condizionamento estivo. |
+| `switch.master_control_allow_split_heating` | Switch | `on` / `off` | Consente o inibisce l'uso degli split elettrici in riscaldamento. |
+| `switch.master_control_allow_split_cooling` | Switch | `on` / `off` | Consente o inibisce l'uso degli split elettrici in condizionamento estivo. |
 | `switch.master_control_anti_seize_summer_protection` | Switch | `on` / `off` | Abilita l'esercizio periodico estivo anti-bloccaggio delle valvole idroniche. |
 | `switch.master_control_anti_frost_protection` | Switch | `on` / `off` | Protezione antigelo di emergenza (forza l'accensione se una stanza scende sotto soglia). |
 | `switch.time_geofencing_geofencing` | Switch | `on` / `off` | Abilita la transizione automatica al preset *Away* all'uscita di tutti gli occupanti. |
 | `switch.time_geofencing_auto_night_mode` | Switch | `on` / `off` | Abilita il passaggio orario automatico al preset *Sleep*. |
 | `time.time_geofencing_night_time` | Time | `HH:MM` (default: `22:30`) | Orario di attivazione automatica della modalità Notte (*Sleep*). |
 | `time.time_geofencing_morning_time` | Time | `HH:MM` (default: `07:00`) | Orario mattutino di uscita dalla modalità Notte. |
-| `select.master_control_heat_source_priority` | Select | `auto`, `hybrid`, `combined`, `electric_only`, `gas_only`, `gas_priority`, `electric_priority` | <span class="badge-beta">BETA</span> Arbitraggio delle sorgenti di calore tra caldaia a gas e pompa di calore / split (7 modalità). |
-| `select.master_control_master_operation_mode` | Select | `heat`, `cool` | <span class="badge-beta">BETA</span> Commutazione stagionale tra Riscaldamento e Raffrescamento. |
+| `select.master_control_heat_source_priority` | Select | `auto`, `hybrid`, `combined`, `electric_only`, `gas_only`, `gas_priority`, `electric_priority` | Arbitraggio delle sorgenti di calore tra caldaia a gas e pompa di calore / split (7 modalità). |
+| `select.master_control_master_operation_mode` | Select | `heat`, `cool` | Commutazione stagionale tra Riscaldamento e Raffrescamento. |
 | `select.master_control_global_preset` | Select | `manual`, `eco`, `comfort`, `sleep`, `away` | Selettore globale del profilo di temperatura della casa. |
 | `select.master_control_demand_strategy` | Select | `max`, `weighted_average`, `sum_capped` | Formula di calcolo del fabbisogno termico centrale aggregato. |
 | `select.master_control_schedule_profile` | Select | ID Profili | Profilo settimanale attivo (`Standard`, `Smart Working`, `Holiday` o personalizzati). |
 | `number.master_control_min_cycle_on` | Number | `0–60` min (default: `5`) | Durata minima di marcia continua del bruciatore (protezione anti-pendolamento). |
 | `number.master_control_min_cycle_off` | Number | `0–60` min (default: `5`) | Durata minima di riposo della caldaia prima di una riaccensione. |
-| `number.master_control_heat_pump_min_cycle_on` | Number | `0–30` min (default: `5`) | <span class="badge-beta">BETA</span> Durata minima di marcia continua del compressore della Pompa di Calore. |
-| `number.master_control_heat_pump_min_cycle_off` | Number | `0–30` min (default: `5`) | <span class="badge-beta">BETA</span> Durata minima di riposo del compressore della Pompa di Calore. |
+| `number.master_control_heat_pump_min_cycle_on` | Number | `0–30` min (default: `5`) | Durata minima di marcia continua del compressore della Pompa di Calore. |
+| `number.master_control_heat_pump_min_cycle_off` | Number | `0–30` min (default: `5`) | Durata minima di riposo del compressore della Pompa di Calore. |
 | `number.master_control_valve_delay` | Number | `0–300` sec (default: `0`) | Ritardo avvio circolatore per attendere la completa apertura meccanica delle valvole (eseguito dopo la guardia automatica TRV `HOLD_TRV_CLOSED` fino a 120 s). |
 | `number.master_control_anti_seize_idle_days` | Number | `1–30` giorni (default: `15`) | Giorni di inattività prima di avviare il ciclo anti-bloccaggio estivo. |
 | `number.master_control_anti_seize_duration` | Number | `1–15` min (default: `2`) | Durata in minuti dell'apertura completa delle valvole durante l'anti-seize. |
@@ -67,7 +67,7 @@ Tutte le entità di stanza (eccetto `climate.*`) sono raggruppate sotto il dispo
 | `binary_sensor.zona_salone_anomaly` | Binary Sensor (Diagnostica) | `on` / `off` | Segnala anomalie locali (`stuck_closed`, `trv_not_opening`, `ghost_heating`, `overshoot`, `stale_sensor`, `sensor_fault`). |
 
 > [!NOTE]
-> **Entità create in base a `zone_role`** <span class="badge-beta">BETA</span>:
+> **Entità create in base a `zone_role`**:
 > * **`diagnostic_only`**: crea **solo** `cooling_rate`, `energy_class`, `thermal_retention_time` e `binary_sensor.zona_<nome>_anomaly` (nessuna entità `climate.*`, `select`, `switch`, `number`, `button` né sensori `demand`/`autotuning`).
 > * **`independent`**: crea termostato, PID, domanda e diagnostica completa **eccetto** `select.zona_<nome>_mode`, poiché la zona non attiva mai la caldaia o pompa di calore centrale.
 
@@ -78,14 +78,12 @@ Tutte le entità di stanza (eccetto `climate.*`) sono raggruppate sotto il dispo
 Multizone Thermostat registra una serie di servizi avanzati per consentire il controllo programmatico da automazioni, pulsanti fisici, tag NFC o assistenti vocali.
 
 ### `multizone_thermostat.set_master_operation_mode`
-<span class="badge-beta">BETA</span>
-
 Commuta la modalità di funzionamento globale dell'abitazione tra Riscaldamento invernale e Raffrescamento estivo, applicando istantaneamente il cambio di preset e il ricarico dei guadagni PID dedicati.
 
 ```yaml
 service: multizone_thermostat.set_master_operation_mode
 data:
-  operation_mode: cool   # 'heat' oppure 'cool'
+  operation_mode: cool # 'heat' oppure 'cool'
 ```
 
 ---
@@ -96,9 +94,9 @@ Pianifica un rientro a casa intelligente. L'integrazione calcola l'anticipo di a
 ```yaml
 service: multizone_thermostat.set_smart_return
 data:
-  arrival_time: "18:30"             # Orario previsto in formato HH:MM o ISO datetime
-  preset: comfort                   # Preset desiderato al rientro (comfort, eco, ecc.)
-  zones:                            # Opzionale: limita il rientro a specifiche zone
+  arrival_time: "18:30" # Orario previsto in formato HH:MM o ISO datetime
+  preset: comfort # Preset desiderato al rientro (comfort, eco, ecc.)
+  zones: # Opzionale: limita il rientro a specifiche zone
     - climate.multizone_thermostat_salone
     - climate.multizone_thermostat_camera
 ```
@@ -121,7 +119,7 @@ Attiva istantaneamente un profilo orario settimanale, con la possibilità di imp
 service: multizone_thermostat.activate_schedule_profile
 data:
   profile_id: smart_working
-  expires_at: "2026-11-15T19:00:00"   # Opzionale: torna al fallback a quest'ora
+  expires_at: "2026-11-15T19:00:00" # Opzionale: torna al fallback a quest'ora
   fallback_profile: standard
 ```
 
@@ -155,7 +153,7 @@ Rimuove qualsiasi temperatura forzata manualmente su una stanza, riagganciando l
 ```yaml
 service: multizone_thermostat.clear_zone_override
 data:
-  entity_id: climate.multizone_thermostat_salone   # Ometti per resettare tutte le zone
+  entity_id: climate.multizone_thermostat_salone # Ometti per resettare tutte le zone
 ```
 
 ---
@@ -183,10 +181,10 @@ Imposta manualmente i guadagni PID stagionali (`kp`: `0.1–500.0`, `ki`: `0.0�
 service: multizone_thermostat.set_pid_parameters
 data:
   climate_entity: climate.multizone_thermostat_salone # Accetta anche lista legacy entity_id
-  mode: heat            # Opzionale: 'heat' o 'cool' (default: stagione attiva)
+  mode: heat # Opzionale: 'heat' o 'cool' (default: stagione attiva)
   seed_autotuner: false # Opzionale: true per applicarli come baseline Auto EMA appresa
-  unlock: true          # Opzionale: sblocca/blocca esplicitamente la modifica manuale
-  lock_parameter: all   # Opzionale: ripristina 'Kp', 'Ki', 'Kd' o 'all' dall'autotuner
+  unlock: true # Opzionale: sblocca/blocca esplicitamente la modifica manuale
+  lock_parameter: all # Opzionale: ripristina 'Kp', 'Ki', 'Kd' o 'all' dall'autotuner
   kp: 35.0
   ki: 0.015
   kd: 150.0
@@ -202,7 +200,7 @@ service: multizone_thermostat.reset_autotune
 data:
   climate_entity: climate.multizone_thermostat_salone # Accetta anche lista legacy entity_id
   keep_manual_overrides: false # Opzionale: mantieni override manuali dopo il reset
-  mode: heat                   # Opzionale: 'heat' o 'cool'
+  mode: heat # Opzionale: 'heat' o 'cool'
 ```
 
 ---
@@ -215,7 +213,7 @@ service: multizone_thermostat.restore_autotune
 data:
   climate_entity: climate.multizone_thermostat_salone
   keep_manual_overrides: false # Opzionale: mantieni eventuali override manuali
-  mode: heat                   # Opzionale: 'heat' o 'cool'
+  mode: heat # Opzionale: 'heat' o 'cool'
 ```
 
 ---

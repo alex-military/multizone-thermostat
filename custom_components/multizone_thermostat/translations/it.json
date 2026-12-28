@@ -587,6 +587,30 @@
       },
       "master_allow_split_cooling": {
         "name": "Permetti Raffrescamento Split"
+      },
+      "auto_night_mode": {
+        "name": "Modalità Notte Automatica"
+      },
+      "geofencing": {
+        "name": "Geofencing"
+      },
+      "anti_seize": {
+        "name": "Anti-bloccaggio (Protezione Estiva)"
+      },
+      "anti_frost_protection": {
+        "name": "Protezione Antigelo"
+      },
+      "physical_controls_sync": {
+        "name": "Sincronizzazione Controlli Fisici"
+      },
+      "passive_heat": {
+        "name": "Calore Passivo"
+      },
+      "weekly_scheduler": {
+        "name": "Programmazione Settimanale"
+      },
+      "pid_manual_unlock": {
+        "name": "Sblocco PID Manuale"
       }
     },
     "select": {
@@ -634,6 +658,93 @@
     "sensor": {
       "energy_class": {
         "name": "Classe Energetica"
+      },
+      "demand": {
+        "name": "Richiesta"
+      },
+      "autotuning": {
+        "name": "Autotuning"
+      },
+      "heating_rate": {
+        "name": "Velocità Riscaldamento"
+      },
+      "cooling_rate": {
+        "name": "Velocità Raffreddamento"
+      },
+      "thermal_inertia": {
+        "name": "Inerzia Termica"
+      },
+      "thermal_retention_time": {
+        "name": "Tenuta Termica"
+      },
+      "radiator_sizing": {
+        "name": "Dimensionamento Radiatori"
+      },
+      "plant_health_status": {
+        "name": "Stato Salute Impianto"
+      },
+      "master_demand": {
+        "name": "Richiesta Master"
+      },
+      "boiler_cycles_per_hour": {
+        "name": "Cicli Caldaia / Ora"
+      },
+      "boiler_daily_runtime": {
+        "name": "Ore Lavoro Caldaia (24h)"
+      }
+    },
+    "binary_sensor": {
+      "plant_anomaly": {
+        "name": "Anomalia Impianto"
+      },
+      "zone_anomaly": {
+        "name": "Anomalia"
+      }
+    },
+    "button": {
+      "reset_autotuner": {
+        "name": "Reset Autotuner"
+      }
+    },
+    "number": {
+      "min_cycle_on": {
+        "name": "Ciclo Minimo ON"
+      },
+      "min_cycle_off": {
+        "name": "Ciclo Minimo OFF"
+      },
+      "valve_delay": {
+        "name": "Ritardo Valvole"
+      },
+      "anti_seize_idle_days": {
+        "name": "Giorni Inattività Anti-bloccaggio"
+      },
+      "anti_seize_duration": {
+        "name": "Durata Anti-bloccaggio"
+      },
+      "weather_curve": {
+        "name": "Curva Climatica"
+      },
+      "anti_frost_temperature": {
+        "name": "Temperatura Antigelo"
+      },
+      "frost_flow_temp": {
+        "name": "Temperatura Mandata Antigelo"
+      },
+      "hp_min_cycle_on": {
+        "name": "Ciclo Minimo ON Pompa di Calore"
+      },
+      "hp_min_cycle_off": {
+        "name": "Ciclo Minimo OFF Pompa di Calore"
+      },
+      "pid_kp": {
+        "name": "PID Kp"
+      },
+      "pid_ki": {
+        "name": "PID Ki"
+      },
+      "pid_kd": {
+        "name": "PID Kd"
       }
     }
   },

@@ -34,20 +34,6 @@ HACS (Home Assistant Community Store) automatically manages downloading and noti
 
 ---
 
-### Beta Testing Installation (v6.1.0-beta)
-
-<span class="badge-beta">BETA</span>
-
-To test v6.1.0-beta features (bivalent central plant, room split AC, solar off-grid surplus, and summer cooling):
-1. Navigate to the **Multizone Thermostat** page within HACS.
-2. Click the **three dots in the top right corner** and select **Redownload**.
-3. Enable the **"Show beta versions"** toggle.
-4. Select the latest pre-release version (e.g. `v6.1.0-beta.19`).
-5. Click **Download**.
-6. Restart Home Assistant to load the updated integration.
-
----
-
 ## 3. Method 2: Manual Installation
 
 If you prefer installing directly from source via Git:
@@ -61,19 +47,12 @@ If you prefer installing directly from source via Git:
    ```bash
    mkdir -p custom_components
    ```
-4. Clone the repository for the desired branch:
-   * **For Stable Branch**:
-     ```bash
-     git clone https://github.com/alex-military/multizone-thermostat.git /tmp/mzt
-     cp -r /tmp/mzt/custom_components/multizone_thermostat custom_components/
-     rm -rf /tmp/mzt
-     ```
-   * **For Beta Branch (`v6.1.0-beta`)**:
-     ```bash
-     git clone -b beta https://github.com/alex-military/multizone-thermostat.git /tmp/mzt
-     cp -r /tmp/mzt/custom_components/multizone_thermostat custom_components/
-     rm -rf /tmp/mzt
-     ```
+4. Clone the repository:
+   ```bash
+   git clone https://github.com/alex-military/multizone-thermostat.git /tmp/mzt
+   cp -r /tmp/mzt/custom_components/multizone_thermostat custom_components/
+   rm -rf /tmp/mzt
+   ```
 5. Restart Home Assistant.
 
 ---

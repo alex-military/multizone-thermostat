@@ -1,8 +1,6 @@
 # Raffrescamento Estivo & Architettura a Doppio Binario
 
-<span class="badge-beta">BETA</span>
-
-Con la versione **`v6.1.0-beta`**, Multizone Thermostat diventa una piattaforma climatica integrale per tutte e quattro le stagioni, gestendo con estrema precisione sia il riscaldamento invernale sia il raffrescamento estivo (tramite split ad espansione diretta o pompa di calore idronica reversibile).
+Con la versione **`v6.1`**, Multizone Thermostat diventa una piattaforma climatica integrale per tutte e quattro le stagioni, gestendo con estrema precisione sia il riscaldamento invernale sia il raffrescamento estivo (tramite split ad espansione diretta o pompa di calore idronica reversibile).
 
 ---
 

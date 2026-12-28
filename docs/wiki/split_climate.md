@@ -1,8 +1,6 @@
 # Room Split Air Conditioners
 
-<span class="badge-beta">BETA</span>
-
-The `v6.1.0-beta` release allows each thermal zone to bind an individual room split air conditioner (`climate.*`), orchestrating it in harmony with hydronic radiators and zone valves.
+The `v6.1` release allows each thermal zone to bind an individual room split air conditioner (`climate.*`), orchestrating it in harmony with hydronic radiators and zone valves.
 
 ---
 

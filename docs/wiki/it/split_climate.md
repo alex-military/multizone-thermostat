@@ -1,8 +1,6 @@
 # Climatizzatori Split d'Ambiente
 
-<span class="badge-beta">BETA</span>
-
-La versione **`v6.1.0-beta`** consente di associare a ogni singola zona termica il proprio condizionatore split (`climate.*`), integrandolo armoniosamente nell'orchestrazione con i termosifoni e le valvole idroniche.
+La versione **`v6.1`** consente di associare a ogni singola zona termica il proprio condizionatore split (`climate.*`), integrandolo armoniosamente nell'orchestrazione con i termosifoni e le valvole idroniche.
 
 ---
 

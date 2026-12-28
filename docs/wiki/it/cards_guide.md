@@ -19,7 +19,7 @@ Multizone Thermostat include una suite completa di schede grafiche personalizzat
 
 Un termostato circolare evoluto concepito come **Visual Twin 1-a-1** del componente termostato nativo di Home Assistant, arricchito con controlli ergonomici avanzati:
 
-### Funzionalità Esclusive (v6.1.0-beta)
+### Funzionalità Esclusive (v6.1)
 * **Regolazione Rapida al Tocco (Direct Arc Touch)**: Puoi toccare o cliccare direttamente in qualsiasi punto dell'arco circolare per impostare all'istante la temperatura desiderata, senza dover trascinare la manopola.
 * **Pulsanti Step `[-]` e `[+]` Circolari**: Due pulsanti ergonomici posizionati simmetricamente nell'apertura inferiore dell'arco per incrementare o decrementare il setpoint a passi di **`0.5 °C` o `0.1 °C`** in base al `target_temp_step` configurato per la zona (con drag sull'arco e tooltip dinamici).
 * **Badge Dinamico della Sorgente Attiva (In alto a sinistra)**:
@@ -37,9 +37,9 @@ Un termostato circolare evoluto concepito come **Visual Twin 1-a-1** del compone
 type: custom:multizone-thermostat-dial-card
 entity: climate.multizone_thermostat_salone
 title: Salone
-card_style: classic          # 'classic' (stile nativo HA) oppure 'luxury' (con aura luminosa)
-hide_if_cannot_cool: true    # Nascondi la card in estate se la stanza non ha condizionamento
-border_radius: "20px"        # Raggio di curvatura angoli della scheda
+card_style: classic # 'classic' (stile nativo HA) oppure 'luxury' (con aura luminosa)
+hide_if_cannot_cool: true # Nascondi la card in estate se la stanza non ha condizionamento
+border_radius: "20px" # Raggio di curvatura angoli della scheda
 ```
 
 ---
@@ -134,7 +134,7 @@ Visualizza le prestazioni dell'involucro edilizio e i parametri termici fisici d
 * **Livello Batteria TRV**: Monitoraggio universale dello stato di carica delle valvole termostatiche Zigbee / Z-Wave.
 * **Pannello PID Stagionale Live**: Mostra i valori `Kp`, `Ki` e `Kd` della stagione attiva (`heat`/`cool`) in 3 riquadri interattivi. Facendoci clic si apre il modal protetto con le schede **Override Manuale** e **Baseline Auto EMA** (`Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000`, modalità PI puro preservata con `Kd = 0.0`) e il pulsante **Ripristina Backup** pre-reset quando disponibile.
 * **Controlli Interattivi**: Possibilità di ciclare la modalità della stanza o abilitare l'Apporto Passivo direttamente dalla card.
-* **Supporto Ruoli Zona (`zone_role`)** <span class="badge-beta">BETA</span>: Si adatta automaticamente alle zone **`diagnostic_only`** (rilevate tramite `sensor.<zona>_energy_class` in `multizone-thermostat-diagnostics`, mostra la temperatura live da `temp_sensor` e un badge Diagnostico non cliccabile nascondendo Dimensionamento Radiatore e pannello PID) e alle zone **`independent`** (badge Indipendente non cliccabile).
+* **Supporto Ruoli Zona (`zone_role`)**: Si adatta automaticamente alle zone **`diagnostic_only`** (rilevate tramite `sensor.<zona>_energy_class` in `multizone-thermostat-diagnostics`, mostra la temperatura live da `temp_sensor` e un badge Diagnostico non cliccabile nascondendo Dimensionamento Radiatore e pannello PID) e alle zone **`independent`** (badge Indipendente non cliccabile).
 
 ```yaml
 type: custom:multizone-thermostat-zone-energy-card
@@ -144,8 +144,6 @@ entity: climate.multizone_thermostat_salone
 ---
 
 ## 8. Card Adattiva Grafici & Telemetria (`custom:multizone-thermostat-telemetry-card`)
-<span class="badge-beta">BETA</span>
-
 Studio grafico SVG nativo a schermo intero (griglia **2×2**) con **autodiscovery al 100%** e zero dipendenze esterne da HACS (accessibile tramite il pulsante **Grafici & Telemetria** sulla Plant Card, il pulsante **Grafici** su ogni Zone Energy Card o la subview dedicata `telemetria`):
 
 * **Motore SVG Nativo Zero-Dipendenze**: Grafici a doppio asse Y alimentati direttamente dallo storico nativo Recorder di Home Assistant (`6h` / `24h` / `48h` / `7g`), con crosshair e tooltip interattivi al passaggio del mouse/tap.
@@ -173,7 +171,7 @@ views:
     icon: mdi:thermostat
     strategy:
       type: custom:multizone-thermostat-dashboard
-      columns: 3   # Colonne responsive (1, 2, 3 o 4 colonne)
+      columns: 3 # Colonne responsive (1, 2, 3 o 4 colonne)
 ```
 
 ### Strategia Programmazione Settimanale (`custom:multizone-thermostat-scheduler`)

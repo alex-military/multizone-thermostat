@@ -400,7 +400,7 @@ async def test_diagnostics_telemetry():
 
 # 6. Entity Translations & Naming Tests
 def test_sensor_and_select_entity_naming():
-    """Verify sensor returns English 'Energy Class' and select uses translation key."""
+    """Verify sensor and select use translation keys without hardcoded names."""
     hass = MagicMock()
     def _create_task(coro):
         if hasattr(coro, "close"):
@@ -409,8 +409,9 @@ def test_sensor_and_select_entity_naming():
     hass.async_create_task = MagicMock(side_effect=_create_task)
     coordinator = MagicMock()
     sensor = MultizoneZoneEnergyClassSensor(hass, "entry1", "Salotto", "climate.salotto", coordinator)
-    assert sensor.name == "Energy Class"
     assert sensor._attr_translation_key == "energy_class"
+    assert not hasattr(sensor, "_attr_name")
+    assert getattr(sensor, "name", None) is None
 
     select = MultizoneScheduleProfileSelect(coordinator, "entry1")
     assert not hasattr(select, "_attr_name")

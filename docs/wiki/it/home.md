@@ -2,9 +2,9 @@
 
 Benvenuto nella documentazione ufficiale di **Multizone Thermostat**, l'integrazione personalizzata più avanzata, modulare e completa mai realizzata per la termoregolazione e la climatizzazione intelligente in Home Assistant.
 
-<div class="callout-beta">
-  <strong>Novità v6.1.0-beta.19 (Ramo Beta)</strong><br>
-  La serie v6.1.0-beta introduce il supporto completo a <strong>centrali termiche bivalenti (Caldaia + Pompa di Calore)</strong>, <strong>riscaldamento centralizzato condominiale</strong> (senza switch caldaia), gestione dei <strong>climatizzatori split per singola stanza</strong> con bypass sonda a soffitto, ottimizzazione per <strong>fotovoltaico e batterie Off-Grid</strong> con bridge EMHASS/Predbat, commutazione stagionale <strong>Caldo 🔥 / Freddo ❄️</strong> con doppio binario di preset e PID (autotuner FOPDT coerente, derivata ai minimi quadrati su 15 min, anti-windup, diagnostica live <code>pid_state</code> / <code>pid_state_cool</code> ed EMA settimanale), supporto <strong>attuatori Normalmente Aperti (NO) / invertiti</strong>, modalità <strong>TRV <code>Disabled</code></strong> per binding nativo Matter/Zigbee con protezione anti-ratchet, <strong>protezione punto di rugiada e tetto pavimento 40 °C</strong> e schede grafiche <strong>Visual Twin 1-a-1</strong>.
+<div class="callout-info">
+  <strong>Novità della serie v6.1 (Versione Stabile)</strong><br>
+  La serie v6.1 introduce il supporto completo a <strong>centrali termiche bivalenti (Caldaia + Pompa di Calore)</strong>, <strong>riscaldamento centralizzato condominiale</strong> (senza switch caldaia), gestione dei <strong>climatizzatori split per singola stanza</strong> con bypass sonda a soffitto, ottimizzazione per <strong>fotovoltaico e batterie Off-Grid</strong> con bridge EMHASS/Predbat, commutazione stagionale <strong>Caldo 🔥 / Freddo ❄️</strong> con doppio binario di preset e PID (autotuner FOPDT coerente, derivata ai minimi quadrati su 15 min, anti-windup, diagnostica live <code>pid_state</code> / <code>pid_state_cool</code> ed EMA settimanale), supporto <strong>attuatori Normalmente Aperti (NO) / invertiti</strong>, modalità <strong>TRV <code>Disabled</code></strong> per binding nativo Matter/Zigbee con protezione anti-ratchet, <strong>protezione punto di rugiada e tetto pavimento 40 °C</strong> e schede grafiche <strong>Visual Twin 1-a-1</strong>.
 </div>
 
 ---
@@ -106,20 +106,20 @@ Schede custom gemelle del termostato nativo di Home Assistant:
 
 ## ⚡ Matrice Completa delle Funzionalità
 
-### Centrale Bivalente & Climatizzazione Ibrida (v6.1.0-beta)
+### Centrale Bivalente & Climatizzazione Ibrida (v6.1)
 * 🔄 **Arbitraggio Multi-Generatore (`PlantOrchestrator`)**: Gestione gerarchica tra Caldaia a Gas e Pompa di Calore Idronica basata su **7 modalità di priorità**: `auto`, `hybrid`, `combined`, `electric_only`, `gas_only`, `gas_priority` ed `electric_priority`.
 * 🏢 **Riscaldamento Centralizzato Condominiale (`CentralizedBoilerBackend`)**: Supporto nativo per impianti centralizzati privi di relè caldaia locale (`boiler_mode: central`), pilotando direttamente TRV e attuatori di zona.
 * ❄️ **Raffrescamento Idronico Reversibile (`heat_pump_cooling`)**: Gestione fancoil e pavimento radiante in estate, con blocco rigoroso della caldaia a gas a 0%, **protezione anti-condensa da punto di rugiada interno** (margine +2.0 °C) e **tetto termico fisso a 40.0 °C** per pavimento non miscelato.
 * ⚡ **Modalità Full Electric**: Funzionamento al 100% solo con pompe di calore o split, senza alcuna caldaia a gas configurata.
 
-### Integrazione Climatizzatori Split d'Ambiente (v6.1.0-beta)
+### Integrazione Climatizzatori Split d'Ambiente (v6.1)
 * 🎯 **Associazione Split per Zona Termica**: Assegna condizionatori (`climate.*`) con ruoli personalizzati (`heat_cool`, `heating_only`, `cooling_only`).
 * 🌡️ **Bypass Sonda a Soffitto (Iniezione Dinamica)**: Compensa l'accumulo di aria calda a soffitto iniettando un setpoint corretto calcolato sulla sonda ad altezza uomo.
 * 🚀 **Quick Heat Boost (Shock Termico)**: Avvia split e radiatori contemporaneamente quando la stanza è fredda ($\Delta T \ge 1.5^\circ\text{C}$), disattivando lo split una volta raggiunto il comfort ($\Delta T \le 0.3^\circ\text{C}$).
 * 🛑 **Disaccoppiamento Idronico Automatico**: Sopprime la richiesta gas a `0.0%` per le stanze che stanno scaldando via split elettrico.
 * 🔘 **Pulsante Split Singola Stanza**: Pulsante rapido sulla Dial Card per accendere il condizionatore a Master spento, con lockout automatico a Master acceso.
 
-### Autoconsumo Solare & Gestione Energetica (v6.1.0-beta)
+### Autoconsumo Solare & Gestione Energetica (v6.1)
 * ☀️ **Rilevamento Off-Grid & Anti-Clipping**: Avvia il riscaldamento elettrico su saturazione batteria (SoC $\ge 95\%$) e produzione FV ($\ge 300\text{ W}$) prima che l'inverter tagli la potenza.
 * 🛡️ **Guardia Anti-Scarica Batteria**: Ritorna immediatamente al gas se la batteria domestica viene scaricata ($> 150\text{ W}$) per oltre 5 minuti continuativi.
 * 🔋 **Riserva Notturna Batteria**: Soglia minima di sicurezza (`default: 20%`, consigliata `50–85%` per preservare l'autonomia notturna) sotto la quale il riscaldamento elettrico viene escluso.
@@ -148,7 +148,7 @@ Schede custom gemelle del termostato nativo di Home Assistant:
 * ☀️ **Esercizio Anti-Bloccaggio Estivo**: Movimentazione periodica di circolatori e valvole nei mesi estivi per prevenire grippaggi meccanici.
 * 🔄 **Sincronizzazione Fisica TRV Bidirezionale (v4.3)**: Switch dedicati per consentire alle manopole fisiche sui radiatori di aggiornare il setpoint virtuale senza conflitti.
 
-### Diagnostica Impianto & Efficienza Energetica (v4.5 - v6.1.0-beta)
+### Diagnostica Impianto & Efficienza Energetica (v4.5 - v6.1)
 * 🔍 **Supervisione Salute Centrale Termica**: Monitoraggio frequenza accensioni (cicli/ora), tempo di accensione cumulativo 24h e motivazioni di stato in tempo reale.
 * 🔥 **Telemetria OpenTherm & Bus Errori (v4.7)**: Acquisizione pressione acqua (Bar), temperatura di ritorno (°C), fiamma, modulazione bruciatore e codici errore OEM. Blocco PID su prelivo ACS (Acqua Calda Sanitaria).
 * 🔋 **Sorveglianza Batterie Universale (v4.7)**: Rilevamento automatico percentuale batteria per dispositivi Zigbee2MQTT, ZHA e Tuya.
@@ -220,7 +220,7 @@ flowchart TD
 * **Installazione & Setup**:
   * [📥 Guida all'Installazione & Requisiti](installation.md)
   * [⚙️ Configurazione Guidata (Config Flow & Opzioni)](setup_wizard.md)
-* **Funzionalità Beta (v6.1.0-beta)**:
+* **Impianto Ibrido, Split & Raffrescamento (v6.1)**:
   * [🔥 Centrale Bivalente & Gestione Energetica](hybrid_energy.md)
   * [❄️ Climatizzatori Split d'Ambiente](split_climate.md)
   * [🔄 Raffrescamento Estivo & Doppio Binario](cooling_season.md)

@@ -1,8 +1,6 @@
 # Bivalent Central Plant & Energy Management
 
-<span class="badge-beta">BETA</span>
-
-The `v6.1.0-beta` release transforms Multizone Thermostat into an advanced thermal and energy orchestration platform (`PlantOrchestrator` & `EnergyManager`), coordinating combustion boilers and hydronic heat pumps while maximizing renewable solar self-consumption—even in completely **off-grid** or zero-export environments.
+The `v6.1` release transforms Multizone Thermostat into an advanced thermal and energy orchestration platform (`PlantOrchestrator` & `EnergyManager`), coordinating combustion boilers and hydronic heat pumps while maximizing renewable solar self-consumption—even in completely **off-grid** or zero-export environments.
 
 ---
 

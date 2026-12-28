@@ -189,7 +189,7 @@ class MultizoneAutoNightModeSwitch(SwitchEntity):
     """Switch to enable/disable Auto Night Mode."""
 
     _attr_has_entity_name = True
-    _attr_name = "Auto Night Mode"
+    _attr_translation_key = "auto_night_mode"
     _attr_icon = "mdi:theme-light-dark"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -219,7 +219,7 @@ class MultizoneGeofencingSwitch(SwitchEntity):
     """Switch to dynamically enable/disable Geofencing."""
 
     _attr_has_entity_name = True
-    _attr_name = "Geofencing"
+    _attr_translation_key = "geofencing"
     _attr_icon = "mdi:map-marker-radius"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -251,7 +251,7 @@ class MultizoneAntiSeizeSwitch(SwitchEntity):
     """Switch to dynamically enable/disable Anti-Seize (Summer Protection)."""
 
     _attr_has_entity_name = True
-    _attr_name = "Anti-seize (Summer Protection)"
+    _attr_translation_key = "anti_seize"
     _attr_icon = "mdi:valve-open"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -281,7 +281,7 @@ class MultizoneAntiFrostSwitch(SwitchEntity):
     """Switch to globally enable/disable Anti-Frost protection."""
 
     _attr_has_entity_name = True
-    _attr_name = "Anti-Frost Protection"
+    _attr_translation_key = "anti_frost_protection"
     _attr_icon = "mdi:snowflake-alert"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -321,6 +321,7 @@ class MultizonePhysicalSyncSwitch(SwitchEntity):
     """Switch to dynamically enable/disable physical thermostat/TRV control sync for a zone."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "physical_controls_sync"
     _attr_icon = "mdi:knob"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -332,7 +333,6 @@ class MultizonePhysicalSyncSwitch(SwitchEntity):
         safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
         self._safe_name = safe_name
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_physical_sync_{safe_name}"
-        self._attr_name = "Physical Controls Sync"
         master_dev_id = getattr(coordinator, "master_device_id", None)
         self._attr_device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)
 
@@ -359,6 +359,7 @@ class MultizonePassiveHeatSwitch(SwitchEntity):
     """Switch to dynamically enable/disable passive heat allowance for a zone (e.g. fancoil without valve or open mezzanine)."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "passive_heat"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: Any, entry_id: str, zone_name: str) -> None:
@@ -370,7 +371,6 @@ class MultizonePassiveHeatSwitch(SwitchEntity):
         self._safe_name = safe_name
         self._climate_id = make_zone_entity_id(zone_name)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_passive_heat_{safe_name}"
-        self._attr_name = "Passive Heat"
         master_dev_id = getattr(coordinator, "master_device_id", None)
         self._attr_device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)
 
@@ -412,7 +412,7 @@ class MultizoneSchedulerSwitch(RestoreEntity, SwitchEntity):
     """Switch to enable or disable the weekly multi-profile scheduler."""
 
     _attr_has_entity_name = True
-    _attr_name = "Weekly Scheduler"
+    _attr_translation_key = "weekly_scheduler"
     _attr_icon = "mdi:calendar-clock"
 
     def __init__(self, coordinator: Any, entry_id: str) -> None:
@@ -536,6 +536,7 @@ class MultizonePIDManualUnlockSwitch(SwitchEntity):
     """Safety switch unlocking manual PID parameter editing for a zone on Master Control."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "pid_manual_unlock"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: Any, entry_id: str, zone_name: str) -> None:
@@ -548,7 +549,6 @@ class MultizonePIDManualUnlockSwitch(SwitchEntity):
         safe_name = zone_name.lower().replace(" ", "_").replace("-", "_")
         safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_pid_manual_unlock_{safe_name}"
-        self._attr_name = "PID Manual Unlock"
         master_dev_id = getattr(coordinator, "master_device_id", None)
         self._attr_device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)
 

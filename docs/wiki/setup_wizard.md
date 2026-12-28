@@ -38,8 +38,6 @@ flowchart TD
 ### Step-by-Step Configuration Guide
 
 #### Step 1: Central Generator Selection
-<span class="badge-beta">BETA</span>
-
 Select the physical generators present in your heating plant (at least one must be enabled):
 * ☑️ **Gas / Fuel Boiler (`enable_gas_heater`)**: Enables combustion boilers (default: `True`; also select this with `boiler_mode: central` for centralized condo/district heating).
 * ☑️ **Central Hydronic Heat Pump (`enable_heat_pump`)**: Enables central heat pump coordination for bivalent hybrid or full-electric systems (default: `False`).
@@ -61,8 +59,6 @@ Select the physical generators present in your heating plant (at least one must 
   * `central` mode: Skips boiler entity selection and drives TRVs and zone actuators directly—ideal for centralized condominium or district heating plants.
 
 #### Step 1b: Central Heat Pump Configuration
-<span class="badge-beta">BETA</span>
-
 * **Control Interface (`heat_pump_type`)**:
   * `climate` *(default)*: Modulates flow temperature setpoints and handles `heat`/`cool`/`off` mode switching.
   * `switch`: Dry contact relay or **Smart Grid Ready (SG-Ready)** input.
@@ -81,7 +77,7 @@ Organized into collapsible accordion sections:
 
 * **Main Settings**:
   * **Room Name (`name`)**: Display label in the dashboard (e.g. "Living Room", "Master Bedroom").
-  * **Zone Role (`zone_role`)** <span class="badge-beta">BETA</span>: Choose how the room interacts with the central plant:
+  * **Zone Role (`zone_role`)**: Choose how the room interacts with the central plant:
     * `hydronic` *(default)*: Standard room controlled by the central boiler or hydronic heat pump.
     * `diagnostic_only`: Sensor-only passive diagnostic room (e.g. wood/pellet stove area or radiator without TRV). Requires `temp_sensor` and allows 0 actuators; skips TRV calibration, creates no `climate.*`/PID/boiler calls, and tracks cooling rate, `k_loss`, Energy Class, retention time, and sensor/battery anomalies. You can upgrade it anytime in **Options Flow** to `hydronic` or `independent` while preserving its learned `thermal_models`.
     * `independent`: Standalone zone with its own `climate.*`, PID controller, and Weekly Scheduler entry, excluded from igniting the central boiler or heat pump (ideal for electric heaters or towel warmers).
@@ -104,7 +100,7 @@ Organized into collapsible accordion sections:
 * **▶ Relay Actuators (`relay_settings`)** <span class="badge-stable">STABLE</span>:
   * Electrothermal actuators (`switch_entities`) driven via time-proportional PWM cycles.
   * **Invert Switch (`invert_switch`)**: Default `False`. Enable for **Normally Open (NO)** zone relays: sends `switch.turn_off` (de-energizes to open NO valve) when PWM demand is active, and `switch.turn_on` (energizes to close) when idle or `OFF`.
-* **▶ Room Split Air Conditioners (`split_settings`)** <span class="badge-beta">BETA</span>:
+* **▶ Room Split Air Conditioners (`split_settings`)**:
   * Associate an individual split unit (`split_climate_entity`: `climate.*`).
   * **Operational Role (`split_role`)**: `heat_cool` *(default, all year)*, `heating_only` (winter boost), `cooling_only` (summer cooling).
   * **Solar Priority (`split_solar_priority`)**: Default `True`. Allows solar PV surplus to dispatch the split ahead of gas heating.
@@ -147,8 +143,6 @@ Shown automatically after creating/editing a zone when `temp_sensor` and `climat
 * **`presence_sensor`**: Select the occupancy/zone entity monitored for geofencing (default: `"zone.home"`).
 
 #### Step 6: Solar Energy, PV & Battery Storage (`energy_management`)
-<span class="badge-beta">BETA</span>
-
 * **`energy_management_enabled`**: Master enable switch for solar surplus orchestration (default: `False`).
 * **`solar_power_sensor`**: Real-time rooftop PV generation in Watts (`sensor.*`).
 * **`grid_export_sensor`**: Grid export power in Watts (optional for off-grid setups), with **`grid_export_inverted`** (`False`) toggle if your meter reports export as negative.

@@ -1,8 +1,6 @@
 # Summer Cooling & Dual-Track Climate Engine
 
-<span class="badge-beta">BETA</span>
-
-With `v6.1.0-beta`, Multizone Thermostat becomes a complete four-season climate solution, managing winter heating and summer cooling with equal precision (via direct-expansion split AC units or central reversible hydronic heat pumps).
+With `v6.1`, Multizone Thermostat becomes a complete four-season climate solution, managing winter heating and summer cooling with equal precision (via direct-expansion split AC units or central reversible hydronic heat pumps).
 
 ---
 

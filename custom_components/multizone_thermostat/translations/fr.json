@@ -587,6 +587,30 @@
       },
       "master_allow_split_cooling": {
         "name": "Autoriser le refroidissement par split"
+      },
+      "auto_night_mode": {
+        "name": "Mode Nuit Auto"
+      },
+      "geofencing": {
+        "name": "Géolocalisation"
+      },
+      "anti_seize": {
+        "name": "Anti-grippage (Protection été)"
+      },
+      "anti_frost_protection": {
+        "name": "Protection Hors-Gel"
+      },
+      "physical_controls_sync": {
+        "name": "Sync contrôles physiques"
+      },
+      "passive_heat": {
+        "name": "Chaleur passive"
+      },
+      "weekly_scheduler": {
+        "name": "Programmateur hebdomadaire"
+      },
+      "pid_manual_unlock": {
+        "name": "Déverrouillage PID manuel"
       }
     },
     "select": {
@@ -634,6 +658,93 @@
     "sensor": {
       "energy_class": {
         "name": "Classe énergétique"
+      },
+      "demand": {
+        "name": "Demande"
+      },
+      "autotuning": {
+        "name": "Autoréglage"
+      },
+      "heating_rate": {
+        "name": "Taux de chauffe"
+      },
+      "cooling_rate": {
+        "name": "Taux de refroidissement"
+      },
+      "thermal_inertia": {
+        "name": "Inertie thermique"
+      },
+      "thermal_retention_time": {
+        "name": "Rétention thermique"
+      },
+      "radiator_sizing": {
+        "name": "Dimensionnement radiateurs"
+      },
+      "plant_health_status": {
+        "name": "État de santé de l'installation"
+      },
+      "master_demand": {
+        "name": "Demande Master"
+      },
+      "boiler_cycles_per_hour": {
+        "name": "Cycles chaudière par heure"
+      },
+      "boiler_daily_runtime": {
+        "name": "Temps de fonctionnement chaudière (24h)"
+      }
+    },
+    "binary_sensor": {
+      "plant_anomaly": {
+        "name": "Anomalie installation"
+      },
+      "zone_anomaly": {
+        "name": "Anomalie"
+      }
+    },
+    "button": {
+      "reset_autotuner": {
+        "name": "Réinitialiser l'autoréglage"
+      }
+    },
+    "number": {
+      "min_cycle_on": {
+        "name": "Cycle min. ON"
+      },
+      "min_cycle_off": {
+        "name": "Cycle min. OFF"
+      },
+      "valve_delay": {
+        "name": "Délai vannes"
+      },
+      "anti_seize_idle_days": {
+        "name": "Jours d'inactivité anti-grippage"
+      },
+      "anti_seize_duration": {
+        "name": "Durée anti-grippage"
+      },
+      "weather_curve": {
+        "name": "Courbe climatique"
+      },
+      "anti_frost_temperature": {
+        "name": "Température hors-gel"
+      },
+      "frost_flow_temp": {
+        "name": "Température départ hors-gel"
+      },
+      "hp_min_cycle_on": {
+        "name": "PAC cycle min. ON"
+      },
+      "hp_min_cycle_off": {
+        "name": "PAC cycle min. OFF"
+      },
+      "pid_kp": {
+        "name": "PID Kp"
+      },
+      "pid_ki": {
+        "name": "PID Ki"
+      },
+      "pid_kd": {
+        "name": "PID Kd"
       }
     }
   },

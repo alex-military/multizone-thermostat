@@ -19,7 +19,7 @@ Multizone Thermostat includes a full suite of custom cards designed to integrate
 
 A modern circular thermostat designed as a **1-to-1 Visual Twin** of Home Assistant's native thermostat card:
 
-### Key Enhancements (v6.1.0-beta)
+### Key Enhancements (v6.1)
 * **Direct Arc Touch / Click**: Tap or click anywhere along the circular arc to immediately set your target temperature without dragging the knob.
 * **Symmetrical Circular Step Buttons `[-]` and `[+]`**: Ergonomic 42px circular buttons positioned in the bottom opening to adjust temperature in `0.5 °C` or `0.1 °C` steps matching each zone's configured `target_temp_step` (with matching dynamic arc drag & tooltips).
 * **Active Source Badge (Top Left)**:
@@ -133,7 +133,7 @@ Displays physical building performance metrics for each room:
 * **Universal TRV Battery Gauge**: Battery monitoring for wireless Zigbee/Z-Wave valves.
 * **Live Seasonal PID Panel**: Displays active season (`heat`/`cool`) `Kp`, `Ki`, and `Kd` values in 3 interactive boxes. Clicking them opens the protected PID modal with **Manual Override** and **Auto EMA Baseline** tabs (`Kp: 0.1–500`, `Ki: 0.0–10.0`, `Kd: 0.0–50000`, pure PI preserved when seeding `Kd = 0.0`) plus pre-reset **Restore Backup** when available.
 * **Interactive Toggles**: Cycle zone mode or toggle passive heat directly from the card.
-* **Zone Role Awareness (`zone_role`)** <span class="badge-beta">BETA</span>: Automatically adapts to **`diagnostic_only`** zones (discovered from `sensor.<zone>_energy_class` in `multizone-thermostat-diagnostics`, displays live temperature from `temp_sensor` and a non-clickable Diagnostic badge while hiding Radiator Sizing and PID panels) and **`independent`** zones (displays a non-clickable Independent badge).
+* **Zone Role Awareness (`zone_role`)**: Automatically adapts to **`diagnostic_only`** zones (discovered from `sensor.<zone>_energy_class` in `multizone-thermostat-diagnostics`, displays live temperature from `temp_sensor` and a non-clickable Diagnostic badge while hiding Radiator Sizing and PID panels) and **`independent`** zones (displays a non-clickable Independent badge).
 
 ```yaml
 type: custom:multizone-thermostat-zone-energy-card
@@ -143,8 +143,6 @@ entity: climate.multizone_thermostat_living
 ---
 
 ## 8. Adaptive Charts & Telemetry Card (`custom:multizone-thermostat-telemetry-card`)
-<span class="badge-beta">BETA</span>
-
 A dedicated full-screen 2×2 native SVG telemetry studio with **100% auto-discovery** and zero external HACS chart dependencies (accessible directly from the **Charts & Telemetry** button on the Plant Card, individual Zone Energy Cards, or the auto-generated `telemetria` subview):
 
 * **Zero-Dependency Interactive SVG Engine**: Dual Y-axis charts reading directly from Home Assistant's native Recorder history (`6h` / `24h` / `48h` / `7d`), with hover/touch crosshair tooltips.

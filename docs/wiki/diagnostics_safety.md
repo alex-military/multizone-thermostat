@@ -41,7 +41,7 @@ flowchart TD
 | **Low Battery / Short Cycling / Boiler Pressure & Faults** | TRV/sensor battery `<= 10%` (`low_battery`), boiler `> 5` cycles/hour (`short_cycling`), OpenTherm pressure `< 0.8 bar` (`boiler_low_pressure`), or OEM fault code (`boiler_fault`). | Surfaces warning/critical status in Plant Health (`Optimal` / `Warning` / `Critical`) and diagnostics cards. |
 
 > [!NOTE]
-> **Sensor-Only `diagnostic_only` Zones** <span class="badge-beta">BETA</span>: Rooms configured with `zone_role: diagnostic_only` passively run `ThermalObserver` (`cooling_rate`, Newton `k_loss`, Energy Class, Thermal Retention Time) and supervise sensor health (unavailable/timeout, plausibility, and `low_battery`) on `temp_sensor` while skipping actuator/ghost-heating checks.
+> **Sensor-Only `diagnostic_only` Zones**: Rooms configured with `zone_role: diagnostic_only` passively run `ThermalObserver` (`cooling_rate`, Newton `k_loss`, Energy Class, Thermal Retention Time) and supervise sensor health (unavailable/timeout, plausibility, and `low_battery`) on `temp_sensor` while skipping actuator/ghost-heating checks.
 
 ---
 

@@ -120,6 +120,7 @@ class DemandSensor(SensorEntity):
     """Sensor that reports the PID heating demand (0-100%)."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "demand"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -135,10 +136,6 @@ class DemandSensor(SensorEntity):
         
         master_dev_id = getattr(coordinator, "master_device_id", None)
         self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)
-
-    @property
-    def name(self) -> str:
-        return "Demand"
 
     @property
     def native_value(self) -> float:
@@ -183,6 +180,7 @@ class AutotuneSensor(SensorEntity):
     """Sensor that reports the Autotuning progress and parameters."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "autotuning"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:brain"
 
@@ -196,9 +194,14 @@ class AutotuneSensor(SensorEntity):
         master_dev_id = getattr(coordinator, "master_device_id", None)
         self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)
 
-    @property
-    def name(self) -> str:
-        return "Autotuning"
+    _AUTOTUNE_I18N: dict[str, tuple[str, str, str, str, str]] = {
+        "en": ("Heat", "Cool", "Smart PID Active", "Learning", "Manual Override"),
+        "it": ("Caldo", "Freddo", "Smart PID Attivo", "Apprendimento", "Manual Override"),
+        "ru": ("Обогрев", "Охлаждение", "Smart PID Активен", "Обучение", "Ручной режим"),
+        "de": ("Heizen", "Kühlen", "Smart PID Aktiv", "Lernphase", "Manueller Modus"),
+        "fr": ("Chauffage", "Refroidissement", "Smart PID Actif", "Apprentissage", "Mode Manuel"),
+        "es": ("Calor", "Frío", "Smart PID Activo", "Aprendizaje", "Modo Manual"),
+    }
 
     @property
     def native_value(self) -> str:
@@ -211,15 +214,20 @@ class AutotuneSensor(SensorEntity):
         tuner = zc.get_autotuner(self._climate_entity_id, mode=season_mode)
         if not tuner:
             return "unknown"
-        season_label = "Freddo" if season_mode == "cool" else "Caldo"
+        raw_lang = getattr(getattr(self.hass, "config", None), "language", None)
+        lang_code = str(raw_lang).strip().lower()[:2] if isinstance(raw_lang, str) and raw_lang.strip() else "en"
+        heat_lbl, cool_lbl, active_lbl, learning_lbl, manual_lbl = self._AUTOTUNE_I18N.get(
+            lang_code, self._AUTOTUNE_I18N["en"]
+        )
+        season_label = cool_lbl if season_mode == "cool" else heat_lbl
         overrides = getattr(tuner, "manual_overrides", None)
         if overrides:
             if tuner.state == tuner.STATE_COMPLETED:
-                return f"Smart PID Attivo ({season_label}) + Manual"
-            return f"Manual Override ({season_label})"
+                return f"{active_lbl} ({season_label}) + Manual"
+            return f"{manual_lbl} ({season_label})"
         if tuner.state == tuner.STATE_COMPLETED:
-            return f"Smart PID Attivo ({season_label})"
-        return f"Apprendimento {season_label} ({len(tuner.completed_cycles)}/{tuner.required_cycles})"
+            return f"{active_lbl} ({season_label})"
+        return f"{learning_lbl} {season_label} ({len(tuner.completed_cycles)}/{tuner.required_cycles})"
 
     @property
     def extra_state_attributes(self):
@@ -323,14 +331,11 @@ class ThermalSensorBase(SensorEntity):
 class HeatingRateSensor(ThermalSensorBase):
     """Sensor that reports the Heating Rate (°C/hr or °F/hr)."""
     _attr_icon = "mdi:thermometer-chevron-up"
+    _attr_translation_key = "heating_rate"
     
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_heating_rate_{climate_entity_id}"
-    
-    @property
-    def name(self) -> str:
-        return "Heating Rate"
         
     @property
     def native_value(self) -> float:
@@ -348,14 +353,11 @@ class HeatingRateSensor(ThermalSensorBase):
 class CoolingRateSensor(ThermalSensorBase):
     """Sensor that reports the Cooling Rate (°C/hr or °F/hr)."""
     _attr_icon = "mdi:thermometer-chevron-down"
+    _attr_translation_key = "cooling_rate"
     
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_cooling_rate_{climate_entity_id}"
-    
-    @property
-    def name(self) -> str:
-        return "Cooling Rate"
         
     @property
     def native_value(self) -> float:
@@ -373,14 +375,11 @@ class CoolingRateSensor(ThermalSensorBase):
 class ThermalInertiaSensor(ThermalSensorBase):
     """Sensor that reports the Thermal Inertia (°C or °F delta)."""
     _attr_icon = "mdi:waves"
+    _attr_translation_key = "thermal_inertia"
     
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_thermal_inertia_{climate_entity_id}"
-    
-    @property
-    def name(self) -> str:
-        return "Thermal Inertia"
         
     @property
     def native_value(self) -> float:
@@ -400,12 +399,12 @@ class MultizonePlantHealthSensor(SensorEntity):
     """Sensor that reports the overall physical heating plant health status."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "plant_health_status"
 
     def __init__(self, hass: HomeAssistant, entry_id: str, coordinator) -> None:
         self.hass = hass
         self._coordinator = coordinator
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_plant_health"
-        self._attr_name = "Plant Health Status"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)},
             name="Master Control",
@@ -456,6 +455,7 @@ class MultizoneMasterDemandSensor(SensorEntity):
     """Aggregated demand actually sent to the plant (what the boiler/HP 'sees')."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "master_demand"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_icon = "mdi:gauge"
@@ -464,7 +464,6 @@ class MultizoneMasterDemandSensor(SensorEntity):
         self.hass = hass
         self._coordinator = coordinator
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_master_demand"
-        self._attr_name = "Master Demand"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)},
             name="Master Control",
@@ -625,6 +624,7 @@ class MultizoneBoilerCyclesSensor(SensorEntity):
     """Sensor reporting boiler ignition frequency (cycles/hour)."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "boiler_cycles_per_hour"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "cycles/h"
     _attr_icon = "mdi:fire-alert"
@@ -633,7 +633,6 @@ class MultizoneBoilerCyclesSensor(SensorEntity):
         self.hass = hass
         self._coordinator = coordinator
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_boiler_cycles_per_hour"
-        self._attr_name = "Boiler Cycles per Hour"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)},
             name="Master Control",
@@ -665,6 +664,7 @@ class MultizoneBoilerDailyRuntimeSensor(SensorEntity):
     """Sensor reporting total boiler running hours in the past 24 hours."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "boiler_daily_runtime"
     _attr_device_class = _SENSOR_DURATION_CLASS
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "h"
@@ -674,7 +674,6 @@ class MultizoneBoilerDailyRuntimeSensor(SensorEntity):
         self.hass = hass
         self._coordinator = coordinator
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_boiler_daily_runtime"
-        self._attr_name = "Boiler Daily Runtime (24h)"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)},
             name="Master Control",
@@ -710,10 +709,6 @@ class MultizoneZoneEnergyClassSensor(ThermalSensorBase):
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_energy_class_{climate_entity_id}"
         self._attr_state_class = None
-
-    @property
-    def name(self) -> str:
-        return "Energy Class"
 
     @property
     def native_value(self) -> str:
@@ -757,16 +752,13 @@ class MultizoneZoneRetentionTimeSensor(ThermalSensorBase):
     """Sensor reporting hours required for the zone to lose 1°C."""
 
     _attr_icon = "mdi:clock-fast"
+    _attr_translation_key = "thermal_retention_time"
     _attr_device_class = _SENSOR_DURATION_CLASS
     _attr_native_unit_of_measurement = "h"
 
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_thermal_retention_{climate_entity_id}"
-
-    @property
-    def name(self) -> str:
-        return "Thermal Retention Time"
 
     @property
     def native_value(self) -> float | None:
@@ -780,15 +772,12 @@ class MultizoneZoneRadiatorSizingSensor(ThermalSensorBase):
     """Sensor evaluating if radiators/emitters in the zone are properly sized."""
 
     _attr_icon = "mdi:radiator"
+    _attr_translation_key = "radiator_sizing"
 
     def __init__(self, hass: HomeAssistant, entry_id: str, name: str, climate_entity_id: str, coordinator) -> None:
         super().__init__(hass, entry_id, name, climate_entity_id, coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_radiator_sizing_{climate_entity_id}"
         self._attr_state_class = None
-
-    @property
-    def name(self) -> str:
-        return "Radiator Sizing"
 
     @property
     def native_value(self) -> str:

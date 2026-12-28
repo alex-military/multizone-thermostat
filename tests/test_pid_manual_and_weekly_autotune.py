@@ -295,14 +295,14 @@ async def test_pid_entities_safety_lock_button_and_services():
 
     expected_zone_device_id = {(DOMAIN, f"{entry.entry_id}_zone_soggiorno")}
     assert unlock_sw._attr_device_info["identifiers"] == expected_zone_device_id
-    assert unlock_sw.name == "PID Manual Unlock"
+    assert unlock_sw._attr_translation_key == "pid_manual_unlock"
     assert unlock_sw.extra_state_attributes["warning"] == "Unlocking allows manual modification of Kp/Ki/Kd for this zone."
 
     assert kp_num._attr_device_info["identifiers"] == expected_zone_device_id
-    assert kp_num.name == "PID Kp"
+    assert kp_num._attr_translation_key == "pid_kp"
 
     assert reset_btn._attr_device_info["identifiers"] == expected_zone_device_id
-    assert reset_btn.name == "Reset Autotuner"
+    assert reset_btn._attr_translation_key == "reset_autotuner"
     assert reset_btn.extra_state_attributes["multizone_type"] == "reset_autotune"
 
     # Safety lock defaults OFF -> edit attempt is blocked + creates persistent_notification
@@ -325,7 +325,7 @@ async def test_pid_entities_safety_lock_button_and_services():
     assert tuner.kp == pytest.approx(175.5)
     assert coord.zone_controller.get_pid(canon_id)._pid._Kp == pytest.approx(175.5)
     assert "Kp" in tuner.manual_overrides
-    assert auto_sensor.native_value == "Smart PID Attivo (Caldo) + Manual"
+    assert auto_sensor.native_value == "Smart PID Active (Heat) + Manual"
     assert auto_sensor.extra_state_attributes["manual_overrides"] == ["Kp"]
 
     # Press Reset Autotuner button -> clears cycles and overrides
@@ -605,14 +605,14 @@ async def test_zone_entities_device_info_and_category_mapping():
     for num in pid_numbers:
         assert num._attr_device_info["identifiers"] == expected_zone_device_id
         assert num.entity_category == EntityCategory.CONFIG
-        assert num.name in ["PID Kp", "PID Ki", "PID Kd"]
+        assert num._attr_translation_key in ["pid_kp", "pid_ki", "pid_kd"]
 
     # Test fallback when device_info=None passed to constructor
     num_fallback = MultizoneZonePIDNumber(
         coord, entry.entry_id, "Soggiorno", "Kp", 0.1, 500.0, 0.1, 2, device_info=None
     )
     assert num_fallback._attr_device_info["identifiers"] == expected_zone_device_id
-    assert num_fallback.name == "PID Kp"
+    assert num_fallback._attr_translation_key == "pid_kp"
     assert num_fallback.entity_category == EntityCategory.CONFIG
 
     # 2. Button platform async_setup_entry
@@ -622,7 +622,7 @@ async def test_zone_entities_device_info_and_category_mapping():
     reset_btn_entry = added_buttons[0]
     assert reset_btn_entry._attr_device_info["identifiers"] == expected_zone_device_id
     assert reset_btn_entry.entity_category == EntityCategory.CONFIG
-    assert reset_btn_entry.name == "Reset Autotuner"
+    assert reset_btn_entry._attr_translation_key == "reset_autotuner"
     assert reset_btn_entry.extra_state_attributes == {
         "target_climate_entity": canon_id,
         "multizone_type": "reset_autotune",
@@ -634,13 +634,13 @@ async def test_zone_entities_device_info_and_category_mapping():
         coord, entry.entry_id, "Soggiorno", device_info=None
     )
     assert reset_btn_fallback._attr_device_info["identifiers"] == expected_zone_device_id
-    assert reset_btn_fallback.name == "Reset Autotuner"
+    assert reset_btn_fallback._attr_translation_key == "reset_autotuner"
     assert reset_btn_fallback.entity_category == EntityCategory.CONFIG
 
     # 3. Switch entity
     unlock_sw = MultizonePIDManualUnlockSwitch(coord, entry.entry_id, "Soggiorno")
     assert unlock_sw._attr_device_info["identifiers"] == expected_zone_device_id
-    assert unlock_sw.name == "PID Manual Unlock"
+    assert unlock_sw._attr_translation_key == "pid_manual_unlock"
     assert unlock_sw.entity_category == EntityCategory.CONFIG
     assert unlock_sw.extra_state_attributes["warning"] == (
         "Unlocking allows manual modification of Kp/Ki/Kd for this zone."

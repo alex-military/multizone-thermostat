@@ -516,24 +516,24 @@
         }
       },
       "edit_energy_management": {
-        "title": "Solar Self-Consumption & Energy Management",
-        "description": "Configure solar PV surplus detection, battery protection, or external signals from EMHASS/Predbat.",
+        "title": "Самопотребление солнечной энергии и управление энергией",
+        "description": "Настройка обнаружения избытка солнечной энергии (PV), защиты аккумулятора и внешних сигналов EMHASS/Predbat.",
         "data": {
-          "energy_management_enabled": "Enable Solar Energy Management",
-          "solar_power_sensor": "Solar Production Power Sensor (W)",
-          "grid_export_sensor": "Grid Export Power Sensor (W)",
-          "battery_soc_sensor": "Battery State of Charge (SOC) Sensor (%)",
-          "external_solar_override_entity": "External Solar Signal / Switch (EMHASS/Predbat)",
-          "solar_export_threshold": "Surplus Export Threshold (W)",
-          "battery_min_reserve_soc": "Battery Safety Reserve Minimum SOC (%)",
+          "energy_management_enabled": "Включить управление солнечной энергией",
+          "solar_power_sensor": "Датчик мощности солнечной генерации (Вт)",
+          "grid_export_sensor": "Датчик экспорта в сеть (Вт)",
+          "battery_soc_sensor": "Датчик заряда аккумулятора SOC (%)",
+          "external_solar_override_entity": "Внешний солнечный сигнал / переключатель (EMHASS/Predbat)",
+          "solar_export_threshold": "Порог избыточного экспорта (Вт)",
+          "battery_min_reserve_soc": "Минимальный резерв заряда аккумулятора SOC (%)",
           "solar_min_run_time": "Мин. время солнечного цикла анти-тактования (мин)",
           "solar_overheat_offset": "Смещение теплового накопления Solar / EMHASS (+°C)",
-          "battery_power_sensor": "Battery Power Sensor (W, optional)",
-          "solar_forecast_sensor": "Solar Forecast Sensor (W or kWh, optional)",
-          "solar_irradiance_sensor": "Solar Irradiance Sensor (W/m² or lux, optional)",
-          "battery_max_discharge_time": "Max Allowed Battery Discharge Time (minutes)",
-          "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
-          "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
+          "battery_power_sensor": "Датчик мощности аккумулятора (Вт, опционально)",
+          "solar_forecast_sensor": "Датчик прогноза солнца (Вт или кВт·ч, опционально)",
+          "solar_irradiance_sensor": "Датчик солнечной освещённости (Вт/м² или лк, опционально)",
+          "battery_max_discharge_time": "Макс. допустимое время разряда аккумулятора (мин)",
+          "battery_power_inverted": "Инвертировать знак мощности аккумулятора (если + = разряд)",
+          "grid_export_inverted": "Инвертировать знак экспорта в сеть (если - = экспорт)"
         }
       },
       "edit_heat_pump": {
@@ -587,6 +587,30 @@
       },
       "master_allow_split_cooling": {
         "name": "Разрешить охлаждение сплит-системой"
+      },
+      "auto_night_mode": {
+        "name": "Авто ночной режим"
+      },
+      "geofencing": {
+        "name": "Геофенсинг"
+      },
+      "anti_seize": {
+        "name": "Антизакисание (летняя защита)"
+      },
+      "anti_frost_protection": {
+        "name": "Защита от замерзания"
+      },
+      "physical_controls_sync": {
+        "name": "Синхронизация физ. управления"
+      },
+      "passive_heat": {
+        "name": "Пассивный нагрев"
+      },
+      "weekly_scheduler": {
+        "name": "Недельный планировщик"
+      },
+      "pid_manual_unlock": {
+        "name": "Разблокировка ручного PID"
       }
     },
     "select": {
@@ -634,6 +658,93 @@
     "sensor": {
       "energy_class": {
         "name": "Класс энергоэффективности"
+      },
+      "demand": {
+        "name": "Запрос тепла"
+      },
+      "autotuning": {
+        "name": "Автонастройка"
+      },
+      "heating_rate": {
+        "name": "Скорость нагрева"
+      },
+      "cooling_rate": {
+        "name": "Скорость охлаждения"
+      },
+      "thermal_inertia": {
+        "name": "Тепловая инерция"
+      },
+      "thermal_retention_time": {
+        "name": "Время остывания на 1°"
+      },
+      "radiator_sizing": {
+        "name": "Подбор мощности радиаторов"
+      },
+      "plant_health_status": {
+        "name": "Состояние системы"
+      },
+      "master_demand": {
+        "name": "Общий запрос"
+      },
+      "boiler_cycles_per_hour": {
+        "name": "Циклы котла в час"
+      },
+      "boiler_daily_runtime": {
+        "name": "Время работы котла (24 ч)"
+      }
+    },
+    "binary_sensor": {
+      "plant_anomaly": {
+        "name": "Аномалия системы"
+      },
+      "zone_anomaly": {
+        "name": "Аномалия"
+      }
+    },
+    "button": {
+      "reset_autotuner": {
+        "name": "Сброс автонастройки"
+      }
+    },
+    "number": {
+      "min_cycle_on": {
+        "name": "Мин. цикл ВКЛ"
+      },
+      "min_cycle_off": {
+        "name": "Мин. цикл ВЫКЛ"
+      },
+      "valve_delay": {
+        "name": "Задержка клапанов"
+      },
+      "anti_seize_idle_days": {
+        "name": "Дни простоя (антизакисание)"
+      },
+      "anti_seize_duration": {
+        "name": "Длительность антизакисания"
+      },
+      "weather_curve": {
+        "name": "Погодная кривая"
+      },
+      "anti_frost_temperature": {
+        "name": "Температура антизамерзания"
+      },
+      "frost_flow_temp": {
+        "name": "Температура подачи антизамерзания"
+      },
+      "hp_min_cycle_on": {
+        "name": "Мин. цикл ВКЛ теплового насоса"
+      },
+      "hp_min_cycle_off": {
+        "name": "Мин. цикл ВЫКЛ теплового насоса"
+      },
+      "pid_kp": {
+        "name": "PID Kp"
+      },
+      "pid_ki": {
+        "name": "PID Ki"
+      },
+      "pid_kd": {
+        "name": "PID Kd"
       }
     }
   },

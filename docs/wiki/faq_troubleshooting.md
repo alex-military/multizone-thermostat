@@ -7,8 +7,6 @@ A practical guide to troubleshooting common issues, analyzing behavior, and diag
 ## ❓ Frequently Asked Questions
 
 ### 1. Why is the Room Split button disabled (grey with padlock)?
-<span class="badge-beta">BETA</span>
-
 The central split button is **designed for manual heating when Central Master Heating is OFF**.
 * When Master Heating is **ON**, the whole house is managed by the central orchestrator and seasonal algorithms. The button locks to prevent accidental clicks from fighting whole-house climate control.
 * When Master Heating is **OFF**, the button becomes interactive: clicking it powers on **only that room's electric split unit** for rapid comfort while leaving the gas boiler completely off.
@@ -16,8 +14,6 @@ The central split button is **designed for manual heating when Central Master He
 ---
 
 ### 2. Why did some room cards disappear in Summer mode?
-<span class="badge-beta">BETA</span>
-
 This is controlled by `hide_if_cannot_cool: true`:
 * If a room (e.g. hallway, pantry, radiator-only bathroom) lacks cooling capabilities (no split and no reversible radiant floor), the card hides automatically in summer to keep the dashboard clean.
 * Switching the seasonal slider back to **Heat 🔥** immediately restores all rooms.
@@ -26,8 +22,6 @@ This is controlled by `hide_if_cannot_cool: true`:
 ---
 
 ### 3. Why did the gas boiler turn back on despite sunny weather?
-<span class="badge-beta">BETA</span>
-
 The energy engine includes the **Continuous Battery Discharge Safeguard (`battery_max_discharge_time`)**:
 * If cloud cover or high appliance loads (oven, cooktop) pull energy from the household battery (> 150 W discharge) for more than 5 minutes:
 * The system **immediately cuts electric heating and fires the gas boiler**, protecting battery capacity for evening and night hours.
@@ -76,12 +70,12 @@ Many smart TRVs use an aggressive internal proportional loop that pinches the va
 ### 9. Why does PID demand stay at 100% very close to setpoint?
 This usually happens if `Ki` was inflated by an anomalous fast-start autotuning cycle before upgrading, causing the integral (`I`) term to wind up and dominate even at small errors (`+0.1 °C`).
 * Inspect `sensor.multizone_brain_[room]_demand` directly (now exposing live `p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `raw_output`, and `clamped_output` attributes ready for ApexCharts plotting) or download Home Assistant JSON diagnostics (`pid_state`).
-* Since `v6.0.24` / `v6.0.26` / `v6.1.0-beta.21` (adding comfort-tuned **SIMC** FOPDT derivation with `Ti >= 900 s` / `Ki <= 0.15`, trapezoidal integration with `0.03 °C` deadband, dynamic zero-offset Smart Stop, and the weekly overshoot guardrail with automatic rollback), existing gains stored in `.storage` are preserved automatically: press **`Reset Autotuner`** on that zone (or seed a balanced **`Baseline Auto EMA`** from the Zone Energy Card) to clear skewed legacy gains.
+* Since `v6.0.24` / `v6.0.26` / `v6.1.0` (adding comfort-tuned **SIMC** FOPDT derivation with `Ti >= 900 s` / `Ki <= 0.15`, trapezoidal integration with `0.03 °C` deadband, dynamic zero-offset Smart Stop, and the weekly overshoot guardrail with automatic rollback), existing gains stored in `.storage` are preserved automatically: press **`Reset Autotuner`** on that zone (or seed a balanced **`Baseline Auto EMA`** from the Zone Energy Card) to clear skewed legacy gains.
 
 ---
 
 ### 10. Why did room heat loss / Energy Class look too high, and how does it work without window sensors?
-Brief drafts, open windows, or `0.1 °C` wireless sensor quantization jitter used to contaminate natural cool-down EMA estimates. Starting with **`v6.0.26` / `v6.1.0-beta.21`**:
+Brief drafts, open windows, or `0.1 °C` wireless sensor quantization jitter used to contaminate natural cool-down EMA estimates. Starting with **`v6.0.26` / `v6.1.0`**:
 * Open-window periods (both internal window manager and configured `window_sensor`) are automatically excluded from thermal learning and autotuner ramps.
 * Even **without window sensors**, `ThermalObserver` requires quiet cooling windows (`>= 30 min`, `>= 0.25 °C` drop outside post-shutdown thermal inertia), checks **OLS linearity (`R² >= 0.65`)**, detects **fast drafts (`> 2.0 °C/h`)**, verifies **10-minute wall thermal rebound** (`40-minute` lockout on detected drafts), applies asymmetric outlier rejection + a 35th-percentile rolling estimator, and uses weather-invariant Newton **`k_loss`** (`1/h`) for Energy Class.
 * On startup after updating, previously corrupted/out-of-range stored cooling/heating rates automatically reset and self-heal cleanly.

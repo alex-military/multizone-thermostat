@@ -38,8 +38,6 @@ flowchart TD
 ### Dettaglio dei Passaggi di Configurazione
 
 #### Passo 1: Selezione Generatori Centrali
-<span class="badge-beta">BETA</span>
-
 Seleziona i generatori fisici presenti nella tua centrale termica (almeno uno deve essere abilitato):
 * ☑️ **Caldaia a Gas / Combustibile (`enable_gas_heater`)**: Abilita il supporto a generatori a combustione (default: `True`; mantienilo attivo selezionando `boiler_mode: central` per impianti condominiali/teleriscaldamento).
 * ☑️ **Pompa di Calore Idronica (`enable_heat_pump`)**: Abilita la pompa di calore centrale (per impianti ibridi bivalenti o Full-Electric a sola PDC, default: `False`).
@@ -61,8 +59,6 @@ Seleziona i generatori fisici presenti nella tua centrale termica (almeno uno de
   * Modalità `central`: salta la selezione di switch/gateway caldaia e pilota direttamente TRV e valvole di zona—ideale per riscaldamento condominiale centralizzato o teleriscaldamento.
 
 #### Passo 1b: Configurazione Pompa di Calore Idronica
-<span class="badge-beta">BETA</span>
-
 * **Tipo di Interfaccia (`heat_pump_type`)**:
   * `climate` *(default)*: Modula il setpoint mandata acqua e gestisce i modi `heat`/`cool`/`off`.
   * `switch`: Contatto pulito di consenso o contatto **Smart Grid Ready (SG-Ready)**.
@@ -81,7 +77,7 @@ La schermata di creazione della stanza raccoglie tutti i componenti tramite sezi
 
 * **Impostazioni Principali**:
   * **Nome Stanza (`name`)**: Etichetta visualizzata nella dashboard (es. "Salone", "Camera Matrimoniale").
-  * **Ruolo della Zona (`zone_role`)** <span class="badge-beta">BETA</span>: Definisce come la stanza interagisce con la centrale termica:
+  * **Ruolo della Zona (`zone_role`)**: Definisce come la stanza interagisce con la centrale termica:
     * `hydronic` *(default)*: Stanza idronica tradizionale servita da caldaia centrale o pompa di calore.
     * `diagnostic_only`: Stanza passiva di sola diagnostica tramite sensore di temperatura (es. stanza con stufa a pellet o termosifone ancora privo di valvola). Richiede `temp_sensor`, consente 0 attuatori, salta la calibrazione TRV, non crea `climate.*`/PID né chiama la caldaia, ma calcola dispersione, `k_loss`, Classe Energetica, tempo di ritenzione e anomalie/batteria sonda. Può essere promossa in qualsiasi momento dall'**Options Flow** a `hydronic` o `independent` conservando i modelli termici appresi (`thermal_models`).
     * `independent`: Zona autonoma dotata di proprio `climate.*`, PID e Scheduler settimanale, ma esclusa dall'accensione di caldaia o pompa di calore centrale (ideale per scaldini elettrici o termoarredi elettrici).
@@ -104,7 +100,7 @@ La schermata di creazione della stanza raccoglie tutti i componenti tramite sezi
 * **▶ Attuatori a Relè (`relay_settings`)** <span class="badge-stable">STABILE</span>:
   * Relè o testine elettrotermiche ON/OFF (`switch_entities`) pilotate a modulazione temporale PWM.
   * **Inverti Switch (`invert_switch`)**: Default `False`. Abilita per testine/relè **Normalmente Aperti (NO)**: invia `switch.turn_off` (toglie alimentazione per aprire) quando c'è domanda attiva e `switch.turn_on` (alimenta per chiudere) a riposo o in `OFF`.
-* **▶ Climatizzatore Split d'Ambiente (`split_settings`)** <span class="badge-beta">BETA</span>:
+* **▶ Climatizzatore Split d'Ambiente (`split_settings`)**:
   * Associa un condizionatore split (`split_climate_entity`: `climate.*`).
   * **Ruolo Operativo (`split_role`)**: `heat_cool` *(default, tutto l'anno)*, `heating_only` (supporto riscaldamento), `cooling_only` (aria condizionata estiva).
   * **Priorità Solare Split (`split_solar_priority`)**: Default `True`. Consente al surplus FV di avviare lo split prima della caldaia a gas.
@@ -147,8 +143,6 @@ Mostrato automaticamente dopo la creazione/modifica di una zona con `temp_sensor
 * **`presence_sensor`**: Entità di occupazione monitorata dal geofencing (default: `"zone.home"`).
 
 #### Passo 6: Gestione Energetica, Fotovoltaico & Batterie (`energy_management`)
-<span class="badge-beta">BETA</span>
-
 * **`energy_management_enabled`**: Abilitazione generale dell'Energy Manager solare (default: `False`).
 * **`solar_power_sensor`**: Potenza istantanea in Watt generata dai pannelli (`sensor.*`).
 * **`grid_export_sensor`**: Potenza esportata in Watt (facoltativo per impianti Off-Grid), con opzione **`grid_export_inverted`** (`False`) se il contatore riporta l'immissione come valore negativo.

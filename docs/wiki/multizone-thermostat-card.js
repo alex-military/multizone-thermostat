@@ -267,6 +267,10 @@ sched_nav_title: "Programmazione",
     prio_combined_title: "Combinato (Caldaia + Split insieme)",
     prio_electric: "Elettrico",
     prio_electric_title: "Solo Elettrico (Blocca Caldaia)",
+    prio_gas_priority: "Priorità Gas",
+    prio_gas_priority_title: "Priorità Gas (Caldaia primaria, PdC/Split secondari)",
+    prio_electric_priority: "Priorità Elettr.",
+    prio_electric_priority_title: "Priorità Elettrica (PdC/Split primari, Caldaia secondaria)",
     electric_cooling: "Raffrescamento Elettrico",
     toggle_season_title: "Commuta Riscaldamento / Raffrescamento",
     central_plant: "Impianto Centrale",
@@ -539,6 +543,10 @@ sched_nav_title: "Schedule",
     prio_combined_title: "Combined (Boiler + Split together)",
     prio_electric: "Electric",
     prio_electric_title: "Electric Only (Lock Boiler)",
+    prio_gas_priority: "Gas First",
+    prio_gas_priority_title: "Gas Priority (Boiler primary, Heat Pump/Split secondary)",
+    prio_electric_priority: "Elec. First",
+    prio_electric_priority_title: "Electric Priority (Heat Pump/Split primary, Boiler secondary)",
     electric_cooling: "Electric Cooling",
     toggle_season_title: "Switch Heating / Cooling",
     central_plant: "Central Plant",
@@ -811,6 +819,10 @@ sched_nav_title: "Расписание",
     prio_combined_title: "Комбинированный (Котёл + Сплит вместе)",
     prio_electric: "Электро",
     prio_electric_title: "Только электро (Блокировать котёл)",
+    prio_gas_priority: "Приоритет газ",
+    prio_gas_priority_title: "Приоритет газа (Котёл основной, ТН/Сплит вторичный)",
+    prio_electric_priority: "Приоритет эл.",
+    prio_electric_priority_title: "Приоритет электричества (ТН/Сплит основной, котёл вторичный)",
     electric_cooling: "Электроохлаждение",
     toggle_season_title: "Переключить Нагрев / Охлаждение",
     central_plant: "Котельная",
@@ -1082,6 +1094,10 @@ sched_nav_title: "Programmation",
     prio_combined_title: "Combiné (Chaudière + Split ensemble)",
     prio_electric: "Électrique",
     prio_electric_title: "Électrique seul (Bloquer chaudière)",
+    prio_gas_priority: "Prio. Gaz",
+    prio_gas_priority_title: "Priorité Gaz (Chaudière principale, PAC/Split secondaire)",
+    prio_electric_priority: "Prio. Élec.",
+    prio_electric_priority_title: "Priorité Électrique (PAC/Split principal, Chaudière secondaire)",
     electric_cooling: "Refroidissement électrique",
     toggle_season_title: "Basculer Chauffage / Climatisation",
     central_plant: "Centrale Thermique",
@@ -1353,6 +1369,10 @@ sched_nav_title: "Zeitplan",
     prio_combined_title: "Kombiniert (Kessel + Split zusammen)",
     prio_electric: "Elektrisch",
     prio_electric_title: "Nur Elektrisch (Kessel sperren)",
+    prio_gas_priority: "Gas Prio",
+    prio_gas_priority_title: "Gas-Priorität (Kessel primär, WP/Split sekundär)",
+    prio_electric_priority: "Strom Prio",
+    prio_electric_priority_title: "Strom-Priorität (WP/Split primär, Kessel sekundär)",
     electric_cooling: "Elektrische Kühlung",
     toggle_season_title: "Heizen / Kühlen umschalten",
     central_plant: "Heizzentrale",
@@ -1624,6 +1644,10 @@ sched_nav_title: "Programación",
     prio_combined_title: "Combinado (Caldera + Split juntos)",
     prio_electric: "Eléctrico",
     prio_electric_title: "Solo Eléctrico (Bloquear Caldera)",
+    prio_gas_priority: "Prio. Gas",
+    prio_gas_priority_title: "Prioridad Gas (Caldera primaria, Bomba Calor/Split secundario)",
+    prio_electric_priority: "Prio. Eléc.",
+    prio_electric_priority_title: "Prioridad Eléctrica (Bomba Calor/Split primario, Caldera secundaria)",
     electric_cooling: "Refrigeración Eléctrica",
     toggle_season_title: "Cambiar Calefacción / Refrigeración",
     central_plant: "Planta Central",
@@ -5258,11 +5282,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       }
       .priority-segmented {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 3px;
         background: var(--card-background-color, #202b38);
         padding: 3px;
-        border-radius: 9999px;
+        border-radius: 14px;
         border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.15));
         flex: 1;
         justify-content: space-between;
@@ -5293,6 +5318,14 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       .priority-btn.active.electric {
         background: #38bdf8;
         box-shadow: 0 2px 6px rgba(56, 189, 248, 0.4);
+      }
+      .priority-btn.active.electric-priority {
+        background: #0ea5e9;
+        box-shadow: 0 2px 6px rgba(14, 165, 233, 0.4);
+      }
+      .priority-btn.active.gas-priority {
+        background: #fb923c;
+        box-shadow: 0 2px 6px rgba(251, 146, 60, 0.4);
       }
       .priority-btn.active.combined {
         background: #fcd34d;
@@ -5567,11 +5600,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
 
       .priority-segmented {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 3px;
         background: rgba(15, 23, 42, 0.7);
         padding: 3px;
-        border-radius: 9999px;
+        border-radius: 14px;
         border: 1px solid rgba(255, 255, 255, 0.08);
         flex: 1;
         justify-content: space-between;
@@ -5603,6 +5637,14 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         background: #38bdf8;
         box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4);
       }
+      .priority-btn.active.electric-priority {
+        background: #0ea5e9;
+        box-shadow: 0 2px 8px rgba(14, 165, 233, 0.4);
+      }
+      .priority-btn.active.gas-priority {
+        background: #fb923c;
+        box-shadow: 0 2px 8px rgba(251, 146, 60, 0.4);
+      }
       .priority-btn.active.combined {
         background: #fcd34d;
         color: #0f172a;
@@ -5624,6 +5666,8 @@ class MultizoneThermostatPresetCard extends HTMLElement {
               <button class="priority-btn" data-priority="auto" id="pbtn-auto" title="Auto">Auto</button>
               <button class="priority-btn" data-priority="hybrid" id="pbtn-hybrid" title="${getTranslation(this._hass, 'prio_hybrid_title') || 'Ibrido'}">${getTranslation(this._hass, 'prio_hybrid') || 'Ibrido'}</button>
               <button class="priority-btn" data-priority="combined" id="pbtn-combined" title="${getTranslation(this._hass, 'prio_combined_title') || 'Combinato'}">${getTranslation(this._hass, 'prio_combined') || 'Combinato'}</button>
+              <button class="priority-btn" data-priority="electric_priority" id="pbtn-electric-priority" title="${getTranslation(this._hass, 'prio_electric_priority_title') || 'Priorità Elettrica'}">${getTranslation(this._hass, 'prio_electric_priority') || 'Priorità Elettr.'}</button>
+              <button class="priority-btn" data-priority="gas_priority" id="pbtn-gas-priority" title="${getTranslation(this._hass, 'prio_gas_priority_title') || 'Priorità Gas'}">${getTranslation(this._hass, 'prio_gas_priority') || 'Priorità Gas'}</button>
               <button class="priority-btn" data-priority="electric_only" id="pbtn-electric" title="${getTranslation(this._hass, 'prio_electric_title') || 'Elettrico'}">${getTranslation(this._hass, 'prio_electric') || 'Elettrico'}</button>
               <button class="priority-btn" data-priority="gas_only" id="pbtn-gas" title="Gas">Gas</button>
             </div>
@@ -5760,6 +5804,16 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       pCombined.textContent = getTranslation(this._hass, 'prio_combined') || 'Combined';
       pCombined.title = getTranslation(this._hass, 'prio_combined_title') || 'Combined';
     }
+    const pElectricPriority = this.shadowRoot.querySelector('#pbtn-electric-priority');
+    if (pElectricPriority) {
+      pElectricPriority.textContent = getTranslation(this._hass, 'prio_electric_priority') || 'Elec. First';
+      pElectricPriority.title = getTranslation(this._hass, 'prio_electric_priority_title') || 'Electric Priority';
+    }
+    const pGasPriority = this.shadowRoot.querySelector('#pbtn-gas-priority');
+    if (pGasPriority) {
+      pGasPriority.textContent = getTranslation(this._hass, 'prio_gas_priority') || 'Gas First';
+      pGasPriority.title = getTranslation(this._hass, 'prio_gas_priority_title') || 'Gas Priority';
+    }
     const pElectric = this.shadowRoot.querySelector('#pbtn-electric');
     if (pElectric) {
       pElectric.textContent = getTranslation(this._hass, 'prio_electric') || 'Electric';
@@ -5818,10 +5872,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         const pBtns = this.shadowRoot.querySelectorAll('.priority-btn');
         pBtns.forEach(btn => {
           const prio = btn.getAttribute('data-priority');
-          btn.classList.remove('active', 'electric', 'combined', 'hybrid');
+          btn.classList.remove('active', 'electric', 'electric-priority', 'gas-priority', 'combined', 'hybrid');
           if (prio === currentPriority) {
             btn.classList.add('active');
             if (prio === 'electric_only') btn.classList.add('electric');
+            else if (prio === 'electric_priority') btn.classList.add('electric-priority');
+            else if (prio === 'gas_priority') btn.classList.add('gas-priority');
             else if (prio === 'combined') btn.classList.add('combined');
             else if (prio === 'hybrid') btn.classList.add('hybrid');
           }
@@ -8979,7 +9035,15 @@ class MultizoneThermostatZoneEnergyCard extends HTMLElement {
           pillEl.innerText = t('pid_manual_badge');
         } else if (
           autotuneState === 'completed'
-          || (typeof autotuneState === 'string' && (autotuneState.includes('Smart PID Attivo') || autotuneState.includes('Smart PID Active')))
+          || (
+            ((attrs.active_season === 'cool' && attrs.cool_status === 'completed')
+              || (attrs.active_season !== 'cool' && attrs.heat_status === 'completed'))
+          )
+          || (typeof autotuneState === 'string' && (
+            autotuneState.includes('Smart PID')
+            || autotuneState.includes('Smart PID Attivo')
+            || autotuneState.includes('Smart PID Active')
+          ))
         ) {
           pillEl.innerText = t('pid_auto_badge');
         } else {

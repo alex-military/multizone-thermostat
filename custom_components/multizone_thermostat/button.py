@@ -52,6 +52,7 @@ class MultizoneResetAutotuneButton(ButtonEntity):
     """Master Control button to reset a zone's Smart PID autotuner."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "reset_autotuner"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:restart-alert"
 
@@ -71,7 +72,6 @@ class MultizoneResetAutotuneButton(ButtonEntity):
         safe_name = zone_name.lower().replace(" ", "_").replace("-", "_")
         safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_reset_autotune_{safe_name}"
-        self._attr_name = "Reset Autotuner"
         if device_info is None:
             master_dev_id = getattr(coordinator, "master_device_id", None)
             device_info = make_zone_device_info(entry_id, zone_name, master_dev_id)

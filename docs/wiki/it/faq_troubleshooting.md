@@ -7,8 +7,6 @@ Una guida pratica per risolvere dubbi frequenti, diagnosticare comportamenti ano
 ## ❓ Domande Frequenti
 
 ### 1. Perché il pulsante dello split nella Dial Card è disabilitato (grigio con lucchetto)?
-<span class="badge-beta">BETA</span>
-
 Il pulsante centrale per l'avvio manuale dello split è **progettato per funzionare a Master Spento (OFF)**.
 * Quando il Master generale è **acceso (ON)**, l'intera casa è gestita dal `PlantOrchestrator` e dall'algoritmo globale. Per prevenire conflitti termici o spegnimenti accidentali da parte di altri membri della famiglia, il pulsante viene bloccato con un tooltip esplicativo.
 * A **Master spento**, il pulsante torna immediatamente interattivo: premendolo, si accende unicamente lo split di quella stanza per un comfort rapido, lasciando la caldaia a gas rigorosamente spenta.
@@ -16,8 +14,6 @@ Il pulsante centrale per l'avvio manuale dello split è **progettato per funzion
 ---
 
 ### 2. In estate alcune card delle stanze sono scomparse dalla dashboard: come mai?
-<span class="badge-beta">BETA</span>
-
 Questo comportamento è gestito dal filtro intelligente `hide_if_cannot_cool: true`:
 * Se una stanza (ad esempio un corridoio, un bagno o un ripostiglio) dispone **soltanto di radiatori invernali** e non possiede né uno split né un impianto a pavimento reversibile, la card viene nascosta per mantenere la vista estiva snella e focalizzata sulle sole stanze climatizzate.
 * Commutando nuovamente lo switch stagionale su **Caldo 🔥**, tutte le stanze ricompaiono immediatamente nella griglia.
@@ -26,8 +22,6 @@ Questo comportamento è gestito dal filtro intelligente `hide_if_cannot_cool: tr
 ---
 
 ### 3. Come mai la caldaia a gas si è riaccesa anche se c'era il sole?
-<span class="badge-beta">BETA</span>
-
 Il motore di gestione energetica include la **Guardia Anti-Scarica della Batteria (`battery_max_discharge_time`)**:
 * Se il passaggio improvviso di una nuvola densa o l'accensione simultanea di elettrodomestici energivori (forno, piano a induzione, lavatrice) costringe la casa a prelevare energia dalla batteria domestica (scarica continua $> 150\text{ W}$) per più di 5 minuti:
 * Il sistema **interrompe immediatamente il surplus elettrico e riaccende la caldaia a gas**, per preservare l'autonomia della batteria in vista delle ore serali e notturne.
@@ -76,12 +70,12 @@ Molte TRV usano un regolatore proporzionale interno che strozza la valvola tropp
 ### 9. Perché la richiesta PID rimane al 100% molto vicino al setpoint?
 Succede quando un ciclo anomalo precedente all'aggiornamento ha gonfiato il guadagno `Ki`, facendo saturare il termine integrale (`I`) anche con errori piccolissimi (`+0.1 °C`).
 * Controlla direttamente gli attributi di `sensor.multizone_brain_[stanza]_demand` (che ora espone live `p_term`, `i_term`, `d_term`, `integral_accumulator`, `error`, `raw_output` e `clamped_output` pronti per ApexCharts) oppure scarica la diagnostica JSON (`pid_state`).
-* Dalla `v6.0.24` / `v6.0.26` / `v6.1.0-beta.21` (con formula comfort **SIMC** e `Ti >= 900 s` / `Ki <= 0.15`, integrale trapezoidale con deadband `0.03 °C`, Smart Stop dinamico a offset zero a regime e guardrail settimanale con auto-rollback), i vecchi guadagni già salvati in `.storage` non vengono sovrascritti da soli: premi **`Reset Autotuner`** sulla zona (oppure imposta una **`Baseline Auto EMA`** dalla Zone Energy Card) per ripartire con guadagni puliti.
+* Dalla `v6.0.24` / `v6.0.26` / `v6.1.0` (con formula comfort **SIMC** e `Ti >= 900 s` / `Ki <= 0.15`, integrale trapezoidale con deadband `0.03 °C`, Smart Stop dinamico a offset zero a regime e guardrail settimanale con auto-rollback), i vecchi guadagni già salvati in `.storage` non vengono sovrascritti da soli: premi **`Reset Autotuner`** sulla zona (oppure imposta una **`Baseline Auto EMA`** dalla Zone Energy Card) per ripartire con guadagni puliti.
 
 ---
 
 ### 10. Perché la dispersione termica / Classe Energetica sembrava troppo alta, e come funziona senza sensori finestra?
-Brevi correnti d'aria, finestre aperte o micro-oscillazioni da `0.1 °C` delle sonde potevano inquinare la stima EMA del raffreddamento naturale. Dalla **`v6.0.26` / `v6.1.0-beta.21`**:
+Brevi correnti d'aria, finestre aperte o micro-oscillazioni da `0.1 °C` delle sonde potevano inquinare la stima EMA del raffreddamento naturale. Dalla **`v6.0.26` / `v6.1.0`**:
 * I periodi a finestra aperta (da gestione interna o `window_sensor`) vengono esclusi automaticamente sia dal modello termico sia dalle rampe dell'autotuner.
 * Anche **senza sensori alle finestre**, `ThermalObserver` richiede finestre di raffreddamento quiete (`>= 30 min`, `>= 0.25 °C` fuori dall'inerzia post-spegnimento), verifica la **linearità OLS (`R² >= 0.65`)**, rileva **spifferi rapidi (`> 2.0 °C/h`)**, controlla il **rimbalzo termico dei muri dopo 10 min** (applicando un blocco di `40 minuti` su spifferi rilevati), usa filtro outlier asimmetrico + 35° percentile e calcola il coefficiente di Newton **`k_loss`** (`1/h`) indipendente dal meteo.
 * Al riavvio dopo l'aggiornamento, eventuali vecchi tassi anomali o fuori scala salvati in memoria si auto-azzerano per ripartire puliti.

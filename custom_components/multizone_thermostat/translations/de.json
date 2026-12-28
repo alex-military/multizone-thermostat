@@ -587,6 +587,30 @@
       },
       "master_allow_split_cooling": {
         "name": "Split-Kühlung erlauben"
+      },
+      "auto_night_mode": {
+        "name": "Auto-Nachtmodus"
+      },
+      "geofencing": {
+        "name": "Geofencing"
+      },
+      "anti_seize": {
+        "name": "Blockierschutz (Sommerschutz)"
+      },
+      "anti_frost_protection": {
+        "name": "Frostschutz"
+      },
+      "physical_controls_sync": {
+        "name": "Sync physische Regler"
+      },
+      "passive_heat": {
+        "name": "Passive Wärme"
+      },
+      "weekly_scheduler": {
+        "name": "Wochenplaner"
+      },
+      "pid_manual_unlock": {
+        "name": "PID Manuell entsperren"
       }
     },
     "select": {
@@ -633,7 +657,94 @@
     },
     "sensor": {
       "energy_class": {
-        "name": "Energieeffizienzklasse"
+        "name": "Energieklasse"
+      },
+      "demand": {
+        "name": "Wärmebedarf"
+      },
+      "autotuning": {
+        "name": "Autotuning"
+      },
+      "heating_rate": {
+        "name": "Aufheizrate"
+      },
+      "cooling_rate": {
+        "name": "Abkühlrate"
+      },
+      "thermal_inertia": {
+        "name": "Thermische Trägheit"
+      },
+      "thermal_retention_time": {
+        "name": "Wärmespeicherzeit"
+      },
+      "radiator_sizing": {
+        "name": "Heizkörper-Auslegung"
+      },
+      "plant_health_status": {
+        "name": "Anlagenstatus"
+      },
+      "master_demand": {
+        "name": "Master-Bedarf"
+      },
+      "boiler_cycles_per_hour": {
+        "name": "Kesselzyklen pro Stunde"
+      },
+      "boiler_daily_runtime": {
+        "name": "Kessellaufzeit (24h)"
+      }
+    },
+    "binary_sensor": {
+      "plant_anomaly": {
+        "name": "Anlagenanomalie"
+      },
+      "zone_anomaly": {
+        "name": "Anomalie"
+      }
+    },
+    "button": {
+      "reset_autotuner": {
+        "name": "Autotuner zurücksetzen"
+      }
+    },
+    "number": {
+      "min_cycle_on": {
+        "name": "Min. Einschaltzeit"
+      },
+      "min_cycle_off": {
+        "name": "Min. Ausschaltzeit"
+      },
+      "valve_delay": {
+        "name": "Ventilverzögerung"
+      },
+      "anti_seize_idle_days": {
+        "name": "Blockierschutz Stillstandstage"
+      },
+      "anti_seize_duration": {
+        "name": "Blockierschutz Dauer"
+      },
+      "weather_curve": {
+        "name": "Heizkurve"
+      },
+      "anti_frost_temperature": {
+        "name": "Frostschutz-Temperatur"
+      },
+      "frost_flow_temp": {
+        "name": "Frostschutz-Vorlauftemperatur"
+      },
+      "hp_min_cycle_on": {
+        "name": "Wärmepumpe Min. EIN"
+      },
+      "hp_min_cycle_off": {
+        "name": "Wärmepumpe Min. AUS"
+      },
+      "pid_kp": {
+        "name": "PID Kp"
+      },
+      "pid_ki": {
+        "name": "PID Ki"
+      },
+      "pid_kd": {
+        "name": "PID Kd"
       }
     }
   },

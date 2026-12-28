@@ -48,8 +48,8 @@ class MultizonePlantAnomalyBinarySensor(BinarySensorEntity):
     """Binary sensor that turns ON if any plant-wide or zone anomaly is detected."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "plant_anomaly"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
-    _attr_name = "Plant Anomaly"
     _attr_icon = "mdi:alert-circle-outline"
 
     def __init__(self, coordinator: Any, entry_id: str) -> None:
@@ -142,6 +142,7 @@ class MultizoneZoneAnomalyBinarySensor(BinarySensorEntity):
     """Binary sensor that turns ON if an anomaly is detected in this specific zone."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "zone_anomaly"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_icon = "mdi:radiator-alert"
@@ -152,7 +153,6 @@ class MultizoneZoneAnomalyBinarySensor(BinarySensorEntity):
         self._entry_id = entry_id
         self._name = name
         self._climate_id = climate_id
-        self._attr_name = "Anomaly"
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_anomaly_{climate_id}"
         master_dev_id = getattr(coordinator, "master_device_id", None)
         self._attr_device_info = make_zone_device_info(entry_id, self._name, master_dev_id)

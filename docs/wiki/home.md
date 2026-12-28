@@ -2,9 +2,9 @@
 
 Welcome to the official documentation and wiki for **Multizone Thermostat**, the most advanced, modular, and comprehensive custom climate integration designed for Home Assistant.
 
-<div class="callout-beta">
-  <strong>What's New in v6.1.0-beta.19 (Beta Branch)</strong><br>
-  The v6.1.0-beta series introduces comprehensive support for <strong>bivalent central plants (Gas Boiler + Central Hydronic Heat Pump)</strong>, <strong>centralized condo / district heating</strong> (no boiler switch), individual <strong>Room Split AC units</strong> with dynamic ceiling sensor bypass, <strong>off-grid & zero-export solar self-consumption</strong> with battery discharge protection, seasonal <strong>Heat 🔥 / Cool ❄️ dual-track preset & PID memory</strong> (with coherent FOPDT autotuning, 15-min least-squares derivative, anti-windup, live <code>pid_state</code> / <code>pid_state_cool</code> diagnostics, and weekly EMA), <strong>Normally Open (NO) / inverted relays & valves</strong>, <strong>TRV <code>Disabled</code> mode</strong> for native Matter/Zigbee binding with anti-ratchet offset guards, <strong>indoor dew-point & 40 °C underfloor safeguards</strong>, and <strong>1-to-1 visual twin Lovelace cards</strong>.
+<div class="callout-info">
+  <strong>What's New in v6.1 (Stable Release)</strong><br>
+  The v6.1 series introduces comprehensive support for <strong>bivalent central plants (Gas Boiler + Central Hydronic Heat Pump)</strong>, <strong>centralized condo / district heating</strong> (no boiler switch), individual <strong>Room Split AC units</strong> with dynamic ceiling sensor bypass, <strong>off-grid & zero-export solar self-consumption</strong> with battery discharge protection, seasonal <strong>Heat 🔥 / Cool ❄️ dual-track preset & PID memory</strong> (with coherent FOPDT autotuning, 15-min least-squares derivative, anti-windup, live <code>pid_state</code> / <code>pid_state_cool</code> diagnostics, and weekly EMA), <strong>Normally Open (NO) / inverted relays & valves</strong>, <strong>TRV <code>Disabled</code> mode</strong> for native Matter/Zigbee binding with anti-ratchet offset guards, <strong>indoor dew-point & 40 °C underfloor safeguards</strong>, and <strong>1-to-1 visual twin Lovelace cards</strong>.
 </div>
 
 ---
@@ -106,20 +106,20 @@ Custom cards matching native Home Assistant styling 1-to-1:
 
 ## ⚡ Complete Feature Matrix
 
-### Bivalent Plant & Hybrid Climate (v6.1.0-beta)
+### Bivalent Plant & Hybrid Climate (v6.1)
 * 🔄 **Multi-Generator Staging (`PlantOrchestrator`)**: Arbitrates between Gas Boiler and Central Heat Pump based on **7 configurable priority modes**: `auto`, `hybrid`, `combined`, `electric_only`, `gas_only`, `gas_priority`, and `electric_priority`.
 * 🏢 **Centralized Condo / District Heating (`CentralizedBoilerBackend`)**: Native support for centralized plants without a local boiler switch (`boiler_mode: central`), driving TRVs and zone actuators directly.
 * ❄️ **Reversible Hydronic Cooling (`heat_pump_cooling`)**: Supports radiant floor or fancoil cooling in summer, strictly locking gas combustion to 0%, with **indoor dew-point anti-condensation** (+2.0 °C margin) and a strict **40.0 °C underfloor ceiling** in unmixed systems.
 * ⚡ **Full Electric Mode**: Fully functional with central heat pumps or room splits alone without any gas boiler configured.
 
-### Room Split AC Integration (v6.1.0-beta)
+### Room Split AC Integration (v6.1)
 * 🎯 **Per-Zone Split Unit Association**: Connects room air conditioners (`climate.*`) as secondary/auxiliary climate actuators with configurable roles (`heat_cool`, `heating_only`, `cooling_only`).
 * 🌡️ **Ceiling Sensor Bypass (Target Injection)**: Compensates for ceiling heat accumulation by continuously injecting corrected targets based on real room sensor measurements.
 * 🚀 **Quick Heat Boost (Thermal Shock)**: Engages the split alongside radiators when cold ($\Delta T \ge 1.5^\circ\text{C}$), automatically disengaging once comfort is reached ($\Delta T \le 0.3^\circ\text{C}$).
 * 🛑 **Automatic Hydronic Decoupling**: Suppresses gas demand to `0.0%` for rooms currently heating with the electric split.
 * 🔘 **Independent Room Split Manual Button**: Header button on the Dial card allowing single-room electric split run when Master heating is OFF, with automated safety lockout when Master is active.
 
-### Solar Self-Consumption & Energy Management (v6.1.0-beta)
+### Solar Self-Consumption & Energy Management (v6.1)
 * ☀️ **Off-Grid & Inverter Clipping Detection**: Triggers electric surplus heating based on Battery SoC ($\ge 95\%$) and PV generation ($\ge 300\text{ W}$) before zero-export inverters throttle panel production.
 * 🛡️ **Battery Anti-Discharge Safeguard**: Automatically cancels electric surplus and restores gas baseline if the battery discharges ($> 150\text{ W}$) continuously for more than 5 minutes.
 * 🔋 **Night Battery Reserve SoC**: Ensures battery does not drop below a user-defined threshold (`default: 20%`, recommended `50–85%` to preserve overnight backup) for heating.
@@ -148,7 +148,7 @@ Custom cards matching native Home Assistant styling 1-to-1:
 * ☀️ **Summer Anti-Seize Protection**: Cyclical exercise of boiler pumps and zone valves during idle summer months to prevent mechanical seizure.
 * 🔄 **Bidirectional Physical Climate Sync (v4.3)**: Dynamic toggle switches allowing physical hardware buttons on TRVs to propagate setpoint adjustments to the virtual zone without fighting, with parental lock capability.
 
-### Plant Diagnostics & Building Efficiency (v4.5 - v6.1.0-beta)
+### Plant Diagnostics & Building Efficiency (v4.5 - v6.1)
 * 🔍 **Central Plant Health Monitoring**: Real-time tracking of boiler ignition frequency (cycles/hour), cumulative 24h runtime, and real-time state reasons.
 * 🔥 **OpenTherm Telemetry & Error Bus (v4.7)**: Automatic discovery of water pressure (Bar), return temperature (°C), flame active state, burner modulation %, and OEM fault codes. Includes DHW (Domestic Hot Water) priority detection to freeze zone PID loops during hot water draw-off.
 * 🔋 **Universal Battery Surveillance (v4.7)**: Automatically resolves battery charge levels across Zigbee2MQTT, ZHA, and Tuya/Avatto devices, displaying battery percentages in thermostat attributes and diagnostic cards.
@@ -218,7 +218,7 @@ flowchart TD
 * **Installation & Setup**:
   * [📥 Installation & Requirements](installation.md)
   * [⚙️ Setup Wizard (Config Flow & Options)](setup_wizard.md)
-* **Beta Features (v6.1.0-beta)**:
+* **Hybrid Plant, Splits & Cooling (v6.1)**:
   * [🔥 Bivalent Central Plant & Energy Management](hybrid_energy.md)
   * [❄️ Room Split Air Conditioners](split_climate.md)
   * [🔄 Summer Cooling & Dual-Track Regulation](cooling_season.md)

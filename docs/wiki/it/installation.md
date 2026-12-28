@@ -34,20 +34,6 @@ HACS (Home Assistant Community Store) gestisce in automatico il download dei fil
 
 ---
 
-### Installazione Versione Beta (v6.1.0-beta)
-
-<span class="badge-beta">BETA</span>
-
-Se vuoi testare in anteprima la centrale bivalente, i condizionatori split, il surplus solare avanzato e la modalità estiva:
-1. Accedi alla scheda di **Multizone Thermostat** già presente all'interno di HACS.
-2. Fai clic sui **tre puntini in alto a destra** della pagina dell'integrazione e seleziona **Riscarica** (*Redownload*).
-3. Attiva la casella **"Mostra versioni beta"** (*Show beta versions*).
-4. Nel menu a tendina delle versioni, seleziona l'ultima release beta disponibile (es. `v6.1.0-beta.19`).
-5. Clicca su **Scarica**.
-6. Riavvia Home Assistant per caricare il nuovo componente Python.
-
----
-
 ## 3. Metodo 2: Installazione Manuale
 
 Se non utilizzi HACS o desideri lavorare direttamente con Git:
@@ -61,19 +47,12 @@ Se non utilizzi HACS o desideri lavorare direttamente con Git:
    ```bash
    mkdir -p custom_components
    ```
-4. Clona il repository indicando il ramo desiderato:
-   * **Per la versione Stabile**:
-     ```bash
-     git clone https://github.com/alex-military/multizone-thermostat.git /tmp/mzt
-     cp -r /tmp/mzt/custom_components/multizone_thermostat custom_components/
-     rm -rf /tmp/mzt
-     ```
-   * **Per la versione Beta (`v6.1.0-beta`)**:
-     ```bash
-     git clone -b beta https://github.com/alex-military/multizone-thermostat.git /tmp/mzt
-     cp -r /tmp/mzt/custom_components/multizone_thermostat custom_components/
-     rm -rf /tmp/mzt
-     ```
+4. Clona il repository:
+   ```bash
+   git clone https://github.com/alex-military/multizone-thermostat.git /tmp/mzt
+   cp -r /tmp/mzt/custom_components/multizone_thermostat custom_components/
+   rm -rf /tmp/mzt
+   ```
 5. Riavvia Home Assistant.
 
 ---

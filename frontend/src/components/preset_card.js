@@ -216,11 +216,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       }
       .priority-segmented {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 3px;
         background: var(--card-background-color, #202b38);
         padding: 3px;
-        border-radius: 9999px;
+        border-radius: 14px;
         border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.15));
         flex: 1;
         justify-content: space-between;
@@ -251,6 +252,14 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       .priority-btn.active.electric {
         background: #38bdf8;
         box-shadow: 0 2px 6px rgba(56, 189, 248, 0.4);
+      }
+      .priority-btn.active.electric-priority {
+        background: #0ea5e9;
+        box-shadow: 0 2px 6px rgba(14, 165, 233, 0.4);
+      }
+      .priority-btn.active.gas-priority {
+        background: #fb923c;
+        box-shadow: 0 2px 6px rgba(251, 146, 60, 0.4);
       }
       .priority-btn.active.combined {
         background: #fcd34d;
@@ -525,11 +534,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
 
       .priority-segmented {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 3px;
         background: rgba(15, 23, 42, 0.7);
         padding: 3px;
-        border-radius: 9999px;
+        border-radius: 14px;
         border: 1px solid rgba(255, 255, 255, 0.08);
         flex: 1;
         justify-content: space-between;
@@ -561,6 +571,14 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         background: #38bdf8;
         box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4);
       }
+      .priority-btn.active.electric-priority {
+        background: #0ea5e9;
+        box-shadow: 0 2px 8px rgba(14, 165, 233, 0.4);
+      }
+      .priority-btn.active.gas-priority {
+        background: #fb923c;
+        box-shadow: 0 2px 8px rgba(251, 146, 60, 0.4);
+      }
       .priority-btn.active.combined {
         background: #fcd34d;
         color: #0f172a;
@@ -582,6 +600,8 @@ class MultizoneThermostatPresetCard extends HTMLElement {
               <button class="priority-btn" data-priority="auto" id="pbtn-auto" title="Auto">Auto</button>
               <button class="priority-btn" data-priority="hybrid" id="pbtn-hybrid" title="${getTranslation(this._hass, 'prio_hybrid_title') || 'Ibrido'}">${getTranslation(this._hass, 'prio_hybrid') || 'Ibrido'}</button>
               <button class="priority-btn" data-priority="combined" id="pbtn-combined" title="${getTranslation(this._hass, 'prio_combined_title') || 'Combinato'}">${getTranslation(this._hass, 'prio_combined') || 'Combinato'}</button>
+              <button class="priority-btn" data-priority="electric_priority" id="pbtn-electric-priority" title="${getTranslation(this._hass, 'prio_electric_priority_title') || 'Priorità Elettrica'}">${getTranslation(this._hass, 'prio_electric_priority') || 'Priorità Elettr.'}</button>
+              <button class="priority-btn" data-priority="gas_priority" id="pbtn-gas-priority" title="${getTranslation(this._hass, 'prio_gas_priority_title') || 'Priorità Gas'}">${getTranslation(this._hass, 'prio_gas_priority') || 'Priorità Gas'}</button>
               <button class="priority-btn" data-priority="electric_only" id="pbtn-electric" title="${getTranslation(this._hass, 'prio_electric_title') || 'Elettrico'}">${getTranslation(this._hass, 'prio_electric') || 'Elettrico'}</button>
               <button class="priority-btn" data-priority="gas_only" id="pbtn-gas" title="Gas">Gas</button>
             </div>
@@ -718,6 +738,16 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       pCombined.textContent = getTranslation(this._hass, 'prio_combined') || 'Combined';
       pCombined.title = getTranslation(this._hass, 'prio_combined_title') || 'Combined';
     }
+    const pElectricPriority = this.shadowRoot.querySelector('#pbtn-electric-priority');
+    if (pElectricPriority) {
+      pElectricPriority.textContent = getTranslation(this._hass, 'prio_electric_priority') || 'Elec. First';
+      pElectricPriority.title = getTranslation(this._hass, 'prio_electric_priority_title') || 'Electric Priority';
+    }
+    const pGasPriority = this.shadowRoot.querySelector('#pbtn-gas-priority');
+    if (pGasPriority) {
+      pGasPriority.textContent = getTranslation(this._hass, 'prio_gas_priority') || 'Gas First';
+      pGasPriority.title = getTranslation(this._hass, 'prio_gas_priority_title') || 'Gas Priority';
+    }
     const pElectric = this.shadowRoot.querySelector('#pbtn-electric');
     if (pElectric) {
       pElectric.textContent = getTranslation(this._hass, 'prio_electric') || 'Electric';
@@ -776,10 +806,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         const pBtns = this.shadowRoot.querySelectorAll('.priority-btn');
         pBtns.forEach(btn => {
           const prio = btn.getAttribute('data-priority');
-          btn.classList.remove('active', 'electric', 'combined', 'hybrid');
+          btn.classList.remove('active', 'electric', 'electric-priority', 'gas-priority', 'combined', 'hybrid');
           if (prio === currentPriority) {
             btn.classList.add('active');
             if (prio === 'electric_only') btn.classList.add('electric');
+            else if (prio === 'electric_priority') btn.classList.add('electric-priority');
+            else if (prio === 'gas_priority') btn.classList.add('gas-priority');
             else if (prio === 'combined') btn.classList.add('combined');
             else if (prio === 'hybrid') btn.classList.add('hybrid');
           }

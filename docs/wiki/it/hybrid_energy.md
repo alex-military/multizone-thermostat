@@ -1,8 +1,6 @@
 # Centrale Bivalente & Gestione Energetica
 
-<span class="badge-beta">BETA</span>
-
-La versione **`v6.1.0-beta`** trasforma Multizone Thermostat da un termostato tradizionale monogeneratore a un avanzato motore di orchestrazione termico ed energetico (`PlantOrchestrator` & `EnergyManager`), capace di coordinare contemporaneamente generatori a combustibile e pompe di calore idroniche, ottimizzando l'autoconsumo da fonti rinnovabili anche in contesti totalmente **Off-Grid** o con inverter a immissione zero.
+La versione **`v6.1`** trasforma Multizone Thermostat da un termostato tradizionale monogeneratore a un avanzato motore di orchestrazione termico ed energetico (`PlantOrchestrator` & `EnergyManager`), capace di coordinare contemporaneamente generatori a combustibile e pompe di calore idroniche, ottimizzando l'autoconsumo da fonti rinnovabili anche in contesti totalmente **Off-Grid** o con inverter a immissione zero.
 
 ---
 

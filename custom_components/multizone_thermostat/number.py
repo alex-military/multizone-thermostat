@@ -102,6 +102,7 @@ async def async_setup_entry(
             icon="mdi:timer-sand",
             default_val=init_min_on,
             device_info=device_info,
+            translation_key="min_cycle_on",
         ),
         MultizoneProtectionNumber(
             coordinator=coordinator,
@@ -115,6 +116,7 @@ async def async_setup_entry(
             icon="mdi:timer-sand-empty",
             default_val=init_min_off,
             device_info=device_info,
+            translation_key="min_cycle_off",
         ),
         MultizoneProtectionNumber(
             coordinator=coordinator,
@@ -128,6 +130,7 @@ async def async_setup_entry(
             icon="mdi:valve",
             default_val=init_valve_delay,
             device_info=device_info,
+            translation_key="valve_delay",
         ),
         MultizonePersistentNumber(
             coordinator=coordinator,
@@ -141,6 +144,7 @@ async def async_setup_entry(
             icon="mdi:calendar-clock",
             default_val=15,
             device_info=device_info,
+            translation_key="anti_seize_idle_days",
         ),
         MultizonePersistentNumber(
             coordinator=coordinator,
@@ -154,6 +158,7 @@ async def async_setup_entry(
             icon="mdi:timer-outline",
             default_val=2,
             device_info=device_info,
+            translation_key="anti_seize_duration",
         ),
         MultizonePersistentNumber(
             coordinator=coordinator,
@@ -167,6 +172,7 @@ async def async_setup_entry(
             icon="mdi:chart-bell-curve-cumulative",
             default_val=1.0,
             device_info=device_info,
+            translation_key="weather_curve",
         ),
         MultizonePersistentNumber(
             coordinator=coordinator,
@@ -181,6 +187,7 @@ async def async_setup_entry(
             default_val=DEFAULT_FROST_PROTECTION_TEMP,
             device_info=device_info,
             device_class=_NUMBER_TEMP_CLASS,
+            translation_key="anti_frost_temperature",
         ),
     ]
 
@@ -200,6 +207,7 @@ async def async_setup_entry(
                 default_val=DEFAULT_FROST_FLOW_TEMP,
                 device_info=device_info,
                 device_class=_NUMBER_TEMP_CLASS,
+                translation_key="frost_flow_temp",
             )
         )
 
@@ -217,6 +225,7 @@ async def async_setup_entry(
                 icon="mdi:timer-sand",
                 default_val=DEFAULT_HP_MIN_CYCLE_ON,
                 device_info=device_info,
+                translation_key="hp_min_cycle_on",
             ),
             MultizonePersistentNumber(
                 coordinator=coordinator,
@@ -230,6 +239,7 @@ async def async_setup_entry(
                 icon="mdi:timer-sand-empty",
                 default_val=DEFAULT_HP_MIN_CYCLE_OFF,
                 device_info=device_info,
+                translation_key="hp_min_cycle_off",
             ),
         ])
 
@@ -282,6 +292,7 @@ class MultizoneProtectionNumber(RestoreNumber):
         default_val: float,
         device_info: DeviceInfo,
         device_class: Any = None,
+        translation_key: str | None = None,
     ) -> None:
         """Initialize the number entity."""
         self._coordinator = coordinator
@@ -289,7 +300,10 @@ class MultizoneProtectionNumber(RestoreNumber):
         self._default_val = default_val
 
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{key}"
-        self._attr_name = name
+        if translation_key:
+            self._attr_translation_key = translation_key
+        else:
+            self._attr_name = name
         self._attr_native_min_value = min_value
         self._attr_native_max_value = max_value
         self._attr_native_step = step
@@ -355,6 +369,7 @@ class MultizonePersistentNumber(NumberEntity):
         default_val: float,
         device_info: DeviceInfo,
         device_class: Any = None,
+        translation_key: str | None = None,
     ) -> None:
         """Initialize the number entity."""
         self._coordinator = coordinator
@@ -362,7 +377,10 @@ class MultizonePersistentNumber(NumberEntity):
         self._default_val = default_val
 
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{key}"
-        self._attr_name = name
+        if translation_key:
+            self._attr_translation_key = translation_key
+        else:
+            self._attr_name = name
         self._attr_native_min_value = min_value
         self._attr_native_max_value = max_value
         self._attr_native_step = step
@@ -465,7 +483,7 @@ class MultizoneZonePIDNumber(NumberEntity):
         safe_name = zone_name.lower().replace(" ", "_").replace("-", "_")
         safe_name = "".join(c for c in safe_name if c.isalnum() or c == "_")
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_pid_{self._attr_lower}_{safe_name}"
-        self._attr_name = f"PID {param}"
+        self._attr_translation_key = f"pid_{self._attr_lower}"
         self._attr_native_min_value = min_value
         self._attr_native_max_value = max_value
         self._attr_native_step = step
