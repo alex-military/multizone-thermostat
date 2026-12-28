@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.1.4] - 2026-12-28
+### Bugfix Release: OpenTherm / EMS-ESP Setpoint Keepalive & Step Quantization (#26)
+
+- **Periodic Setpoint Keepalive for OpenTherm `number` Entities (`boiler/opentherm_backend.py`) (#26)**:
+  - Added a `45s` periodic keepalive refresh (`SETPOINT_KEEPALIVE_INTERVAL = 45.0`) while heating (`wanted_on`) is active on OpenTherm `number` entities (e.g. EMS-ESP `boiler/selflowtemp`), preventing the boiler's internal bus watchdog (typically 1–5 minutes) from timing out and reverting to its maximum boiler flow temperature when the computed target setpoint stays steady.
+  - Keepalive-only refreshes do not overwrite `_pending_command` (preventing false `BOILER_COMMAND_TIMEOUT` warnings), never fire while `OFF` or in `HOLD_OFF`, arm cleanly after a Home Assistant restart when state already matches target, and immediately re-push the setpoint upon re-ignition via `ch_switch` after a pause longer than `45s`.
+- **Entity `step` Quantization (`boiler/opentherm_backend.py`)**:
+  - Added `_quantize_number_value()` to align outgoing numeric flow setpoints to the entity's reported `step` (and `min` offset, e.g. `step: 1` on EMS-ESP), eliminating redundant 10-second `number.set_value` writes on fractional targets while keeping 1-decimal precision when `step` is absent or invalid.
+- **Regression Tests (`tests/test_issue26_opentherm_keepalive_and_step.py`)**:
+  - Added 6 unit tests covering 45s keepalive on steady integer setpoints, post-restart arming, `step` quantization edge cases, OFF/HOLD_OFF silence, and `ch_switch` re-ignition (**625 passing tests**).
+
 ## [6.1.3] - 2026-12-26
 ### Maintenance Release: Fix Home Assistant 2026.12 / 2027.x Deprecation Warnings
 
