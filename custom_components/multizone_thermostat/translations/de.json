@@ -636,7 +636,6 @@
         "name": "Wärmequellen-Priorität",
         "state": {
           "auto": "Automatisch (PV-Überschuss, Quick Boost & KI)",
-          "hybrid": "Manuell Hybrid (Split wo vorhanden, Gas sonst)",
           "combined": "Manuell Kombiniert (Gas + Split gleichzeitig)",
           "gas_only": "Manuell Nur Gas (Split gesperrt)",
           "electric_only": "Manuell Nur Elektrisch (Kessel gesperrt)",

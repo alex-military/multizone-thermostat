@@ -636,7 +636,6 @@
         "name": "Prioridad de fuente de calor",
         "state": {
           "auto": "Automático (Excedente FV, Quick Boost e IA)",
-          "hybrid": "Manual Híbrido (Split donde esté presente, Gas para el resto)",
           "combined": "Manual Combinado (Gas + Split simultáneamente)",
           "gas_only": "Manual Solo Gas (Bloquea Split)",
           "electric_only": "Manual Solo Eléctrico (Bloquea Caldera)",

@@ -133,6 +133,45 @@ class MultizoneThermostatResponsiveGrid extends HTMLElement {
   async render() {
     const columns = parseInt(this._config.columns, 10) || 3;
     const cards = this._config.cards || [];
+    const sectionTitle = this._config.section_title || '';
+    const sectionSubtitle = this._config.section_subtitle || '';
+    const sectionIcon = this._config.section_icon || 'mdi:thermometer-lines';
+    const sectionAccent = this._config.section_accent || 'purple';
+    const hideStyleSwitcher = Boolean(this._config.hide_style_switcher);
+
+    const accentPalette = sectionAccent === 'purple'
+      ? {
+          bg: 'rgba(139, 92, 246, 0.16)',
+          color: '#c4b5fd',
+          border: 'rgba(139, 92, 246, 0.32)',
+          line: 'rgba(139, 92, 246, 0.35)',
+        }
+      : {
+          bg: 'rgba(56, 189, 248, 0.16)',
+          color: '#7dd3fc',
+          border: 'rgba(56, 189, 248, 0.32)',
+          line: 'rgba(56, 189, 248, 0.35)',
+        };
+
+    const headerHtml = sectionTitle ? `
+      <div class="section-header">
+        <div class="section-icon">
+          <ha-icon icon="${escapeHtml(sectionIcon)}"></ha-icon>
+        </div>
+        <div class="section-meta">
+          <div class="section-title-row">
+            <span class="section-title">${escapeHtml(sectionTitle)}</span>
+            <span class="section-count">${cards.length}</span>
+          </div>
+          ${sectionSubtitle ? `<div class="section-subtitle">${escapeHtml(sectionSubtitle)}</div>` : ''}
+        </div>
+        <div class="section-divider"></div>
+      </div>
+    ` : '';
+
+    const switcherHtml = hideStyleSwitcher
+      ? ''
+      : '<multizone-thermostat-style-switcher></multizone-thermostat-style-switcher>';
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -141,6 +180,74 @@ class MultizoneThermostatResponsiveGrid extends HTMLElement {
           width: 100%;
           box-sizing: border-box;
           position: relative;
+        }
+        .section-header {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin: 16px 0 10px 0;
+          padding: 0 2px;
+        }
+        .section-icon {
+          width: 32px;
+          height: 32px;
+          border-radius: 10px;
+          background: ${accentPalette.bg};
+          border: 1px solid ${accentPalette.border};
+          color: ${accentPalette.color};
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .section-icon ha-icon {
+          --mdc-icon-size: 18px;
+          color: inherit;
+        }
+        .section-meta {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          min-width: 0;
+        }
+        .section-title-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .section-title {
+          font-size: 13px;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.7px;
+          color: var(--primary-text-color, #f1f5f9);
+          white-space: nowrap;
+        }
+        .section-count {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 20px;
+          height: 18px;
+          padding: 0 6px;
+          border-radius: 9999px;
+          font-size: 10.5px;
+          font-weight: 700;
+          background: ${accentPalette.bg};
+          border: 1px solid ${accentPalette.border};
+          color: ${accentPalette.color};
+          box-sizing: border-box;
+        }
+        .section-subtitle {
+          font-size: 11.5px;
+          color: var(--secondary-text-color, #94a3b8);
+          line-height: 1.2;
+        }
+        .section-divider {
+          flex: 1;
+          height: 1px;
+          background: linear-gradient(90deg, ${accentPalette.line}, transparent);
+          min-width: 16px;
         }
         .responsive-grid {
           display: grid;
@@ -162,8 +269,9 @@ class MultizoneThermostatResponsiveGrid extends HTMLElement {
           }
         }
       </style>
+      ${headerHtml}
       <div class="responsive-grid" id="grid"></div>
-      <multizone-thermostat-style-switcher></multizone-thermostat-style-switcher>
+      ${switcherHtml}
     `;
 
     const grid = this.shadowRoot.getElementById('grid');

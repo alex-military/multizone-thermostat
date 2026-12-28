@@ -119,7 +119,12 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         });
       }
     }
-    zones.sort((a, b) => a.title.localeCompare(b.title));
+    zones.sort((a, b) => {
+      const aDiag = a.zoneRole === 'diagnostic_only' ? 1 : 0;
+      const bDiag = b.zoneRole === 'diagnostic_only' ? 1 : 0;
+      if (aDiag !== bDiag) return aDiag - bDiag;
+      return a.title.localeCompare(b.title);
+    });
 
     zones.forEach((z) => {
       if (!z.zoneRole && z.climate && states[z.climate] && states[z.climate].attributes) {

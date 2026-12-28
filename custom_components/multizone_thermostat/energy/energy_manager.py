@@ -44,6 +44,8 @@ from ..const import (
     KEY_HEAT_SOURCE_PRIORITY,
     HEAT_SOURCE_PRIORITIES,
     DEFAULT_HEAT_SOURCE_PRIORITY,
+    SOURCE_PRIORITY_AUTO,
+    SOURCE_PRIORITY_HYBRID,
     SOURCE_PRIORITY_GAS,
     SOURCE_PRIORITY_ELECTRIC,
     SOURCE_PRIORITY_GAS_ONLY,
@@ -431,6 +433,8 @@ class EnergyManager:
             val = self.coordinator.get_persistent_data(
                 KEY_HEAT_SOURCE_PRIORITY, DEFAULT_HEAT_SOURCE_PRIORITY
             )
+            if val == SOURCE_PRIORITY_HYBRID:
+                return SOURCE_PRIORITY_AUTO
             valid = set(HEAT_SOURCE_PRIORITIES) | {SOURCE_PRIORITY_GAS, SOURCE_PRIORITY_ELECTRIC}
             if val in valid:
                 return str(val)
@@ -449,7 +453,9 @@ class EnergyManager:
         self._notify_coordinator_update()
 
     async def async_set_heat_source_priority(self, priority: str) -> None:
-        """Persist heat source priority (auto, hybrid, combined, gas_only, electric_only)."""
+        """Persist heat source priority (auto, combined, gas_only, electric_only, gas_priority, electric_priority)."""
+        if priority == SOURCE_PRIORITY_HYBRID:
+            priority = SOURCE_PRIORITY_AUTO
         valid_priorities = set(HEAT_SOURCE_PRIORITIES) | {SOURCE_PRIORITY_GAS, SOURCE_PRIORITY_ELECTRIC}
         if priority not in valid_priorities:
             raise ValueError(f"Invalid heat source priority: {priority}")

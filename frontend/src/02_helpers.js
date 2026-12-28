@@ -223,7 +223,7 @@ function findHeatSourcePriorityEntity(hass) {
     const st = hass.states[key];
     if (st && st.attributes && Array.isArray(st.attributes.options)) {
       const opts = st.attributes.options;
-      return opts.includes('auto') && opts.includes('hybrid') && opts.includes('combined');
+      return opts.includes('auto') && opts.includes('combined') && (opts.includes('gas_only') || opts.includes('electric_only'));
     }
     return false;
   }) || null;

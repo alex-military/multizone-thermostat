@@ -29,6 +29,8 @@ from .const import (
     HEAT_SOURCE_PRIORITIES,
     DEFAULT_HEAT_SOURCE_PRIORITY,
     KEY_HEAT_SOURCE_PRIORITY,
+    SOURCE_PRIORITY_AUTO,
+    SOURCE_PRIORITY_HYBRID,
     MASTER_OPERATION_MODES,
     DEFAULT_MASTER_OPERATION_MODE,
     CONF_MASTER_HVAC_MODE,
@@ -409,15 +411,24 @@ class MultizoneHeatSourcePrioritySelect(RestoreEntity, SelectEntity):
         """Restore previous state passively when persistent storage has no value yet."""
         await super().async_added_to_hass()
         saved = self._coordinator.get_persistent_data(KEY_HEAT_SOURCE_PRIORITY) if hasattr(self._coordinator, "get_persistent_data") else None
-        if saved not in self.options:
-            last_state = await self.async_get_last_state()
-            if last_state is not None and last_state.state in self.options and hasattr(self._coordinator, "async_set_persistent_data"):
-                res = self._coordinator.async_set_persistent_data(KEY_HEAT_SOURCE_PRIORITY, last_state.state)
+        if saved == SOURCE_PRIORITY_HYBRID:
+            if hasattr(self._coordinator, "async_set_persistent_data"):
+                res = self._coordinator.async_set_persistent_data(KEY_HEAT_SOURCE_PRIORITY, SOURCE_PRIORITY_AUTO)
                 if inspect.isawaitable(res):
                     await res
+        elif saved not in self.options:
+            last_state = await self.async_get_last_state()
+            if last_state is not None and hasattr(self._coordinator, "async_set_persistent_data"):
+                restored = SOURCE_PRIORITY_AUTO if last_state.state == SOURCE_PRIORITY_HYBRID else last_state.state
+                if restored in self.options:
+                    res = self._coordinator.async_set_persistent_data(KEY_HEAT_SOURCE_PRIORITY, restored)
+                    if inspect.isawaitable(res):
+                        await res
 
     async def async_select_option(self, option: str) -> None:
         """Change heat source priority option."""
+        if option == SOURCE_PRIORITY_HYBRID:
+            option = SOURCE_PRIORITY_AUTO
         if option not in self.options:
             _LOGGER.warning("Invalid heat source priority: %s", option)
             return

@@ -636,7 +636,6 @@
         "name": "Priorità Fonte Riscaldamento",
         "state": {
           "auto": "Automatico (Surplus FV, Quick Boost & AI)",
-          "hybrid": "Manuale Ibrido (Split se presente, Gas per le altre)",
           "combined": "Manuale Combinato (Gas + Split in contemporanea)",
           "gas_only": "Manuale Solo Gas (Blocca Split)",
           "electric_only": "Manuale Solo Elettrico (Blocca Caldaia)",

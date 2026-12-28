@@ -193,16 +193,87 @@ def test_preset_card_has_gas_and_electric_priority_pills_and_translations():
     src_card = (REPO_ROOT / "frontend" / "src" / "components" / "preset_card.js").read_text(encoding="utf-8")
     bundle = (COMPONENT_DIR / "www" / "multizone-thermostat-card.js").read_text(encoding="utf-8")
 
+    assert src_trans.count("prio_auto_title:") == 6
+    assert src_trans.count("prio_gas:") == 6
+    assert src_trans.count("prio_gas_title:") == 6
     assert src_trans.count("prio_gas_priority:") == 6
     assert src_trans.count("prio_gas_priority_title:") == 6
     assert src_trans.count("prio_electric_priority:") == 6
     assert src_trans.count("prio_electric_priority_title:") == 6
+    assert "prio_hybrid:" not in src_trans
 
     for snippet in (
         'data-priority="electric_priority"',
         'data-priority="gas_priority"',
         'id="pbtn-electric-priority"',
         'id="pbtn-gas-priority"',
+        'id="pbtn-gas"',
+        'id="pbtn-auto"',
     ):
         assert snippet in src_card
         assert snippet in bundle
+
+    assert "pbtn-hybrid" not in src_card
+    assert "pbtn-hybrid" not in bundle
+    assert src_card.count("flex-wrap: nowrap;") == 2
+    assert src_card.count("flex: 0 0 auto;") == 2
+    assert "width: fit-content;" in src_card
+    assert 'prio_gas_priority: "Pref. Gas"' in src_trans
+    assert 'prio_electric_priority: "Pref. Elettr."' in src_trans
+    assert 'prio_gas: "Solo Gas"' in src_trans
+    assert 'prio_electric: "Solo Elettr."' in src_trans
+    assert 'prio_gas_priority: "Приор. газ"' in src_trans
+    assert 'prio_electric_priority: "Приор. эл."' in src_trans
+
+
+@pytest.mark.asyncio
+async def test_hybrid_priority_removed_and_normalized_to_auto():
+    from unittest.mock import AsyncMock
+
+    from custom_components.multizone_thermostat.const import (
+        HEAT_SOURCE_PRIORITIES,
+        KEY_HEAT_SOURCE_PRIORITY,
+        SOURCE_PRIORITY_AUTO,
+        SOURCE_PRIORITY_HYBRID,
+    )
+    from custom_components.multizone_thermostat.energy.energy_manager import EnergyManager
+    from custom_components.multizone_thermostat.select import MultizoneHeatSourcePrioritySelect
+
+    assert SOURCE_PRIORITY_HYBRID not in HEAT_SOURCE_PRIORITIES
+    assert SOURCE_PRIORITY_AUTO in HEAT_SOURCE_PRIORITIES
+    assert len(HEAT_SOURCE_PRIORITIES) == 6
+
+    store: dict[str, str] = {KEY_HEAT_SOURCE_PRIORITY: SOURCE_PRIORITY_HYBRID}
+    hass = MagicMock()
+    hass.async_create_task = MagicMock(side_effect=lambda c: c.close() if hasattr(c, "close") else None)
+    coord = MagicMock()
+    coord.get_persistent_data = lambda k, d=None: store.get(k, d)
+
+    async def _set_data(k, v):
+        store[k] = v
+
+    coord.async_set_persistent_data = AsyncMock(side_effect=_set_data)
+
+    mgr = EnergyManager(hass, coord, {})
+    coord.energy_manager = mgr
+
+    # Legacy stored "hybrid" reads as "auto"
+    assert mgr.get_heat_source_priority() == SOURCE_PRIORITY_AUTO
+
+    # Setting legacy "hybrid" normalizes and persists as "auto"
+    store[KEY_HEAT_SOURCE_PRIORITY] = "gas_only"
+    await mgr.async_set_heat_source_priority(SOURCE_PRIORITY_HYBRID)
+    assert store[KEY_HEAT_SOURCE_PRIORITY] == SOURCE_PRIORITY_AUTO
+
+    # Select migrates stored "hybrid" on async_added_to_hass and normalizes async_select_option("hybrid")
+    store[KEY_HEAT_SOURCE_PRIORITY] = SOURCE_PRIORITY_HYBRID
+    sel = MultizoneHeatSourcePrioritySelect(coord, "e1")
+    sel.async_write_ha_state = MagicMock()
+    sel.async_get_last_state = AsyncMock(return_value=None)
+    await sel.async_added_to_hass()
+    assert store[KEY_HEAT_SOURCE_PRIORITY] == SOURCE_PRIORITY_AUTO
+
+    store[KEY_HEAT_SOURCE_PRIORITY] = "gas_only"
+    await sel.async_select_option(SOURCE_PRIORITY_HYBRID)
+    assert store[KEY_HEAT_SOURCE_PRIORITY] == SOURCE_PRIORITY_AUTO
+    sel.async_write_ha_state.assert_called_once()

@@ -434,11 +434,18 @@ async def test_options_flow_add_diagnostic_upgrade_and_registry_cleanup() -> Non
 def test_frontend_bundle_contains_zone_role_support() -> None:
     """Verify bundled frontend includes translations, zone_energy_card, and telemetry_card zone_role markers."""
     bundle = (CC_DIR / "www" / "multizone-thermostat-card.js").read_text(encoding="utf-8")
+    src_trans = (ROOT_DIR / "frontend" / "src" / "01_translations.js").read_text(encoding="utf-8")
     for token in (
         "zone_role_diagnostic",
         "zone_role_independent",
         "diagnostic_only",
         "sizing-box",
         "pid-panel",
+        "hide_style_switcher",
+        "diagnosticZoneCards",
+        "section_title",
     ):
         assert token in bundle, f"Missing '{token}' in built frontend bundle"
+
+    assert src_trans.count("diag_section_diagnostic_zones:") == 6
+    assert src_trans.count("diag_section_diagnostic_zones_sub:") == 6

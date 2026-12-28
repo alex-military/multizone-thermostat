@@ -636,7 +636,6 @@
         "name": "Heat Source Priority",
         "state": {
           "auto": "Automatic (PV Surplus, Quick Boost & AI)",
-          "hybrid": "Manual Hybrid (Split where present, Gas for others)",
           "combined": "Manual Combined (Gas + Split simultaneously)",
           "gas_only": "Manual Gas Only (Blocks Split)",
           "electric_only": "Manual Electric Only (Blocks Boiler)",

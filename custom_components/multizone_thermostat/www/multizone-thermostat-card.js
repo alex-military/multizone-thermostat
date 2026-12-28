@@ -261,16 +261,17 @@ sched_nav_title: "Programmazione",
     day_fri_short: "Ven",
     day_sat_short: "Sab",
     day_sun_short: "Dom",
-    prio_hybrid: "Ibrido",
-    prio_hybrid_title: "Ibrido (Split solo se surplus solare)",
+    prio_auto_title: "Automatico (Surplus solare → Elettrico, altrimenti Gas)",
     prio_combined: "Combinato",
     prio_combined_title: "Combinato (Caldaia + Split insieme)",
-    prio_electric: "Elettrico",
+    prio_electric: "Solo Elettr.",
     prio_electric_title: "Solo Elettrico (Blocca Caldaia)",
-    prio_gas_priority: "Priorità Gas",
-    prio_gas_priority_title: "Priorità Gas (Caldaia primaria, PdC/Split secondari)",
-    prio_electric_priority: "Priorità Elettr.",
-    prio_electric_priority_title: "Priorità Elettrica (PdC/Split primari, Caldaia secondaria)",
+    prio_gas: "Solo Gas",
+    prio_gas_title: "Solo Gas (Blocca Split e PdC)",
+    prio_gas_priority: "Pref. Gas",
+    prio_gas_priority_title: "Preferenza Gas (Caldaia primaria, fallback PdC/Split)",
+    prio_electric_priority: "Pref. Elettr.",
+    prio_electric_priority_title: "Preferenza Elettrica (PdC/Split primari, fallback Caldaia)",
     electric_cooling: "Raffrescamento Elettrico",
     toggle_season_title: "Commuta Riscaldamento / Raffrescamento",
     central_plant: "Impianto Centrale",
@@ -323,6 +324,8 @@ sched_nav_title: "Programmazione",
     tel_title: "Grafici & Telemetria Impianto",
     zone_role_diagnostic: "Solo Diagnostica",
     zone_role_independent: "Indipendente",
+    diag_section_diagnostic_zones: "Zone Solo Diagnostica",
+    diag_section_diagnostic_zones_sub: "Monitoraggio termico passivo (senza attuatore di zona)",
     tel_sub: "Motore grafico SVG nativo con autodiscovery — adattivo per impianto, attuatore e modalità",
     tel_dhw_band: "ACS Attiva",
     tel_ot_chart: "Bus OpenTherm: Mandata, Ritorno & Modulazione",
@@ -537,16 +540,17 @@ sched_nav_title: "Schedule",
     day_fri_short: "Fri",
     day_sat_short: "Sat",
     day_sun_short: "Sun",
-    prio_hybrid: "Hybrid",
-    prio_hybrid_title: "Hybrid (Split on solar surplus only)",
+    prio_auto_title: "Automatic (Solar surplus → Electric, otherwise Gas)",
     prio_combined: "Combined",
     prio_combined_title: "Combined (Boiler + Split together)",
-    prio_electric: "Electric",
-    prio_electric_title: "Electric Only (Lock Boiler)",
+    prio_electric: "Elec. Only",
+    prio_electric_title: "Electric Only (Blocks Boiler)",
+    prio_gas: "Gas Only",
+    prio_gas_title: "Gas Only (Blocks Split & Heat Pump)",
     prio_gas_priority: "Gas First",
-    prio_gas_priority_title: "Gas Priority (Boiler primary, Heat Pump/Split secondary)",
+    prio_gas_priority_title: "Gas Priority (Boiler primary, Heat Pump/Split fallback)",
     prio_electric_priority: "Elec. First",
-    prio_electric_priority_title: "Electric Priority (Heat Pump/Split primary, Boiler secondary)",
+    prio_electric_priority_title: "Electric Priority (Heat Pump/Split primary, Boiler fallback)",
     electric_cooling: "Electric Cooling",
     toggle_season_title: "Switch Heating / Cooling",
     central_plant: "Central Plant",
@@ -599,6 +603,8 @@ sched_nav_title: "Schedule",
     tel_title: "Plant & Zone Telemetry Charts",
     zone_role_diagnostic: "Diagnostic Only",
     zone_role_independent: "Independent",
+    diag_section_diagnostic_zones: "Diagnostic-Only Zones",
+    diag_section_diagnostic_zones_sub: "Passive thermal monitoring (no zone actuator)",
     tel_sub: "Auto-discovered native SVG chart engine — adapts to control mode, actuator & boiler backend",
     tel_dhw_band: "DHW Active",
     tel_ot_chart: "OpenTherm Bus: Flow, Return & Modulation",
@@ -813,16 +819,17 @@ sched_nav_title: "Расписание",
     day_fri_short: "Пт",
     day_sat_short: "Сб",
     day_sun_short: "Вс",
-    prio_hybrid: "Гибрид",
-    prio_hybrid_title: "Гибрид (Сплит только при избытке солнца)",
+    prio_auto_title: "Авто (Излишки солнца → Электро, иначе Газ)",
     prio_combined: "Комби",
     prio_combined_title: "Комбинированный (Котёл + Сплит вместе)",
-    prio_electric: "Электро",
+    prio_electric: "Только эл.",
     prio_electric_title: "Только электро (Блокировать котёл)",
-    prio_gas_priority: "Приоритет газ",
-    prio_gas_priority_title: "Приоритет газа (Котёл основной, ТН/Сплит вторичный)",
-    prio_electric_priority: "Приоритет эл.",
-    prio_electric_priority_title: "Приоритет электричества (ТН/Сплит основной, котёл вторичный)",
+    prio_gas: "Только газ",
+    prio_gas_title: "Только газ (Блокировать сплит и ТН)",
+    prio_gas_priority: "Приор. газ",
+    prio_gas_priority_title: "Приоритет газа (Котёл основной, резерв ТН/Сплит)",
+    prio_electric_priority: "Приор. эл.",
+    prio_electric_priority_title: "Приоритет электричества (ТН/Сплит основной, резерв котёл)",
     electric_cooling: "Электроохлаждение",
     toggle_season_title: "Переключить Нагрев / Охлаждение",
     central_plant: "Котельная",
@@ -875,6 +882,8 @@ sched_nav_title: "Расписание",
     tel_title: "Графики и телеметрия системы",
     zone_role_diagnostic: "Только диагностика",
     zone_role_independent: "Независимая",
+    diag_section_diagnostic_zones: "Зоны только диагностики",
+    diag_section_diagnostic_zones_sub: "Пассивный тепловой мониторинг (без привода зоны)",
     tel_sub: "Встроенный SVG-движок с автообнаружением — адаптируется к зоне, приводу и типу котла",
     tel_dhw_band: "ГВС активно",
     tel_ot_chart: "Шина OpenTherm: подача, обратка и модуляция",
@@ -1088,16 +1097,17 @@ sched_nav_title: "Programmation",
     day_fri_short: "Ven",
     day_sat_short: "Sam",
     day_sun_short: "Dim",
-    prio_hybrid: "Hybride",
-    prio_hybrid_title: "Hybride (Split sur surplus solaire uniquement)",
+    prio_auto_title: "Automatique (Surplus solaire → Électrique, sinon Gaz)",
     prio_combined: "Combiné",
     prio_combined_title: "Combiné (Chaudière + Split ensemble)",
-    prio_electric: "Électrique",
-    prio_electric_title: "Électrique seul (Bloquer chaudière)",
-    prio_gas_priority: "Prio. Gaz",
-    prio_gas_priority_title: "Priorité Gaz (Chaudière principale, PAC/Split secondaire)",
-    prio_electric_priority: "Prio. Élec.",
-    prio_electric_priority_title: "Priorité Électrique (PAC/Split principal, Chaudière secondaire)",
+    prio_electric: "Élec. Seul",
+    prio_electric_title: "Électrique seul (Bloque chaudière)",
+    prio_gas: "Gaz Seul",
+    prio_gas_title: "Gaz seul (Bloque PAC et Split)",
+    prio_gas_priority: "Préf. Gaz",
+    prio_gas_priority_title: "Priorité Gaz (Chaudière principale, secours PAC/Split)",
+    prio_electric_priority: "Préf. Élec.",
+    prio_electric_priority_title: "Priorité Électrique (PAC/Split principal, secours Chaudière)",
     electric_cooling: "Refroidissement électrique",
     toggle_season_title: "Basculer Chauffage / Climatisation",
     central_plant: "Centrale Thermique",
@@ -1150,6 +1160,8 @@ sched_nav_title: "Programmation",
     tel_title: "Graphiques & Télémétrie Système",
     zone_role_diagnostic: "Diagnostic seul",
     zone_role_independent: "Indépendante",
+    diag_section_diagnostic_zones: "Zones Diagnostic Seul",
+    diag_section_diagnostic_zones_sub: "Suivi thermique passif (sans actionneur de zone)",
     tel_sub: "Moteur SVG natif auto-découvert — s'adapte au mode, à l'actionneur et au générateur",
     tel_dhw_band: "ECS Active",
     tel_ot_chart: "Bus OpenTherm : Départ, Retour & Modulation",
@@ -1363,16 +1375,17 @@ sched_nav_title: "Zeitplan",
     day_fri_short: "Fr",
     day_sat_short: "Sa",
     day_sun_short: "So",
-    prio_hybrid: "Hybrid",
-    prio_hybrid_title: "Hybrid (Split nur bei Solarüberschuss)",
-    prio_combined: "Kombiniert",
+    prio_auto_title: "Automatisch (Solarüberschuss → Strom, sonst Gas)",
+    prio_combined: "Kombi",
     prio_combined_title: "Kombiniert (Kessel + Split zusammen)",
-    prio_electric: "Elektrisch",
+    prio_electric: "Nur Strom",
     prio_electric_title: "Nur Elektrisch (Kessel sperren)",
+    prio_gas: "Nur Gas",
+    prio_gas_title: "Nur Gas (WP & Split sperren)",
     prio_gas_priority: "Gas Prio",
-    prio_gas_priority_title: "Gas-Priorität (Kessel primär, WP/Split sekundär)",
+    prio_gas_priority_title: "Gas-Priorität (Kessel primär, WP/Split-Backup)",
     prio_electric_priority: "Strom Prio",
-    prio_electric_priority_title: "Strom-Priorität (WP/Split primär, Kessel sekundär)",
+    prio_electric_priority_title: "Strom-Priorität (WP/Split primär, Kessel-Backup)",
     electric_cooling: "Elektrische Kühlung",
     toggle_season_title: "Heizen / Kühlen umschalten",
     central_plant: "Heizzentrale",
@@ -1425,6 +1438,8 @@ sched_nav_title: "Zeitplan",
     tel_title: "Anlagen- & Raum-Telemetriediagramme",
     zone_role_diagnostic: "Nur Diagnose",
     zone_role_independent: "Unabhängig",
+    diag_section_diagnostic_zones: "Nur-Diagnose-Zonen",
+    diag_section_diagnostic_zones_sub: "Passives thermisches Monitoring (ohne Zonenaktor)",
     tel_sub: "Auto-Discovery SVG-Engine — passt sich Regelung, Aktor und Wärmeerzeuger an",
     tel_dhw_band: "Warmwasser aktiv",
     tel_ot_chart: "OpenTherm-Bus: Vorlauf, Rücklauf & Modulation",
@@ -1638,16 +1653,17 @@ sched_nav_title: "Programación",
     day_fri_short: "Vie",
     day_sat_short: "Sáb",
     day_sun_short: "Dom",
-    prio_hybrid: "Híbrido",
-    prio_hybrid_title: "Híbrido (Split solo con excedente solar)",
+    prio_auto_title: "Automático (Excedente solar → Eléctrico, si no Gas)",
     prio_combined: "Combinado",
     prio_combined_title: "Combinado (Caldera + Split juntos)",
-    prio_electric: "Eléctrico",
-    prio_electric_title: "Solo Eléctrico (Bloquear Caldera)",
-    prio_gas_priority: "Prio. Gas",
-    prio_gas_priority_title: "Prioridad Gas (Caldera primaria, Bomba Calor/Split secundario)",
-    prio_electric_priority: "Prio. Eléc.",
-    prio_electric_priority_title: "Prioridad Eléctrica (Bomba Calor/Split primario, Caldera secundaria)",
+    prio_electric: "Solo Eléc.",
+    prio_electric_title: "Solo Eléctrico (Bloquea Caldera)",
+    prio_gas: "Solo Gas",
+    prio_gas_title: "Solo Gas (Bloquea Split y Bomba Calor)",
+    prio_gas_priority: "Pref. Gas",
+    prio_gas_priority_title: "Prioridad Gas (Caldera primaria, respaldo Bomba Calor/Split)",
+    prio_electric_priority: "Pref. Eléc.",
+    prio_electric_priority_title: "Prioridad Eléctrica (Bomba Calor/Split primario, respaldo Caldera)",
     electric_cooling: "Refrigeración Eléctrica",
     toggle_season_title: "Cambiar Calefacción / Refrigeración",
     central_plant: "Planta Central",
@@ -1700,6 +1716,8 @@ sched_nav_title: "Programación",
     tel_title: "Gráficos y Telemetría de Planta",
     zone_role_diagnostic: "Solo Diagnóstico",
     zone_role_independent: "Independiente",
+    diag_section_diagnostic_zones: "Zonas Solo Diagnóstico",
+    diag_section_diagnostic_zones_sub: "Monitorización térmica pasiva (sin actuador de zona)",
     tel_sub: "Motor SVG nativo con autodescubrimiento — adaptable a modo, actuador y generador",
     tel_dhw_band: "ACS Activa",
     tel_ot_chart: "Bus OpenTherm: Impulsión, Retorno y Modulación",
@@ -1963,7 +1981,7 @@ function findHeatSourcePriorityEntity(hass) {
     const st = hass.states[key];
     if (st && st.attributes && Array.isArray(st.attributes.options)) {
       const opts = st.attributes.options;
-      return opts.includes('auto') && opts.includes('hybrid') && opts.includes('combined');
+      return opts.includes('auto') && opts.includes('combined') && (opts.includes('gas_only') || opts.includes('electric_only'));
     }
     return false;
   }) || null;
@@ -5164,6 +5182,8 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         display: flex;
         align-items: center;
         gap: 6px;
+        flex: 1 1 auto;
+        min-width: 0;
       }
       .mode-switch-wrap {
         display: inline-flex;
@@ -5171,6 +5191,7 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         gap: 8px;
         cursor: pointer;
         user-select: none;
+        flex-shrink: 0;
       }
       .mode-switch-label {
         font-size: 11px;
@@ -5282,29 +5303,40 @@ class MultizoneThermostatPresetCard extends HTMLElement {
       }
       .priority-segmented {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
         align-items: center;
-        gap: 3px;
+        gap: 2px;
         background: var(--card-background-color, #202b38);
         padding: 3px;
-        border-radius: 14px;
+        border-radius: 9999px;
         border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.15));
-        flex: 1;
-        justify-content: space-between;
+        justify-content: flex-start;
+        width: fit-content;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .priority-segmented::-webkit-scrollbar {
+        display: none;
       }
       .priority-btn {
         background: transparent;
         border: none;
         color: var(--secondary-text-color, #94a3b8);
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 600;
-        padding: 4px 8px;
+        padding: 4px 5.5px;
         border-radius: 9999px;
         cursor: pointer;
         transition: all 0.2s ease;
         text-align: center;
-        flex: 1;
+        flex: 0 0 auto;
         white-space: nowrap;
+        letter-spacing: 0;
+        text-transform: none;
+        line-height: 1.2;
       }
       .priority-btn:hover {
         color: var(--primary-text-color, #ffffff);
@@ -5331,10 +5363,6 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         background: #fcd34d;
         color: #0f172a;
         box-shadow: 0 2px 6px rgba(252, 211, 77, 0.4);
-      }
-      .priority-btn.active.hybrid {
-        background: #10b981;
-        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.4);
       }
       .summer-indicator {
         display: inline-flex;
@@ -5394,6 +5422,8 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         display: flex;
         align-items: center;
         gap: 6px;
+        flex: 1 1 auto;
+        min-width: 0;
       }
       .mode-switch-wrap {
         display: inline-flex;
@@ -5404,6 +5434,7 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         padding: 2px 4px;
         border-radius: 9999px;
         transition: transform 0.2s ease;
+        flex-shrink: 0;
       }
       .mode-switch-wrap:hover {
         transform: scale(1.03);
@@ -5600,15 +5631,23 @@ class MultizoneThermostatPresetCard extends HTMLElement {
 
       .priority-segmented {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
         align-items: center;
-        gap: 3px;
+        gap: 2px;
         background: rgba(15, 23, 42, 0.7);
         padding: 3px;
-        border-radius: 14px;
+        border-radius: 9999px;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        flex: 1;
-        justify-content: space-between;
+        justify-content: flex-start;
+        width: fit-content;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .priority-segmented::-webkit-scrollbar {
+        display: none;
       }
       .priority-btn {
         background: transparent;
@@ -5616,13 +5655,16 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         color: #94a3b8;
         font-size: 10px;
         font-weight: 700;
-        padding: 4px 8px;
+        padding: 4px 5.5px;
         border-radius: 9999px;
         cursor: pointer;
         transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
         text-align: center;
-        flex: 1;
+        flex: 0 0 auto;
         white-space: nowrap;
+        letter-spacing: 0;
+        text-transform: none;
+        line-height: 1.2;
       }
       .priority-btn:hover {
         color: #ffffff;
@@ -5650,10 +5692,6 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         color: #0f172a;
         box-shadow: 0 2px 8px rgba(252, 211, 77, 0.4);
       }
-      .priority-btn.active.hybrid {
-        background: #10b981;
-        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4);
-      }
 
     `;
 
@@ -5663,13 +5701,12 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         <div class="header">
           <div class="header-left">
             <div class="priority-segmented" id="priority-segmented">
-              <button class="priority-btn" data-priority="auto" id="pbtn-auto" title="Auto">Auto</button>
-              <button class="priority-btn" data-priority="hybrid" id="pbtn-hybrid" title="${getTranslation(this._hass, 'prio_hybrid_title') || 'Ibrido'}">${getTranslation(this._hass, 'prio_hybrid') || 'Ibrido'}</button>
+              <button class="priority-btn" data-priority="auto" id="pbtn-auto" title="${getTranslation(this._hass, 'prio_auto_title') || 'Automatico (Surplus solare → Elettrico, altrimenti Gas)'}">Auto</button>
               <button class="priority-btn" data-priority="combined" id="pbtn-combined" title="${getTranslation(this._hass, 'prio_combined_title') || 'Combinato'}">${getTranslation(this._hass, 'prio_combined') || 'Combinato'}</button>
-              <button class="priority-btn" data-priority="electric_priority" id="pbtn-electric-priority" title="${getTranslation(this._hass, 'prio_electric_priority_title') || 'Priorità Elettrica'}">${getTranslation(this._hass, 'prio_electric_priority') || 'Priorità Elettr.'}</button>
-              <button class="priority-btn" data-priority="gas_priority" id="pbtn-gas-priority" title="${getTranslation(this._hass, 'prio_gas_priority_title') || 'Priorità Gas'}">${getTranslation(this._hass, 'prio_gas_priority') || 'Priorità Gas'}</button>
-              <button class="priority-btn" data-priority="electric_only" id="pbtn-electric" title="${getTranslation(this._hass, 'prio_electric_title') || 'Elettrico'}">${getTranslation(this._hass, 'prio_electric') || 'Elettrico'}</button>
-              <button class="priority-btn" data-priority="gas_only" id="pbtn-gas" title="Gas">Gas</button>
+              <button class="priority-btn" data-priority="electric_priority" id="pbtn-electric-priority" title="${getTranslation(this._hass, 'prio_electric_priority_title') || 'Preferenza Elettrica'}">${getTranslation(this._hass, 'prio_electric_priority') || 'Pref. Elettr.'}</button>
+              <button class="priority-btn" data-priority="gas_priority" id="pbtn-gas-priority" title="${getTranslation(this._hass, 'prio_gas_priority_title') || 'Preferenza Gas'}">${getTranslation(this._hass, 'prio_gas_priority') || 'Pref. Gas'}</button>
+              <button class="priority-btn" data-priority="electric_only" id="pbtn-electric" title="${getTranslation(this._hass, 'prio_electric_title') || 'Solo Elettrico'}">${getTranslation(this._hass, 'prio_electric') || 'Solo Elettr.'}</button>
+              <button class="priority-btn" data-priority="gas_only" id="pbtn-gas" title="${getTranslation(this._hass, 'prio_gas_title') || 'Solo Gas'}">${getTranslation(this._hass, 'prio_gas') || 'Solo Gas'}</button>
             </div>
             <div class="summer-indicator" id="summer-indicator" style="display: none;">
               <ha-icon icon="mdi:snowflake" style="--mdc-icon-size: 15px; color: #38bdf8;"></ha-icon>
@@ -5794,10 +5831,9 @@ class MultizoneThermostatPresetCard extends HTMLElement {
     const modeLabel = this.shadowRoot.querySelector('#mode-toggle-label');
 
     // Dynamic i18n refresh for header labels
-    const pHybrid = this.shadowRoot.querySelector('#pbtn-hybrid');
-    if (pHybrid) {
-      pHybrid.textContent = getTranslation(this._hass, 'prio_hybrid') || 'Hybrid';
-      pHybrid.title = getTranslation(this._hass, 'prio_hybrid_title') || 'Hybrid';
+    const pAuto = this.shadowRoot.querySelector('#pbtn-auto');
+    if (pAuto) {
+      pAuto.title = getTranslation(this._hass, 'prio_auto_title') || 'Automatic (Solar surplus → Electric, otherwise Gas)';
     }
     const pCombined = this.shadowRoot.querySelector('#pbtn-combined');
     if (pCombined) {
@@ -5816,8 +5852,13 @@ class MultizoneThermostatPresetCard extends HTMLElement {
     }
     const pElectric = this.shadowRoot.querySelector('#pbtn-electric');
     if (pElectric) {
-      pElectric.textContent = getTranslation(this._hass, 'prio_electric') || 'Electric';
-      pElectric.title = getTranslation(this._hass, 'prio_electric_title') || 'Electric';
+      pElectric.textContent = getTranslation(this._hass, 'prio_electric') || 'Elec. Only';
+      pElectric.title = getTranslation(this._hass, 'prio_electric_title') || 'Electric Only';
+    }
+    const pGas = this.shadowRoot.querySelector('#pbtn-gas');
+    if (pGas) {
+      pGas.textContent = getTranslation(this._hass, 'prio_gas') || 'Gas Only';
+      pGas.title = getTranslation(this._hass, 'prio_gas_title') || 'Gas Only';
     }
     const summerLbl = this.shadowRoot.querySelector('#summer-indicator-label');
     if (summerLbl) summerLbl.textContent = getTranslation(this._hass, 'electric_cooling') || 'Electric Cooling';
@@ -5868,18 +5909,18 @@ class MultizoneThermostatPresetCard extends HTMLElement {
         if (priorityEntity && this._hass.states[priorityEntity]) {
           currentPriority = this._hass.states[priorityEntity].state;
         }
+        if (currentPriority === 'hybrid') currentPriority = 'auto';
 
         const pBtns = this.shadowRoot.querySelectorAll('.priority-btn');
         pBtns.forEach(btn => {
           const prio = btn.getAttribute('data-priority');
-          btn.classList.remove('active', 'electric', 'electric-priority', 'gas-priority', 'combined', 'hybrid');
+          btn.classList.remove('active', 'electric', 'electric-priority', 'gas-priority', 'combined');
           if (prio === currentPriority) {
             btn.classList.add('active');
             if (prio === 'electric_only') btn.classList.add('electric');
             else if (prio === 'electric_priority') btn.classList.add('electric-priority');
             else if (prio === 'gas_priority') btn.classList.add('gas-priority');
             else if (prio === 'combined') btn.classList.add('combined');
-            else if (prio === 'hybrid') btn.classList.add('hybrid');
           }
         });
       }
@@ -6994,6 +7035,45 @@ class MultizoneThermostatResponsiveGrid extends HTMLElement {
   async render() {
     const columns = parseInt(this._config.columns, 10) || 3;
     const cards = this._config.cards || [];
+    const sectionTitle = this._config.section_title || '';
+    const sectionSubtitle = this._config.section_subtitle || '';
+    const sectionIcon = this._config.section_icon || 'mdi:thermometer-lines';
+    const sectionAccent = this._config.section_accent || 'purple';
+    const hideStyleSwitcher = Boolean(this._config.hide_style_switcher);
+
+    const accentPalette = sectionAccent === 'purple'
+      ? {
+          bg: 'rgba(139, 92, 246, 0.16)',
+          color: '#c4b5fd',
+          border: 'rgba(139, 92, 246, 0.32)',
+          line: 'rgba(139, 92, 246, 0.35)',
+        }
+      : {
+          bg: 'rgba(56, 189, 248, 0.16)',
+          color: '#7dd3fc',
+          border: 'rgba(56, 189, 248, 0.32)',
+          line: 'rgba(56, 189, 248, 0.35)',
+        };
+
+    const headerHtml = sectionTitle ? `
+      <div class="section-header">
+        <div class="section-icon">
+          <ha-icon icon="${escapeHtml(sectionIcon)}"></ha-icon>
+        </div>
+        <div class="section-meta">
+          <div class="section-title-row">
+            <span class="section-title">${escapeHtml(sectionTitle)}</span>
+            <span class="section-count">${cards.length}</span>
+          </div>
+          ${sectionSubtitle ? `<div class="section-subtitle">${escapeHtml(sectionSubtitle)}</div>` : ''}
+        </div>
+        <div class="section-divider"></div>
+      </div>
+    ` : '';
+
+    const switcherHtml = hideStyleSwitcher
+      ? ''
+      : '<multizone-thermostat-style-switcher></multizone-thermostat-style-switcher>';
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -7002,6 +7082,74 @@ class MultizoneThermostatResponsiveGrid extends HTMLElement {
           width: 100%;
           box-sizing: border-box;
           position: relative;
+        }
+        .section-header {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin: 16px 0 10px 0;
+          padding: 0 2px;
+        }
+        .section-icon {
+          width: 32px;
+          height: 32px;
+          border-radius: 10px;
+          background: ${accentPalette.bg};
+          border: 1px solid ${accentPalette.border};
+          color: ${accentPalette.color};
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .section-icon ha-icon {
+          --mdc-icon-size: 18px;
+          color: inherit;
+        }
+        .section-meta {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          min-width: 0;
+        }
+        .section-title-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .section-title {
+          font-size: 13px;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.7px;
+          color: var(--primary-text-color, #f1f5f9);
+          white-space: nowrap;
+        }
+        .section-count {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 20px;
+          height: 18px;
+          padding: 0 6px;
+          border-radius: 9999px;
+          font-size: 10.5px;
+          font-weight: 700;
+          background: ${accentPalette.bg};
+          border: 1px solid ${accentPalette.border};
+          color: ${accentPalette.color};
+          box-sizing: border-box;
+        }
+        .section-subtitle {
+          font-size: 11.5px;
+          color: var(--secondary-text-color, #94a3b8);
+          line-height: 1.2;
+        }
+        .section-divider {
+          flex: 1;
+          height: 1px;
+          background: linear-gradient(90deg, ${accentPalette.line}, transparent);
+          min-width: 16px;
         }
         .responsive-grid {
           display: grid;
@@ -7023,8 +7171,9 @@ class MultizoneThermostatResponsiveGrid extends HTMLElement {
           }
         }
       </style>
+      ${headerHtml}
       <div class="responsive-grid" id="grid"></div>
-      <multizone-thermostat-style-switcher></multizone-thermostat-style-switcher>
+      ${switcherHtml}
     `;
 
     const grid = this.shadowRoot.getElementById('grid');
@@ -9431,7 +9580,12 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         });
       }
     }
-    zones.sort((a, b) => a.title.localeCompare(b.title));
+    zones.sort((a, b) => {
+      const aDiag = a.zoneRole === 'diagnostic_only' ? 1 : 0;
+      const bDiag = b.zoneRole === 'diagnostic_only' ? 1 : 0;
+      if (aDiag !== bDiag) return aDiag - bDiag;
+      return a.title.localeCompare(b.title);
+    });
 
     zones.forEach((z) => {
       if (!z.zoneRole && z.climate && states[z.climate] && states[z.climate].attributes) {
@@ -14137,8 +14291,9 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     if (!hass || !hass.states) return { cards: [] };
     const strategyConfig = info.view?.strategy || info.config?.strategy || info.strategy || info.config || {};
     
-    // Find all zones
-    const zones = [];
+    // Find all zones (active vs diagnostic_only)
+    const activeZones = [];
+    const diagnosticZones = [];
     for (const entityId of Object.keys(hass.states)) {
       if (entityId.startsWith("select.") || entityId.startsWith("switch.")) {
         const stateObj = hass.states[entityId];
@@ -14146,9 +14301,9 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
         const climateId = stateObj.attributes ? stateObj.attributes.climate_entity : null;
         if (climateId) {
           const climateState = hass.states[climateId];
-          if (climateState && !zones.some(z => z.climate === climateId)) {
+          if (climateState && !activeZones.some(z => z.climate === climateId)) {
             const title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || climateId, climateState);
-            zones.push({
+            activeZones.push({
               climate: climateId,
               title: title,
             });
@@ -14161,11 +14316,11 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
     for (const entityId of Object.keys(hass.states)) {
       const isFallbackMatch = entityId.startsWith("climate.multizone_thermostat_") ||
         (entityId.startsWith("climate.") && (hass.states[entityId]?.attributes?.hybrid_zone === true || this._hass?.states?.[entityId]?.attributes?.hybrid_zone === true));
-      if (isFallbackMatch && !zones.some(z => z.climate === entityId)) {
+      if (isFallbackMatch && !activeZones.some(z => z.climate === entityId)) {
         const climateState = hass.states[entityId];
         if (climateState) {
           const title = cleanZoneTitle(climateState.attributes.zone_name || climateState.attributes.friendly_name || entityId, climateState);
-          zones.push({
+          activeZones.push({
             climate: entityId,
             title: title,
           });
@@ -14178,8 +14333,10 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
       if (!entityId.startsWith("sensor.")) continue;
       const attrs = hass.states[entityId]?.attributes;
       if (attrs && attrs.zone_role === "diagnostic_only" && attrs.zone_id) {
-        if (!zones.some(z => z.climate === attrs.zone_id || z.entity === entityId)) {
-          zones.push({
+        const isDuplicate = activeZones.some(z => z.climate === attrs.zone_id || z.entity === entityId) ||
+          diagnosticZones.some(z => z.climate === attrs.zone_id || z.entity === entityId);
+        if (!isDuplicate) {
+          diagnosticZones.push({
             climate: attrs.zone_id,
             entity: entityId,
             title: attrs.zone_name || attrs.zone_id,
@@ -14188,35 +14345,61 @@ class MultizoneThermostatDashboardStrategy extends HTMLElement {
       }
     }
 
-    zones.sort((a, b) => a.title.localeCompare(b.title));
+    activeZones.sort((a, b) => a.title.localeCompare(b.title));
+    diagnosticZones.sort((a, b) => a.title.localeCompare(b.title));
 
     let columns = parseInt(strategyConfig.columns, 10);
     if (isNaN(columns) || columns < 1) {
       columns = 3;
     }
 
-    const zoneCards = zones.map(zone => ({
+    const activeZoneCards = activeZones.map(zone => ({
       type: "custom:multizone-thermostat-zone-energy-card",
       entity: zone.entity || zone.climate,
       title: zone.title,
       border_radius: "20px",
     }));
 
+    const diagnosticZoneCards = diagnosticZones.map(zone => ({
+      type: "custom:multizone-thermostat-zone-energy-card",
+      entity: zone.entity || zone.climate,
+      title: zone.title,
+      border_radius: "20px",
+    }));
+
+    const stackCards = [
+      {
+        type: "custom:multizone-thermostat-plant-card",
+        border_radius: "20px",
+      },
+    ];
+
+    if (activeZoneCards.length > 0 || diagnosticZoneCards.length === 0) {
+      stackCards.push({
+        type: "custom:multizone-thermostat-responsive-grid",
+        columns: columns,
+        cards: activeZoneCards,
+      });
+    }
+
+    if (diagnosticZoneCards.length > 0) {
+      stackCards.push({
+        type: "custom:multizone-thermostat-responsive-grid",
+        columns: columns,
+        hide_style_switcher: activeZoneCards.length > 0,
+        section_title: getTranslation(hass, "diag_section_diagnostic_zones") || "Zone Solo Diagnostica",
+        section_subtitle: getTranslation(hass, "diag_section_diagnostic_zones_sub") || "Monitoraggio termico passivo (senza attuatore di zona)",
+        section_icon: "mdi:thermometer-lines",
+        section_accent: "purple",
+        cards: diagnosticZoneCards,
+      });
+    }
+
     return {
       cards: [
         {
           type: "vertical-stack",
-          cards: [
-            {
-              type: "custom:multizone-thermostat-plant-card",
-              border_radius: "20px",
-            },
-            {
-              type: "custom:multizone-thermostat-responsive-grid",
-              columns: columns,
-              cards: zoneCards,
-            }
-          ]
+          cards: stackCards,
         }
       ]
     };
