@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.1.6] - 2026-12-28
+### Bugfix & UI Release: Single-Row PresetCard Priority Pills, Hybrid Dedup & Separate Diagnostic Zones Section
+
+- **`PresetCard` Single-Row Priority Pills & Clear Labels (`frontend/src/components/preset_card.js`, `frontend/src/01_translations.js`, `frontend/src/02_helpers.js`)**:
+  - Enforced a strict single-row pill layout (`flex-wrap: nowrap`, `flex: 0 0 auto`, horizontal overflow scroll with hidden scrollbar on ultra-narrow viewports) in both Classic and Luxury styles, fixing wrapping and full-width button stretch (e.g. `Gas`).
+  - Removed the redundant `hybrid` pill and clarified all 6 distinct priority labels (`Pref.` vs `Solo` / `First` vs `Only`) across all 6 languages (`EN`, `IT`, `RU`, `FR`, `DE`, `ES`), keeping `hybrid` defensively mapped to `auto` if encountered in legacy state.
+  - Updated `findHeatSourcePriorityEntity()` auto-discovery so it no longer depends on the removed `hybrid` option and rebuilt all 4 Lovelace bundles (`multizone-thermostat-card.js`, `multizone-thermostat-card-v24.js`, `docs/`, and `docs/wiki/`).
+- **Remove Redundant `hybrid` Heat Source Priority with Legacy Migration (`const.py`, `energy/energy_manager.py`, `select.py`, `strings.json`, `translations/*.json`)**:
+  - Removed `hybrid` (functionally identical to `auto`) from `HEAT_SOURCE_PRIORITIES` and all 6 entity translation files (`strings.json` + `de`, `en`, `es`, `fr`, `it`, `ru`), leaving the 6 distinct arbitration modes.
+  - Added transparent backward-compatible normalization/migration so any stored `"hybrid"` value or legacy automation calling `select.select_option("hybrid")` maps cleanly to `"auto"`.
+- **Dedicated Section for Diagnostic-Only Zones (`frontend/src/strategies/dashboard_strategy.js`, `frontend/src/components/nav_cards.js`, `frontend/src/components/telemetry_card.js`, `frontend/src/01_translations.js`)**:
+  - Separated `diagnostic_only` zones in the Diagnostics view into a dedicated purple-accented section below controlled zones (with 6-language title/subtitle and item count badge), suppressing duplicate floating style-switcher FABs.
+  - Updated `TelemetryCard` zone discovery sorting so controlled zones always appear before `diagnostic_only` zones in the selector bar.
+- **Regression Tests (`tests/test_entity_localization_and_preset_pills.py`, `tests/test_zone_roles.py`)**:
+  - Updated and expanded unit tests covering single-row CSS, 6-language priority labels, legacy `"hybrid"` → `"auto"` migration in `EnergyManager` and `MultizoneHeatSourcePrioritySelect`, and diagnostic-only section splitting (**635 passing tests**).
+
 ## [6.1.5] - 2026-12-28
 ### Feature & Localization Release: PresetCard Priority Pills, Native 6-Language Entity Localization & Wiki Cleanup
 
