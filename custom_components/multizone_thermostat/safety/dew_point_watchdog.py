@@ -33,6 +33,7 @@ from ..const import (
     to_celsius,
     zone_calls_central_plant,
 )
+from ..utils import get_state
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,10 +94,7 @@ class DewPointWatchdog:
         }
 
     def _get_state(self, entity_id: str | None) -> Any | None:
-        if not entity_id or not isinstance(entity_id, str):
-            return None
-        states = getattr(self.hass, "states", None)
-        return states.get(entity_id) if states is not None else None
+        return get_state(self.hass, entity_id)
 
     def _is_sensor_on(self, sensor_id: str | None) -> bool:
         st = self._get_state(sensor_id)

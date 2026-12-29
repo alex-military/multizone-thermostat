@@ -122,6 +122,7 @@ class MultizoneCoordinator:
         self.dehumidifier_min_run_s = cfg.dehumidifier_min_run_s
         self.required_primary_flow_temp: float | None = None
         self._has_active_direct_zones: bool = False
+        self._direct_zones_demand: float = 0.0
 
     def register_master_switch(self, switch_entity) -> None:
         """Register the master switch entity."""

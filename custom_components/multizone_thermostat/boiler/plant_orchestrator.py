@@ -37,6 +37,7 @@ from ..const import (
 )
 from .circulator_controller import CirculatorManager
 from .mixing_valve_controller import MixingValveManager
+from .plant_helpers import get_outdoor_temperature
 from ..safety.dew_point_watchdog import DewPointWatchdog
 from ..protocols import BoilerBackendProtocol, CoordinatorProtocol
 
@@ -305,6 +306,10 @@ class PlantOrchestrator:
 
         zm = getattr(self.coordinator, "zone_manager", None)
         diag = getattr(self.coordinator, "plant_diagnostics", None)
+        circ_mgr = getattr(self.coordinator, "circulator_manager", None)
+        mixer_mgr = getattr(self.coordinator, "mixing_valve_manager", None)
+        has_circs = isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators
+        has_mixers = isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves
         for cid, ent in list(climate_entities.items()):
             zone_conf = zm.get_zone(cid) if zm and callable(getattr(zm, "get_zone", None)) else None
             if isinstance(zone_conf, dict) and not zone_calls_central_plant(zone_conf):
@@ -312,6 +317,10 @@ class PlantOrchestrator:
             if callable(mode_fn) and mode_fn(cid) == ZONE_MODE_BYPASS:
                 continue
             if diag is not None and diag.has_critical_sensor_fault(cid) is True:
+                continue
+            if has_circs and circ_mgr.is_zone_circuit_blocked(cid):
+                continue
+            if has_mixers and mixer_mgr.is_zone_circuit_blocked(cid):
                 continue
             policy_fn = getattr(self.coordinator, "can_zone_hydronic_cool", None)
             if callable(policy_fn):
@@ -417,13 +426,26 @@ class PlantOrchestrator:
         except Exception as err:
             _LOGGER.error("Error in PlantOrchestrator.async_tick: %s", err)
 
-    def _collect_zone_demands(self) -> dict[str, float]:
-        """Collect current zone demands keyed by canonical zone entity_id."""
+    def _collect_zone_demands(self, hvac_mode: str = HVAC_MODE_HEAT) -> dict[str, float]:
+        """Collect current zone demands keyed by canonical zone entity_id.
+
+        In ``COOL`` mode, filters cooling-eligible zones and applies the
+        same ``delta > 0.2`` fallback as ``_calculate_cooling_demand()``.
+        """
         demands: dict[str, float] = {}
         zones = getattr(self.coordinator, "zones", None)
         dem_fn = getattr(self.demand_aggregator, "get_zone_demand", None)
         if not isinstance(zones, list) or not callable(dem_fn):
             return demands
+
+        is_cool = hvac_mode == HVAC_MODE_COOL
+        climate_entities = getattr(self.coordinator, "_climate_entities", None)
+        climates_map = climate_entities if isinstance(climate_entities, dict) else {}
+        split_mgr = getattr(self.coordinator, "split_manager", None)
+        mode_fn = getattr(self.coordinator, "get_zone_mode", None)
+        diag = getattr(self.coordinator, "plant_diagnostics", None)
+        policy_fn = getattr(self.coordinator, "can_zone_hydronic_cool", None)
+
         for z in zones:
             if not isinstance(z, dict):
                 continue
@@ -431,33 +453,52 @@ class PlantOrchestrator:
             zcid = z.get("climate_id") or (make_zone_entity_id(zname) if zname else "")
             if not zcid:
                 continue
-            raw_d = dem_fn(zcid)
-            try:
-                demands[zcid] = float(raw_d) if raw_d is not None and not isinstance(raw_d, bool) else 0.0
-            except (ValueError, TypeError):
+            if is_cool:
                 demands[zcid] = 0.0
+                if not zone_calls_central_plant(z):
+                    continue
+                if callable(mode_fn) and mode_fn(zcid) == ZONE_MODE_BYPASS:
+                    continue
+                if diag is not None and diag.has_critical_sensor_fault(zcid) is True:
+                    continue
+                if callable(policy_fn):
+                    res_hc = policy_fn(zcid)
+                    if isinstance(res_hc, bool) and not res_hc:
+                        continue
+                ent = climates_map.get(zcid)
+                if ent is not None:
+                    if _get_hvac_mode_str(ent) != HVAC_MODE_COOL:
+                        continue
+                    if split_mgr is not None:
+                        try:
+                            if split_mgr.has_split(zcid) is True and split_mgr.is_split_active(zcid) is True:
+                                continue
+                        except AttributeError:
+                            pass
+                raw_d = dem_fn(zcid)
+                try:
+                    z_dem = float(raw_d) if raw_d is not None and not isinstance(raw_d, bool) else 0.0
+                except (ValueError, TypeError):
+                    z_dem = 0.0
+                if z_dem <= 0.0 and ent is not None:
+                    curr_t = get_climate_current_temperature(ent)
+                    targ_t = get_climate_target_temperature(ent)
+                    if isinstance(curr_t, (int, float)) and isinstance(targ_t, (int, float)):
+                        delta = float(curr_t) - float(targ_t)
+                        if delta > 0.2:
+                            z_dem = min(100.0, max(20.0, delta * 50.0))
+                demands[zcid] = z_dem
+            else:
+                raw_d = dem_fn(zcid)
+                try:
+                    demands[zcid] = float(raw_d) if raw_d is not None and not isinstance(raw_d, bool) else 0.0
+                except (ValueError, TypeError):
+                    demands[zcid] = 0.0
         return demands
 
     def _get_outdoor_temp_c(self) -> float | None:
         """Read outdoor temperature in Celsius if configured and available."""
-        ws_id = getattr(self.coordinator, "weather_sensor_id", None)
-        states = getattr(self.hass, "states", None)
-        if not isinstance(ws_id, str) or not ws_id or states is None:
-            return None
-        w_st = states.get(ws_id)
-        if w_st is None or getattr(w_st, "state", None) in (None, "unavailable", "unknown"):
-            return None
-        attrs = getattr(w_st, "attributes", None) or {}
-        if ws_id.startswith("weather.") or getattr(w_st, "domain", None) == "weather":
-            raw_t = attrs.get("temperature") if hasattr(attrs, "get") else None
-        else:
-            raw_t = w_st.state
-        if raw_t is None:
-            return None
-        try:
-            return to_celsius(float(raw_t), get_state_temp_unit(w_st), self.hass)
-        except (ValueError, TypeError):
-            return None
+        return get_outdoor_temperature(self.hass, self.coordinator)
 
     async def _async_update_hydraulics(
         self,
@@ -480,7 +521,7 @@ class PlantOrchestrator:
         if not (has_circs or has_mixers or has_dp):
             return False, set()
 
-        zone_demands = self._collect_zone_demands()
+        zone_demands = self._collect_zone_demands(hvac_mode=hvac_mode)
         dp_floors: dict[str, float] = {}
         cond_blocked: set[str] = set()
         global_cond_locked = False
@@ -524,15 +565,20 @@ class PlantOrchestrator:
                         self.demand_aggregator.set_zone_demand(zcid, 0.0)
 
             coord.required_primary_flow_temp = mixer_mgr.get_required_primary_flow_temp()
-            coord._has_active_direct_zones = any(
-                dem > 0.0 and mixer_mgr.get_zone_mixer_id(zcid) is None
+            direct_demands = [
+                dem
                 for zcid, dem in zone_demands.items()
-            )
+                if dem > 0.0 and mixer_mgr.get_zone_mixer_id(zcid) is None
+            ]
+            coord._has_active_direct_zones = bool(direct_demands)
+            coord._direct_zones_demand = max(direct_demands) if direct_demands else 0.0
         else:
             if hasattr(coord, "required_primary_flow_temp"):
                 coord.required_primary_flow_temp = None
             if hasattr(coord, "_has_active_direct_zones"):
                 coord._has_active_direct_zones = False
+            if hasattr(coord, "_direct_zones_demand"):
+                coord._direct_zones_demand = 0.0
 
         if has_circs:
             await circ_mgr.async_update_all(

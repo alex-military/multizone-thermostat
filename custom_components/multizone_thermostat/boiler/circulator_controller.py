@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
 import logging
 import math
 import time
@@ -50,11 +49,10 @@ from ..const import (
     HVAC_MODE_HEAT,
     VALVE_SCALE_VOLT,
     ZONE_MODE_BYPASS,
-    get_state_temp_unit,
     make_zone_entity_id,
-    to_celsius,
     zone_calls_central_plant,
 )
+from ..utils import float_or, now_utc, opt_float, read_temp_sensor_c
 from .pump_profiles import (
     PumpProfile,
     compute_delta_t_target_speed,
@@ -71,58 +69,21 @@ DELTA_T_DIAG_MIN_RUN_S = 600.0
 
 
 def _opt_float(val: Any) -> float | None:
-    if val is None or val == "" or isinstance(val, bool):
-        return None
-    try:
-        parsed = float(val)
-    except (ValueError, TypeError):
-        return None
-    return parsed if math.isfinite(parsed) else None
+    return opt_float(val)
 
 
 def _float_or(val: Any, default: float) -> float:
-    parsed = _opt_float(val)
-    return parsed if parsed is not None else float(default)
+    return float_or(val, default)
 
 
-def _now_utc() -> datetime:
-    try:
-        import homeassistant.util.dt as dt_util
-
-        return dt_util.utcnow()
-    except Exception:
-        return datetime.now(timezone.utc)
+def _now_utc():
+    return now_utc()
 
 
 def _read_temp_sensor_c(hass: Any, entity_id: str | None, stale_s: float = SENSOR_STALE_SECONDS) -> tuple[float | None, bool]:
     """Read a temperature sensor in Celsius. Returns ``(temp_c, is_stale_or_invalid)``."""
-    if not entity_id or not isinstance(entity_id, str):
-        return None, False
-    states = getattr(hass, "states", None)
-    if states is None:
-        return None, True
-    st = states.get(entity_id)
-    if st is None:
-        return None, True
-    raw_state = getattr(st, "state", None)
-    if raw_state is None or str(raw_state).strip().lower() in ("unavailable", "unknown", "none", ""):
-        return None, True
-    try:
-        val = float(raw_state)
-    except (ValueError, TypeError):
-        return None, True
-    if not math.isfinite(val):
-        return None, True
-
-    last_updated = getattr(st, "last_updated", None)
-    if isinstance(last_updated, datetime):
-        ts = last_updated if last_updated.tzinfo is not None else last_updated.replace(tzinfo=timezone.utc)
-        age = (_now_utc() - ts).total_seconds()
-        if age > stale_s:
-            return None, True
-
-    unit = get_state_temp_unit(st)
-    return to_celsius(val, unit, hass), False
+    val, err = read_temp_sensor_c(hass, entity_id, stale_s=stale_s)
+    return val, err is not None
 
 
 def _read_entity_bounds(st: Any) -> tuple[float | None, float | None, float | None]:
@@ -489,7 +450,7 @@ class CirculatorManager:
                     state._unavailable_warned = True
                 continue
             state._unavailable_warned = False
-            if state.fault == "entity_unavailable":
+            if state.fault in ("entity_unavailable", "emergency_stopped"):
                 state.fault = "none"
 
             # 3. Aggregate circuit demand

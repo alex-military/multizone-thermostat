@@ -86,16 +86,12 @@ from .const import (
     CONF_ZONE_CIRCULATOR_ID,
     CONF_ZONE_MIXING_VALVE_ID,
 )
+from .utils import float_or
 
 
 def _float_or(val: Any, default: float) -> float:
     """Convert configuration numeric field safely, treating None or empty string as default."""
-    if val is None or val == "" or isinstance(val, bool):
-        return float(default)
-    try:
-        return float(val)
-    except (ValueError, TypeError):
-        return float(default)
+    return float_or(val, default)
 
 
 @dataclass

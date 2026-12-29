@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 import logging
 import math
 import time
@@ -86,9 +85,9 @@ from ..const import (
     from_celsius,
     get_state_temp_unit,
     make_zone_entity_id,
-    to_celsius,
     zone_calls_central_plant,
 )
+from ..utils import float_or, now_utc, opt_float, quantize_number_value, read_temp_sensor_c
 from .flow_curve import create_flow_curve_for_emitter
 
 _LOGGER = logging.getLogger(__name__)
@@ -106,59 +105,19 @@ BLOCKING_SAFETY_STATES = frozenset(
 
 
 def _opt_float(val: Any) -> float | None:
-    if val is None or val == "" or isinstance(val, bool):
-        return None
-    try:
-        parsed = float(val)
-    except (ValueError, TypeError):
-        return None
-    return parsed if math.isfinite(parsed) else None
+    return opt_float(val)
 
 
 def _float_or(val: Any, default: float) -> float:
-    parsed = _opt_float(val)
-    return parsed if parsed is not None else float(default)
+    return float_or(val, default)
 
 
-def _now_utc() -> datetime:
-    try:
-        import homeassistant.util.dt as dt_util
-
-        return dt_util.utcnow()
-    except Exception:
-        return datetime.now(timezone.utc)
+def _now_utc():
+    return now_utc()
 
 
 def _quantize_value(value: float, st: Any) -> float:
-    attrs = getattr(st, "attributes", None) if st is not None else None
-    if not isinstance(attrs, Mapping):
-        return round(value, 1)
-
-    e_min = _opt_float(attrs.get("min"))
-    e_max = _opt_float(attrs.get("max"))
-    e_step = _opt_float(attrs.get("step"))
-
-    val = value
-    if e_min is not None:
-        val = max(e_min, val)
-    if e_max is not None:
-        val = min(e_max, val)
-    if e_step is not None and e_step > 0.0:
-        if e_min is not None:
-            val = e_min + round((val - e_min) / e_step) * e_step
-        else:
-            val = round(val / e_step) * e_step
-        if e_min is not None:
-            val = max(e_min, val)
-        if e_max is not None:
-            val = min(e_max, val)
-
-    val = round(val, 4)
-    if e_step is not None and e_step >= 1.0 and float(e_step).is_integer() and (
-        e_min is None or float(e_min).is_integer()
-    ):
-        val = float(int(round(val)))
-    return val
+    return quantize_number_value(value, st, clamp_bounds=True)
 
 
 @dataclass
@@ -451,31 +410,13 @@ class MixingValveManager:
 
     def _read_supply_temp_c(self, cfg: MixingValveConfig, hvac_mode: str) -> tuple[float | None, str | None]:
         """Read and validate mixer supply sensor. Returns ``(temp_c, error_reason)``."""
-        if not cfg.supply_temp_sensor:
+        temp_c, err = read_temp_sensor_c(
+            self.hass, cfg.supply_temp_sensor, stale_s=DEFAULT_MIXER_SENSOR_STALE_S
+        )
+        if err is not None:
+            return None, f"supply sensor {err}"
+        if temp_c is None:
             return None, None
-        states = getattr(self.hass, "states", None)
-        if states is None:
-            return None, "supply sensor unavailable"
-        st = states.get(cfg.supply_temp_sensor)
-        if st is None:
-            return None, "supply sensor unavailable"
-        raw_state = getattr(st, "state", None)
-        if raw_state is None or str(raw_state).strip().lower() in ("unavailable", "unknown", "none", ""):
-            return None, f"supply sensor {raw_state or 'unavailable'}"
-        try:
-            val = float(raw_state)
-        except (ValueError, TypeError):
-            return None, "supply sensor non-numeric"
-        if not math.isfinite(val):
-            return None, "supply sensor non-finite"
-
-        last_updated = getattr(st, "last_updated", None)
-        if isinstance(last_updated, datetime):
-            ts = last_updated if last_updated.tzinfo is not None else last_updated.replace(tzinfo=timezone.utc)
-            if (_now_utc() - ts).total_seconds() > DEFAULT_MIXER_SENSOR_STALE_S:
-                return None, "supply sensor stale"
-
-        temp_c = to_celsius(val, get_state_temp_unit(st), self.hass)
         if hvac_mode == HVAC_MODE_HEAT and (temp_c < 5.0 or temp_c > 95.0):
             return None, f"supply sensor implausible ({temp_c:.1f}°C)"
         return round(temp_c, 2), None

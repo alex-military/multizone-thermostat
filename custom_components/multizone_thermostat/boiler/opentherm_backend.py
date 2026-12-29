@@ -13,8 +13,17 @@ import time
 
 from homeassistant.core import HomeAssistant
 from .base import BoilerBackend
+from .plant_helpers import (
+    apply_mixing_primary_constraint,
+    get_outdoor_temperature,
+    get_plant_emitter_type,
+    has_mixed_underfloor,
+    resolve_direct_demand,
+    resolve_effective_has_mixing,
+)
 from .valve_readiness import evaluate_trvs_ready
 from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, make_zone_entity_id, to_celsius, from_celsius, zone_calls_central_plant
+from ..utils import quantize_number_value
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,35 +69,7 @@ class OpenThermBoilerBackend(BoilerBackend):
     @staticmethod
     def _quantize_number_value(value: float, st) -> float:
         """Align a numeric setpoint to the entity's reported step (and min offset)."""
-        attrs = getattr(st, "attributes", None) if st is not None else None
-        raw_step = attrs.get("step") if attrs is not None and hasattr(attrs, "get") else None
-        if not isinstance(raw_step, (int, float, str)) or isinstance(raw_step, bool):
-            return value
-        try:
-            step = float(raw_step)
-        except (ValueError, TypeError):
-            return value
-        if not math.isfinite(step) or step <= 0.0:
-            return value
-
-        base_min: float | None = None
-        raw_min = attrs.get("min") if attrs is not None and hasattr(attrs, "get") else None
-        if isinstance(raw_min, (int, float, str)) and not isinstance(raw_min, bool):
-            try:
-                parsed_min = float(raw_min)
-                if math.isfinite(parsed_min):
-                    base_min = parsed_min
-            except (ValueError, TypeError):
-                base_min = None
-
-        if base_min is not None:
-            aligned = base_min + round((value - base_min) / step) * step
-        else:
-            aligned = round(value / step) * step
-        aligned = round(aligned, 4)
-        if step >= 1.0 and float(step).is_integer() and (base_min is None or float(base_min).is_integer()):
-            aligned = float(int(round(aligned)))
-        return aligned
+        return quantize_number_value(value, st, clamp_bounds=False)
 
     def set_valve_delay(self, value: int) -> None:
         """Set the valve delay time (seconds)."""
@@ -119,58 +100,15 @@ class OpenThermBoilerBackend(BoilerBackend):
 
     def _get_outdoor_temperature(self) -> float | None:
         """Extract outdoor temperature from configured weather sensor."""
-        weather_sensor_id = getattr(self.coordinator, "weather_sensor_id", None)
-        if not weather_sensor_id or not hasattr(self.hass, "states") or not self.hass.states:
-            return None
-        w_state = self.hass.states.get(weather_sensor_id)
-        if not w_state or getattr(w_state, "state", None) in (None, "unavailable", "unknown"):
-            return None
-        if getattr(w_state, "domain", None) == "weather" or str(weather_sensor_id).startswith("weather."):
-            raw_t = w_state.attributes.get("temperature") if getattr(w_state, "attributes", None) else None
-        else:
-            raw_t = w_state.state
-        if isinstance(raw_t, (int, float, str)):
-            try:
-                attrs = getattr(w_state, "attributes", None) or {}
-                w_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if hasattr(attrs, "get") else None
-                return to_celsius(float(raw_t), w_unit, self.hass)
-            except (ValueError, TypeError):
-                return None
-        return None
+        return get_outdoor_temperature(self.hass, self.coordinator)
 
     def _get_plant_emitter_type(self, peak_zone: str | None = None) -> str:
         """Determine dominant emitter type for water flow calculation."""
-        zones = getattr(self.coordinator, "zones", None)
-        if not isinstance(zones, list):
-            zones = []
-        zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
-        if peak_zone:
-            for z in zones:
-                if z.get("name") == peak_zone or z.get("zone_name") == peak_zone:
-                    if z.get("emitter_type"):
-                        return str(z.get("emitter_type"))
-                    if z.get("is_fancoil"):
-                        return EMITTER_FANCOIL
-        for z in zones:
-            if z.get("emitter_type") == EMITTER_UNDERFLOOR:
-                return EMITTER_UNDERFLOOR
-        for z in zones:
-            if z.get("emitter_type") == EMITTER_FANCOIL or z.get("is_fancoil"):
-                return EMITTER_FANCOIL
-        return EMITTER_RADIATOR
+        return get_plant_emitter_type(self.coordinator, peak_zone)
 
     def _has_mixed_underfloor(self) -> bool:
         """Check if plant has mixed underfloor and high-temperature emitters."""
-        zones = getattr(self.coordinator, "zones", None)
-        if not isinstance(zones, list):
-            return False
-        zones = [z for z in zones if isinstance(z, dict) and zone_calls_central_plant(z)]
-        has_underfloor = any(isinstance(z, dict) and z.get("emitter_type") == EMITTER_UNDERFLOOR for z in zones)
-        has_high_temp = any(
-            isinstance(z, dict) and (z.get("emitter_type") in (EMITTER_RADIATOR, EMITTER_FANCOIL) or z.get("is_fancoil"))
-            for z in zones
-        )
-        return bool(has_underfloor and has_high_temp)
+        return has_mixed_underfloor(self.coordinator)
 
     async def async_update(self, demand: float, peak_zone: str | None, frost_emergency: bool) -> None:
         """Map demand to OpenTherm target temperature."""
@@ -207,29 +145,11 @@ class OpenThermBoilerBackend(BoilerBackend):
         outdoor_temp = self._get_outdoor_temperature()
         emitter = self._get_plant_emitter_type(peak_zone)
         has_mixing = getattr(self.coordinator, "has_mixing_valve", False) is True
+        effective_has_mixing = resolve_effective_has_mixing(self.coordinator, has_mixing)
+        eff_curve_demand = resolve_direct_demand(self.coordinator, demand)
+        eff_norm_demand = max(0.0, min(1.0, eff_curve_demand / 100.0))
 
-        # Phase 12 — Multi-circuit mixing valve primary setpoint coordination
-        mixer_mgr = getattr(self.coordinator, "mixing_valve_manager", None)
-        has_phase12_mixers = getattr(mixer_mgr, "has_mixing_valves", False) is True
-        effective_has_mixing = has_mixing
-        if has_phase12_mixers:
-            cp_ufh_zones = [
-                z
-                for z in (getattr(self.coordinator, "zones", None) or [])
-                if isinstance(z, dict)
-                and zone_calls_central_plant(z)
-                and z.get("emitter_type") == EMITTER_UNDERFLOOR
-            ]
-            if cp_ufh_zones and all(
-                mixer_mgr.get_zone_mixer_id(
-                    z.get("climate_id") or make_zone_entity_id(z.get("name") or "")
-                )
-                is not None
-                for z in cp_ufh_zones
-            ):
-                effective_has_mixing = True
-
-        target_temp = self.opentherm_min_temp + (norm_demand * (self.opentherm_max_temp - self.opentherm_min_temp))
+        target_temp = self.opentherm_min_temp + (eff_norm_demand * (self.opentherm_max_temp - self.opentherm_min_temp))
 
         if frost_emergency:
             p_val = self.coordinator.get_persistent_data(KEY_FROST_FLOW_TEMP, None) if hasattr(self.coordinator, "get_persistent_data") else None
@@ -252,17 +172,16 @@ class OpenThermBoilerBackend(BoilerBackend):
                 has_mixing_valve=effective_has_mixing,
                 is_mixed_underfloor=self._has_mixed_underfloor(),
             )
-            target_temp = curve.flow_for_demand(demand, outdoor_temp)
+            target_temp = curve.flow_for_demand(eff_curve_demand, outdoor_temp)
 
-        if has_phase12_mixers and not frost_emergency and norm_demand > 0.0:
-            req_primary = getattr(self.coordinator, "required_primary_flow_temp", None)
-            if isinstance(req_primary, (int, float)) and not isinstance(req_primary, bool):
-                has_direct = getattr(self.coordinator, "_has_active_direct_zones", False) is True
-                if has_direct:
-                    target_temp = max(target_temp, float(req_primary))
-                else:
-                    target_temp = float(req_primary)
-                target_temp = max(self.opentherm_min_temp, min(self.opentherm_max_temp, target_temp))
+        target_temp = apply_mixing_primary_constraint(
+            self.coordinator,
+            target_temp,
+            self.opentherm_min_temp,
+            self.opentherm_max_temp,
+            norm_demand,
+            frost_emergency,
+        )
 
         if (emitter == EMITTER_UNDERFLOOR or self._has_mixed_underfloor()) and not effective_has_mixing:
             target_temp = min(target_temp, UNDERFLOOR_MAX_FLOW_TEMP)
