@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.2.0-beta.2] - 2026-12-29
+### Beta Pre-Release: Architecture Refactoring (Batches 1–5), Post-Refactor Audit Fixes & Phase 12 Hydraulics Safety Hardening
+
+- **Architecture Refactoring (Batches 1–5)**:
+  - Extracted shared helpers (`utils.py`, `boiler/plant_helpers.py`), service registration (`services.py`), Config/Options hydraulics modules (`config_flow/hydraulics_flow.py`, `config_flow/schemas_hydraulics.py`, `config_flow/registry_cleanup.py`), mixing valve safety/actuator modules (`boiler/mixer_safety.py`, `boiler/mixer_actuators.py`), sync domain mixins (`sync/trv_calibration.py`, `sync/trv_sync.py`, `sync/switch_pwm_sync.py`, `sync/proportional_valve_sync.py`), and zone control helpers (`zone_control/sensor_reader.py`, `zone_control/dhw_hold.py`).
+  - Split `frontend/src/components/scheduler_card.js` into `scheduler_styles.js`, `scheduler_card.js`, `scheduler_timeline.js`, and `scheduler_modal.js` and rebuilt all 4 Lovelace production bundles (`multizone-thermostat-card.js`, `multizone-thermostat-card-v24.js`, `docs/`, `docs/wiki/`).
+- **Phase 12 Hydraulics & Safety Hardening**:
+  - Treated `ch_switch == "off"` as authoritative in bivalent cooling switchover, halted circulators/mixers during condensation lockouts and `COOL` safety gates, and excluded blocked circulators and mixers in `BLOCKING_SAFETY_STATES` from anti-seize routines.
+  - Preserved `frozen_sensor` latches across idle demand drops and `async_emergency_close_all()`, preserved `emergency_trip` latches when the supply sensor goes `unavailable`, eliminated redundant `0.0%` direct-valve writes during idle/overrun/faults, and allowed `cooling_only` underfloor zones in dew-point floor evaluation.
+- **Backend Audit Fixes**:
+  - Hardened `async_unload_entry` teardown order (listeners → circulators/mixers → boiler/HP → storage), unconditionally popped `virtual_thermostats` from both data and options during migration, added finite-number / `bool` guards across diagnostics, energy, storage, autotune, sensor, and number entities, isolated per-timer cancellation in `EnergyManager`, resolved real entity IDs consistently across coordinator/frost/schedule/zone/master controllers, honored frost/anti-seize overrides in `ZoneSyncManager` and `climate.py`, tightened `save_schedule_profile` validation, and cleared TRV calibrations/selects when an external temperature sensor is removed.
+- **Frontend Audit Fixes**:
+  - Removed double °F conversion on `outdoor_temp` in `TelemetryCard`, added `_copiedTimer` cleanup on disconnect, formatted `smart_start_detail` objects and scaled inertia rates (`×1.8`) in °F across `SchedulerCard` and Smart Return modal, deep-cloned profiles before room copy/paste mutation in `scheduler_timeline.js`, added dynamic alert icon/title and `sensor_fault` reset support in `PlantCard`, recomputed clamped durations + replaced CSS selector interpolation + validated temporary expiry and duplicate/reserved profile IDs in `scheduler_modal.js`, added °F step/bounds fallbacks in `ButtonCard`/`DialCard`, and hardened XSS escaping across `ButtonCard`/`SummaryCards`/`SchedulerCard`.
+- **Verification**:
+  - **713 passing integration tests** (+43 new refactor/regression tests), **28 lab tests**, **695/695 YAML invariants**, **4,185 simulated days (~11.5 years, 1.34M closed-loop steps) with 0 crashes & 0 violations** on lab server CT 108, plus live Home Assistant Docker startup & ConfigEntry reload check.
+
 ## [6.2.0-beta.1] - 2026-12-29
 ### Beta Pre-Release: Phase 12 — External Circulators, Mixing Valves (incl. Direct 0–10V PI), Multi-Level UFH Safety & Dew-Point Watchdog (#22)
 
