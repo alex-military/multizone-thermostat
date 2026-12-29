@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import math
 from typing import Any
 
 try:
@@ -407,6 +408,8 @@ class MultizonePersistentNumber(NumberEntity):
             try:
                 val = float(persisted)
             except (ValueError, TypeError):
+                return
+            if not math.isfinite(val):
                 return
             if self._key in (KEY_HP_MIN_CYCLE_ON, "hp_min_cycle_on") and hasattr(
                 self._coordinator, "set_hp_min_cycle_on"

@@ -135,7 +135,14 @@ class TrvSyncMixin:
             return
 
         async with self._sync_lock:
-            if master_hvac_mode in (HVACMode.OFF, HVACMode.COOL, "off", "cool"):
+            coord_master_mode = getattr(getattr(self, "_coordinator", None), "master_hvac_mode", None)
+            if (
+                master_hvac_mode in (HVACMode.OFF, HVACMode.COOL, "off", "cool")
+                or (
+                    coord_master_mode in (HVACMode.COOL, "cool")
+                    and not self._is_safety_open_override()
+                )
+            ):
                 target_hvac_mode = HVACMode.OFF
             else:
                 target_hvac_mode = HVACMode.HEAT
@@ -251,10 +258,13 @@ class TrvSyncMixin:
                             eff_room = room_c + sensor_comp
                             eff_target = float(master_target_temp) + sensor_comp
                             if demand_valve_open:
-                                trv_target = min(
-                                    eff_room + self._trv_open_boost,
-                                    eff_target + self._trv_open_boost,
-                                )
+                                if self._is_safety_open_override():
+                                    trv_target = eff_room + self._trv_open_boost
+                                else:
+                                    trv_target = min(
+                                        eff_room + self._trv_open_boost,
+                                        eff_target + self._trv_open_boost,
+                                    )
                             else:
                                 idle_closed_limit_c = max(5.0, min(35.0, eff_room - self._trv_close_offset))
                                 trv_target = min(

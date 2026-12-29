@@ -171,7 +171,10 @@ class SwitchPwmSyncMixin:
         )
         self._local_pwm.set_params(pwm_interval=target_interval, min_on=min_on_s, min_off=min_off_s)
 
-        if self._is_safety_open_override() and not is_cooling:
+        frost_fn = getattr(self, "_is_frost_emergency_override", None)
+        frost_override = bool(frost_fn()) if callable(frost_fn) else False
+        safety_override = self._is_safety_open_override()
+        if frost_override or (safety_override and not (is_cooling and master_on)):
             new_pwm_state = True
         elif (
             not master_on

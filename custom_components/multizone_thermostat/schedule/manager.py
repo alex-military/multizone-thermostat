@@ -314,7 +314,13 @@ class ScheduleProfileManager:
         now = self._as_local(now)
         arrival_dt = self._parse_arrival_time(arrival_time, now)
         norm_zones = (
-            [z if z.startswith("climate.") else make_zone_entity_id(z) for z in zones]
+            [
+                resolve_zone_id_safe(
+                    self.coordinator,
+                    z if z.startswith("climate.") else make_zone_entity_id(z),
+                )
+                for z in zones
+            ]
             if zones
             else None
         )
@@ -542,9 +548,28 @@ class ScheduleProfileManager:
                     # Ensure plan zones are in target HVACMode (skip non-cooling zones in cool mode)
                     master_mode = str(getattr(self.coordinator, "master_hvac_mode", "heat")).lower()
                     all_zones_list = getattr(self.coordinator, "zones", [])
+                    configured_cids = {
+                        z.get("climate_id") or make_zone_entity_id(z.get(CONF_ZONE_NAME, ""))
+                        for z in all_zones_list
+                        if isinstance(z, dict) and not is_diagnostic_zone(z)
+                    }
+                    sr_zone_set = (
+                        {
+                            resolve_zone_id_safe(
+                                self.coordinator,
+                                z if z.startswith("climate.") else make_zone_entity_id(z),
+                            )
+                            for z in sr_zones
+                            if isinstance(z, str) and z
+                        } & configured_cids
+                        if isinstance(sr_zones, (list, tuple, set))
+                        else None
+                    )
                     for z in all_zones_list:
+                        if is_diagnostic_zone(z):
+                            continue
                         cid = z.get("climate_id") or make_zone_entity_id(z.get(CONF_ZONE_NAME, ""))
-                        if sr_zones is None or cid in sr_zones:
+                        if sr_zone_set is None or cid in sr_zone_set:
                             if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(cid):
                                 continue
                             z_mode = None
@@ -558,14 +583,14 @@ class ScheduleProfileManager:
                     if not self.scheduler_enabled:
                         zone_mgr = getattr(self.coordinator, "zone_manager", None)
                         if zone_mgr is not None:
-                            if sr_zones is None:
+                            if sr_zone_set is None:
                                 await zone_mgr.async_set_global_preset(sr_preset)
                             else:
                                 from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE
                                 from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
                                 from ..const import from_celsius
 
-                                for cid in sr_zones:
+                                for cid in sorted(sr_zone_set):
                                     if master_mode == "cool" and hasattr(self.coordinator, "can_zone_cool") and not self.coordinator.can_zone_cool(cid):
                                         continue
                                     z_mode = None

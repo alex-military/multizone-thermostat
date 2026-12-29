@@ -69,11 +69,16 @@ def _migrate_config_data(
     zones = [dict(z) for z in list(config.get(CONF_ZONES, []))]
 
     # 1. Migrate old virtual thermostats to new zones (deduplicated by canonical slug)
-    old_vts = new_data.pop("virtual_thermostats", [])
-    if not old_vts and "virtual_thermostats" in new_options:
-        old_vts = new_options.pop("virtual_thermostats", [])
-    if old_vts:
+    old_vts_data = new_data.pop("virtual_thermostats", None)
+    old_vts_opts = new_options.pop("virtual_thermostats", None)
+    if old_vts_data is not None or old_vts_opts is not None:
         migrated = True
+    old_vts = []
+    if isinstance(old_vts_data, list):
+        old_vts.extend(old_vts_data)
+    if isinstance(old_vts_opts, list):
+        old_vts.extend(old_vts_opts)
+    if old_vts:
         existing_zone_ids = {
             make_zone_entity_id(z.get(CONF_ZONE_NAME, ""))
             for z in zones
@@ -374,10 +379,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if unload_ok:
         coordinator: MultizoneCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
+        coordinator.async_teardown_listeners()
         try:
-            await coordinator.async_save_storage()
+            circ_mgr = getattr(coordinator, "circulator_manager", None)
+            if circ_mgr is not None and hasattr(circ_mgr, "async_emergency_stop_all"):
+                await circ_mgr.async_emergency_stop_all("Unload")
         except Exception as err:
-            _LOGGER.warning("Could not save storage on unload: %s", err)
+            _LOGGER.warning("Could not stop circulators on unload: %s", err)
+        try:
+            mixer_mgr = getattr(coordinator, "mixer_manager", None)
+            if mixer_mgr is not None and hasattr(mixer_mgr, "async_emergency_close_all"):
+                await mixer_mgr.async_emergency_close_all()
+        except Exception as err:
+            _LOGGER.warning("Could not close mixing valves on unload: %s", err)
         try:
             if hasattr(coordinator, "boiler_backend") and coordinator.boiler_backend:
                 await coordinator.boiler_backend.async_emergency_off()
@@ -388,7 +402,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 await coordinator.heat_pump_backend.async_emergency_off()
         except Exception as err:
             _LOGGER.warning("Could not turn off heat pump on unload: %s", err)
-        coordinator.async_teardown_listeners()
+        try:
+            await coordinator.async_save_storage()
+        except Exception as err:
+            _LOGGER.warning("Could not save storage on unload: %s", err)
         hass.data[DOMAIN].pop(entry.entry_id)
         _LOGGER.info("Multizone Thermostat unloaded.")
 

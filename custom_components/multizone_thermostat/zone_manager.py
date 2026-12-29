@@ -369,10 +369,13 @@ class ZoneManager:
                 else:
                     if climate_ent is not None and hasattr(climate_ent, "_target_temperature"):
                         climate_ent._target_temperature = t_val
+                    get_real = getattr(self.coordinator, "get_real_entity_id", None)
+                    resolved_real = get_real(climate_id) if callable(get_real) else None
+                    real_cid = resolved_real if isinstance(resolved_real, str) and resolved_real else climate_id
                     await self.hass.services.async_call(
                         CLIMATE_DOMAIN,
                         SERVICE_SET_TEMPERATURE,
-                        {ATTR_ENTITY_ID: climate_id, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
+                        {ATTR_ENTITY_ID: real_cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
                         blocking=False,
                     )
 

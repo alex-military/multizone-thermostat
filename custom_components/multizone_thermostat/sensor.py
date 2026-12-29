@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+import math
 from typing import Any
 
 try:
@@ -588,10 +589,13 @@ class MultizoneMasterDemandSensor(SensorEntity):
                 try:
                     w_attrs = getattr(w_st, "attributes", None) or {}
                     raw_out = w_attrs.get("temperature") if w_id.startswith("weather.") else w_st.state
-                    if raw_out is not None:
-                        w_unit = (w_attrs.get("temperature_unit") or w_attrs.get("unit_of_measurement")) if hasattr(w_attrs, "get") else None
-                        c_out = to_celsius(float(raw_out), w_unit, self.hass)
-                        attrs["outdoor_temp"] = round(from_celsius(c_out, hass=self.hass), 1)
+                    if raw_out is not None and not isinstance(raw_out, bool):
+                        parsed_out = float(raw_out)
+                        if math.isfinite(parsed_out):
+                            w_unit = (w_attrs.get("temperature_unit") or w_attrs.get("unit_of_measurement")) if hasattr(w_attrs, "get") else None
+                            c_out = to_celsius(parsed_out, w_unit, self.hass)
+                            if math.isfinite(c_out):
+                                attrs["outdoor_temp"] = round(from_celsius(c_out, hass=self.hass), 1)
                 except (ValueError, TypeError):
                     pass
 

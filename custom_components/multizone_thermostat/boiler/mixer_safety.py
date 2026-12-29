@@ -260,18 +260,8 @@ def evaluate_overtemp_guard(
     now: float,
 ) -> SafetyAction:
     """Two-stage overtemperature protection with hold, rearm hysteresis, and hourly lockout."""
-    if not (hvac_mode == HVAC_MODE_HEAT and supply_c is not None):
-        return _NO_ACTION
-
-    emergency_thresh = (
-        min(eff_max + cfg.emergency_trip_offset_c, cfg.ufh_abs_trip_temp)
-        if is_ufh
-        else (eff_max + cfg.emergency_trip_offset_c)
-    )
-    pre_alarm_thresh = eff_max + DEFAULT_MIXER_PRE_ALARM_OFFSET_C
-
     if state.safety_state == "emergency_trip":
-        if supply_c < (eff_max - DEFAULT_MIXER_REARM_OFFSET_C):
+        if supply_c is not None and supply_c < (eff_max - DEFAULT_MIXER_REARM_OFFSET_C):
             state.safety_state = "normal"
             state.is_anomaly = False
             state._overtemp_start_mono = None
@@ -281,8 +271,9 @@ def evaluate_overtemp_guard(
         state.is_anomaly = True
         state.required_primary_flow_temp = None
         state.target_flow_temp = cfg.min_flow_temp
+        disp_sup = f"{supply_c:.1f}°C" if supply_c is not None else "unavailable"
         state.status_reason = (
-            f"EMERGENCY_TRIP - Supply {supply_c:.1f}°C waiting to cool below "
+            f"EMERGENCY_TRIP - Supply {disp_sup} waiting to cool below "
             f"{eff_max - DEFAULT_MIXER_REARM_OFFSET_C:.1f}°C"
         )
         return SafetyAction(
@@ -293,6 +284,16 @@ def evaluate_overtemp_guard(
             direct_valve_pct=0.0,
             force_direct=False,
         )
+
+    if not (hvac_mode == HVAC_MODE_HEAT and supply_c is not None):
+        return _NO_ACTION
+
+    emergency_thresh = (
+        min(eff_max + cfg.emergency_trip_offset_c, cfg.ufh_abs_trip_temp)
+        if is_ufh
+        else (eff_max + cfg.emergency_trip_offset_c)
+    )
+    pre_alarm_thresh = eff_max + DEFAULT_MIXER_PRE_ALARM_OFFSET_C
 
     if supply_c >= emergency_thresh:
         if state._overtemp_start_mono is None:
@@ -405,19 +406,10 @@ def evaluate_frozen_sensor_guard(
     now: float,
 ) -> SafetyAction:
     """Detect frozen or detached supply temperature sensor while heating under load."""
-    valve_calling_high = (
-        (state.valve_position_pct or 0.0) > 50.0
-        if cfg.mixer_type == MIXER_TYPE_DIRECT_0_10V
-        else eff_demand > 20.0
-    )
-    if not (supply_c is not None and valve_calling_high and (linked_pump_running or not has_linked_circs)):
-        state._frozen_ref_temp = None
-        state._frozen_start_mono = None
-        return _NO_ACTION
-
     if state._frozen_tripped:
         if (
-            state._frozen_ref_temp is not None
+            supply_c is not None
+            and state._frozen_ref_temp is not None
             and abs(supply_c - state._frozen_ref_temp) >= DEFAULT_MIXER_FROZEN_MIN_DELTA_C
         ):
             state._frozen_tripped = False
@@ -432,9 +424,22 @@ def evaluate_frozen_sensor_guard(
         state._pi_integral = 0.0
         return SafetyAction(
             halted=True,
+            stop_pumps_reason=state.status_reason,
+            local_setpoint_c=cfg.min_flow_temp,
+            force_local=False,
             direct_valve_pct=0.0,
             force_direct=False,
         )
+
+    valve_calling_high = (
+        (state.valve_position_pct or 0.0) > 50.0
+        if cfg.mixer_type == MIXER_TYPE_DIRECT_0_10V
+        else eff_demand > 20.0
+    )
+    if not (supply_c is not None and valve_calling_high and (linked_pump_running or not has_linked_circs)):
+        state._frozen_ref_temp = None
+        state._frozen_start_mono = None
+        return _NO_ACTION
 
     if supply_c < (target_flow - 2.0):
         if (

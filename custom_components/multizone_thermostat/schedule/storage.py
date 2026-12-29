@@ -157,6 +157,14 @@ class ScheduleProfileStorage:
                         norm_key = (
                             z_key if z_key.startswith("climate.") else make_zone_entity_id(z_key)
                         )
+                        resolve_fn = getattr(self.coordinator, "resolve_zone_id", None)
+                        if callable(resolve_fn):
+                            try:
+                                resolved = resolve_fn(norm_key)
+                                if isinstance(resolved, str) and resolved:
+                                    norm_key = resolved
+                            except (KeyError, TypeError, ValueError, AttributeError):
+                                pass
                         if isinstance(blocks, list):
                             sorted_blocks = sorted(
                                 [b for b in blocks if isinstance(b, dict)],

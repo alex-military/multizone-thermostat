@@ -15,6 +15,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_call_later
 
+from ..utils import opt_float
 from ..const import (
     CONF_ENERGY_MANAGEMENT_ENABLED,
     DEFAULT_ENERGY_MANAGEMENT_ENABLED,
@@ -129,13 +130,8 @@ class EnergyManager:
         return self.enabled
 
     def _safe_float(self, val: Any) -> float | None:
-        """Safely convert state value to float, handling common unit conversions."""
-        if val in (None, "unavailable", "unknown", ""):
-            return None
-        try:
-            return float(val)
-        except (ValueError, TypeError):
-            return None
+        """Safely convert state value to a finite float."""
+        return opt_float(val)
 
     def _parse_watts_state(self, entity_id: str | None) -> float | None:
         """Read a power sensor in Watts (converting kW to W, handling None units)."""
@@ -214,10 +210,13 @@ class EnergyManager:
             setattr(self, attr_name, None)
 
     @callback
-    def _on_expiry_timer_fired(self, _now: Any) -> None:
+    def _on_expiry_timer_fired(self, _now: Any, attr_name: str | None = None) -> None:
         """Re-evaluate solar surplus and trigger coordinator refresh when a hold/guard timer expires."""
-        self._unsub_surplus_timer = None
-        self._unsub_discharge_timer = None
+        if attr_name:
+            setattr(self, attr_name, None)
+        else:
+            self._unsub_surplus_timer = None
+            self._unsub_discharge_timer = None
         self._async_on_energy_state_change(None)
 
     def _schedule_timer(self, attr_name: str, delay_seconds: float) -> None:
@@ -228,7 +227,11 @@ class EnergyManager:
         if not self.hass or loop is None:
             return
         try:
-            unsub = async_call_later(self.hass, max(1.0, float(delay_seconds)), self._on_expiry_timer_fired)
+            @callback
+            def _handle_timer(_now: Any) -> None:
+                self._on_expiry_timer_fired(_now, attr_name=attr_name)
+
+            unsub = async_call_later(self.hass, max(1.0, float(delay_seconds)), _handle_timer)
             if callable(unsub):
                 setattr(self, attr_name, unsub)
         except (ValueError, TypeError, AttributeError, RuntimeError):

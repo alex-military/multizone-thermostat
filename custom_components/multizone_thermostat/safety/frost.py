@@ -219,6 +219,23 @@ class FrostManager:
         except (ValueError, TypeError):
             return False
 
+    async def _async_apply_zone_target(self, cid: str, temp_c: float) -> None:
+        """Apply target temperature (°C) preferring internal entity hook to avoid manual override."""
+        entities = getattr(self.coordinator, "_climate_entities", None)
+        climate_ent = entities.get(cid) if isinstance(entities, dict) else None
+        apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
+        if inspect.iscoroutinefunction(apply_fn):
+            await apply_fn(float(temp_c))
+            return
+        real_id = self._get_real_entity_id(cid)
+        out_temp = round(from_celsius(temp_c, self.hass), 1)
+        await self.hass.services.async_call(
+            CLIMATE_DOMAIN,
+            SERVICE_SET_TEMPERATURE,
+            {ATTR_ENTITY_ID: real_id, ATTR_TEMPERATURE: out_temp},
+            blocking=False,
+        )
+
     async def async_handle_frost_emergencies(self) -> bool:
         """Evaluate frost emergency across all zones and trigger emergency heating if needed.
         
@@ -240,13 +257,7 @@ class FrostManager:
                     if restored_target is not None or restored_mode is not None:
                         any_popped = True
                     if restored_target is not None:
-                        out_restored = round(from_celsius(restored_target, self.hass), 1)
-                        await self.hass.services.async_call(
-                            CLIMATE_DOMAIN,
-                            SERVICE_SET_TEMPERATURE,
-                            {ATTR_ENTITY_ID: cid, ATTR_TEMPERATURE: out_restored},
-                            blocking=False,
-                        )
+                        await self._async_apply_zone_target(cid, restored_target)
                     if restored_mode is not None:
                         await self.coordinator._async_set_hvac_mode(cid, restored_mode)
                 if any_popped:
@@ -304,12 +315,7 @@ class FrostManager:
 
                     out_frost_target = round(from_celsius(frost_target, self.hass), 1)
                     if st.attributes.get(ATTR_TEMPERATURE) != out_frost_target:
-                        await self.hass.services.async_call(
-                            CLIMATE_DOMAIN,
-                            SERVICE_SET_TEMPERATURE,
-                            {ATTR_ENTITY_ID: real_id, ATTR_TEMPERATURE: out_frost_target},
-                            blocking=False,
-                        )
+                        await self._async_apply_zone_target(climate_id, frost_target)
             else:
                 # Zone is NOT in frost emergency: restore previous user target and mode if overridden
                 self._logged_frost_emergencies.discard(climate_id)
@@ -319,19 +325,12 @@ class FrostManager:
                 if restored_target is not None or restored_mode is not None:
                     await self._async_persist_pre_frost_targets()
                 if restored_target is not None:
-                    real_id = self._get_real_entity_id(climate_id)
-                    out_restored = round(from_celsius(restored_target, self.hass), 1)
                     _LOGGER.info(
                         "Anti-Frost emergency ended for %s: restoring user target to %.1f°C",
                         climate_id,
                         restored_target,
                     )
-                    await self.hass.services.async_call(
-                        CLIMATE_DOMAIN,
-                        SERVICE_SET_TEMPERATURE,
-                        {ATTR_ENTITY_ID: real_id, ATTR_TEMPERATURE: out_restored},
-                        blocking=False,
-                    )
+                    await self._async_apply_zone_target(climate_id, restored_target)
                 if restored_mode is not None:
                     _LOGGER.info(
                         "Anti-Frost emergency ended for %s: restoring hvac mode to %s",

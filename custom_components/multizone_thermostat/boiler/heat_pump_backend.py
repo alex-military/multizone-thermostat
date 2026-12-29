@@ -343,7 +343,10 @@ class CentralHeatPumpBackend(BoilerBackend):
         if not isinstance(z, dict) or not zone_calls_central_plant(z):
             return False
 
-        if z.get("split_role") == SPLIT_ROLE_COOLING_ONLY or z.get("split_role") == "cooling_only" or z.get("cooling_only"):
+        if (
+            z.get("split_role") in (SPLIT_ROLE_COOLING_ONLY, "cooling_only")
+            or z.get("cooling_only")
+        ) and z.get("emitter_type") != EMITTER_UNDERFLOOR:
             return False
 
         cid = z.get("climate_id") or make_zone_entity_id(z.get("name") or z.get("zone_name") or "")

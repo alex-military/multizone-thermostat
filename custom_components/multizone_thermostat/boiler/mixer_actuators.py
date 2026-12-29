@@ -147,8 +147,13 @@ async def async_send_direct_valve_position(
     if (
         not force
         and state._last_sent_valve_pct is not None
-        and abs(pos - state._last_sent_valve_pct) < DEFAULT_MIXER_MIN_CHANGE_PCT
-        and pos not in (0.0, 100.0)
+        and (
+            state._last_sent_valve_pct == pos
+            or (
+                abs(pos - state._last_sent_valve_pct) < DEFAULT_MIXER_MIN_CHANGE_PCT
+                and pos not in (0.0, 100.0)
+            )
+        )
     ):
         return
 
@@ -171,6 +176,14 @@ async def async_send_direct_valve_position(
             target_domain = domain if domain in ("number", "input_number") else "number"
             out_val = (effective_pct / 10.0) if cfg.valve_scale == VALVE_SCALE_VOLT else effective_pct
             out_val = quantize_number_value(out_val, st, clamp_bounds=True)
+            if not force:
+                try:
+                    curr_live = float(getattr(st, "state", ""))
+                    if abs(curr_live - out_val) < 1e-4:
+                        state._last_sent_valve_pct = pos
+                        return
+                except (ValueError, TypeError):
+                    pass
             await hass.services.async_call(
                 target_domain,
                 "set_value",

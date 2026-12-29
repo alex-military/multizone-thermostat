@@ -95,9 +95,11 @@ def get_battery_level(hass: HomeAssistant, entity_id: str) -> int | None:
     if isinstance(getattr(st, "attributes", None), dict):
         for attr in ("battery", "battery_level", "battery_percent"):
             val = st.attributes.get(attr)
-            if val is not None and isinstance(val, (int, float, str)):
+            if val is not None and not isinstance(val, bool) and isinstance(val, (int, float, str)):
                 try:
-                    return int(round(float(val)))
+                    parsed_bat = float(val)
+                    if math.isfinite(parsed_bat):
+                        return int(round(parsed_bat))
                 except (ValueError, TypeError):
                     pass
                 
@@ -124,7 +126,10 @@ def get_battery_level(hass: HomeAssistant, entity_id: str) -> int | None:
                         bat_st = hass.states.get(ent.entity_id)
                         if bat_st and bat_st.state not in ("unavailable", "unknown"):
                             try:
-                                return int(round(float(bat_st.state)))
+                                if not isinstance(bat_st.state, bool):
+                                    parsed_bat = float(bat_st.state)
+                                    if math.isfinite(parsed_bat):
+                                        return int(round(parsed_bat))
                             except (ValueError, TypeError):
                                 pass
 
@@ -296,10 +301,12 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
         s_st = hass.states.get(configured_flow_temp)
         if s_st and s_st.state not in ("unavailable", "unknown"):
             try:
-                result["flow_temperature"] = round(
-                    to_celsius(float(s_st.state), get_state_temp_unit(s_st), hass),
-                    1,
-                )
+                parsed_val = float(s_st.state)
+                if math.isfinite(parsed_val):
+                    result["flow_temperature"] = round(
+                        to_celsius(parsed_val, get_state_temp_unit(s_st), hass),
+                        1,
+                    )
             except (ValueError, TypeError):
                 pass
 
@@ -307,10 +314,12 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
         s_st = hass.states.get(configured_return_temp)
         if s_st and s_st.state not in ("unavailable", "unknown"):
             try:
-                result["return_temperature"] = round(
-                    to_celsius(float(s_st.state), get_state_temp_unit(s_st), hass),
-                    1,
-                )
+                parsed_val = float(s_st.state)
+                if math.isfinite(parsed_val):
+                    result["return_temperature"] = round(
+                        to_celsius(parsed_val, get_state_temp_unit(s_st), hass),
+                        1,
+                    )
             except (ValueError, TypeError):
                 pass
 
@@ -318,11 +327,13 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
         s_st = hass.states.get(configured_pressure)
         if s_st and s_st.state not in ("unavailable", "unknown"):
             try:
-                s_attrs = getattr(s_st, "attributes", None)
-                s_p_unit = s_attrs.get("unit_of_measurement") if hasattr(s_attrs, "get") else None
-                bar_val = _normalize_pressure_to_bar(float(s_st.state), s_p_unit)
-                if bar_val is not None:
-                    result["water_pressure"] = round(bar_val, 2)
+                parsed_val = float(s_st.state)
+                if math.isfinite(parsed_val):
+                    s_attrs = getattr(s_st, "attributes", None)
+                    s_p_unit = s_attrs.get("unit_of_measurement") if hasattr(s_attrs, "get") else None
+                    bar_val = _normalize_pressure_to_bar(parsed_val, s_p_unit)
+                    if bar_val is not None and math.isfinite(bar_val):
+                        result["water_pressure"] = round(bar_val, 2)
             except (ValueError, TypeError):
                 pass
 
@@ -330,7 +341,9 @@ def get_opentherm_diagnostics(coordinator: Any, hass: HomeAssistant) -> dict[str
         s_st = hass.states.get(configured_modulation)
         if s_st and s_st.state not in ("unavailable", "unknown"):
             try:
-                result["modulation_level"] = round(float(s_st.state), 1)
+                parsed_val = float(s_st.state)
+                if math.isfinite(parsed_val):
+                    result["modulation_level"] = round(parsed_val, 1)
             except (ValueError, TypeError):
                 pass
 
@@ -572,6 +585,10 @@ def evaluate_zone_anomalies(
                 current_temp = to_celsius(float(raw_val), st_unit, hass)
             except (ValueError, TypeError):
                 return ANOMALY_NONE, "Waiting for temperature reading"
+            if not math.isfinite(current_temp):
+                state["active_anomaly"] = ANOMALY_SENSOR_FAULT
+                state["anomaly_details"] = f"Non-finite temperature reading ({raw_val})"
+                return ANOMALY_SENSOR_FAULT, state["anomaly_details"]
             target_temp = None
             demand = 0.0
         else:
@@ -591,7 +608,16 @@ def evaluate_zone_anomalies(
             if current_temp is None:
                 return ANOMALY_NONE, "Waiting for temperature reading"
 
-            current_temp = to_celsius(float(current_temp), st_unit, hass)
+            try:
+                current_temp = to_celsius(float(current_temp), st_unit, hass)
+            except (ValueError, TypeError):
+                state["active_anomaly"] = ANOMALY_SENSOR_FAULT
+                state["anomaly_details"] = "Invalid temperature reading"
+                return ANOMALY_SENSOR_FAULT, state["anomaly_details"]
+            if not math.isfinite(current_temp):
+                state["active_anomaly"] = ANOMALY_SENSOR_FAULT
+                state["anomaly_details"] = f"Non-finite temperature reading ({current_temp})"
+                return ANOMALY_SENSOR_FAULT, state["anomaly_details"]
             if target_temp is not None:
                 try:
                     target_temp = to_celsius(float(target_temp), st_unit, hass)
@@ -671,10 +697,11 @@ def evaluate_zone_anomalies(
                 valid_float = False
                 if not is_disconnected:
                     try:
-                        _ = float(s_state.state)
-                        valid_float = True
-                        if elapsed_sec <= 86400:
-                            state["fallback_ok"] = True
+                        parsed_s = float(s_state.state)
+                        if math.isfinite(parsed_s):
+                            valid_float = True
+                            if elapsed_sec <= 86400:
+                                state["fallback_ok"] = True
                     except (ValueError, TypeError):
                         valid_float = False
 

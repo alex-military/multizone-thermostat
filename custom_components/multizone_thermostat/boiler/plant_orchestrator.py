@@ -368,8 +368,11 @@ class PlantOrchestrator:
         ch_sw = getattr(self.boiler_backend, "ch_switch", None)
         if isinstance(ch_sw, str) and ch_sw:
             st = self.hass.states.get(ch_sw)
-            if st is not None and getattr(st, "state", None) == "on":
+            ch_state = getattr(st, "state", None) if st is not None else None
+            if ch_state == "on":
                 return True
+            if ch_state == "off":
+                return False
         ot_ent = getattr(self.boiler_backend, "opentherm_entity", None)
         if isinstance(ot_ent, str) and ot_ent:
             st = self.hass.states.get(ot_ent)
@@ -581,6 +584,10 @@ class PlantOrchestrator:
                 coord._direct_zones_demand = 0.0
 
         if has_circs:
+            if hvac_mode == HVAC_MODE_COOL and global_cond_locked:
+                blocked_circs = set(blocked_circs) | set(circ_mgr.configs.keys())
+                for zcid in list(zone_demands.keys()):
+                    zone_demands[zcid] = 0.0
             await circ_mgr.async_update_all(
                 zone_demands=zone_demands,
                 hvac_mode=hvac_mode,
@@ -622,6 +629,14 @@ class PlantOrchestrator:
                     if frost_check_fn(climate_id):
                         frost_emergency = True
                         break
+
+        anti_seize = getattr(coord, "anti_seize_manager", None)
+        if anti_seize is not None and anti_seize.is_running is True:
+            if not frost_emergency:
+                return
+            stop_fn = getattr(anti_seize, "stop", None)
+            if callable(stop_fn):
+                stop_fn()
 
         hp_backend = self._get_hp_backend()
 
@@ -678,26 +693,34 @@ class PlantOrchestrator:
                 and getattr(coord, "enable_heat_pump", False) is True
                 and getattr(coord, "heat_pump_cooling", True) is True
             ):
-                global_cond_locked, _ = await self._async_update_hydraulics(
-                    HVAC_MODE_COOL, frost_emergency=False
-                )
-                solar_surplus = _eval_energy_flag(energy_mgr, "is_solar_surplus")
-
-                cool_demand, cool_peak = self._calculate_cooling_demand()
-                if global_cond_locked and cool_demand > 0.0:
-                    _LOGGER.warning(
-                        "Central cooling blocked by global condensation lockout; forcing cool demand to 0%%"
-                    )
-                    cool_demand = 0.0
-                    cool_peak = None
-                if solar_surplus and cool_demand > 0.0:
-                    cool_demand = max(cool_demand, 100.0)
-                if cool_demand > 0.0 and self._is_gas_boiler_confirmed_on():
+                gas_still_on = self._is_gas_boiler_confirmed_on()
+                if gas_still_on:
                     _LOGGER.warning(
                         "Heat pump cooling blocked while gas boiler is still confirmed ON; forcing cool demand to 0%%"
                     )
+                    circ_mgr = getattr(coord, "circulator_manager", None)
+                    if isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators:
+                        await circ_mgr.async_emergency_stop_all("Gas boiler still active")
+                    mixer_mgr = getattr(coord, "mixing_valve_manager", None)
+                    if isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves:
+                        await mixer_mgr.async_emergency_close_all()
                     cool_demand = 0.0
                     cool_peak = None
+                else:
+                    global_cond_locked, _ = await self._async_update_hydraulics(
+                        HVAC_MODE_COOL, frost_emergency=False
+                    )
+                    solar_surplus = _eval_energy_flag(energy_mgr, "is_solar_surplus")
+
+                    cool_demand, cool_peak = self._calculate_cooling_demand()
+                    if global_cond_locked and cool_demand > 0.0:
+                        _LOGGER.warning(
+                            "Central cooling blocked by global condensation lockout; forcing cool demand to 0%%"
+                        )
+                        cool_demand = 0.0
+                        cool_peak = None
+                    if solar_surplus and cool_demand > 0.0:
+                        cool_demand = max(cool_demand, 100.0)
 
                 self.last_aggregate = AggregatedDemand(
                     demand=cool_demand,
@@ -706,6 +729,12 @@ class PlantOrchestrator:
                 )
                 await hp_backend.async_update(cool_demand, cool_peak, False, hvac_mode=HVAC_MODE_COOL)
             elif hp_backend is not None:
+                circ_mgr = getattr(coord, "circulator_manager", None)
+                if isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators:
+                    await circ_mgr.async_emergency_stop_all("Cooling disabled")
+                mixer_mgr = getattr(coord, "mixing_valve_manager", None)
+                if isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves:
+                    await mixer_mgr.async_emergency_close_all()
                 self.last_aggregate = AggregatedDemand(
                     demand=0.0,
                     peak_zone=None,
@@ -713,6 +742,12 @@ class PlantOrchestrator:
                 )
                 await hp_backend.async_update(0.0, None, False, hvac_mode=HVAC_MODE_COOL)
             else:
+                circ_mgr = getattr(coord, "circulator_manager", None)
+                if isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators:
+                    await circ_mgr.async_emergency_stop_all("Cooling disabled")
+                mixer_mgr = getattr(coord, "mixing_valve_manager", None)
+                if isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves:
+                    await mixer_mgr.async_emergency_close_all()
                 self.last_aggregate = AggregatedDemand(
                     demand=0.0,
                     peak_zone=None,

@@ -257,7 +257,15 @@ class AntiSeizeManager:
             async def _exercise_hydraulics(dur_s: float) -> None:
                 tasks = []
                 if has_circs:
-                    tasks.append(circ_mgr.async_exercise_anti_seize(dur_s))
+                    blocked_cids = (
+                        mixer_mgr.get_blocked_circulator_ids()
+                        if has_mixers and callable(getattr(mixer_mgr, "get_blocked_circulator_ids", None))
+                        else set()
+                    )
+                    try:
+                        tasks.append(circ_mgr.async_exercise_anti_seize(dur_s, blocked_circulators=blocked_cids))
+                    except TypeError:
+                        tasks.append(circ_mgr.async_exercise_anti_seize(dur_s))
                 if has_mixers:
                     tasks.append(mixer_mgr.async_exercise_anti_seize(dur_s))
                 if tasks:

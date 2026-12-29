@@ -6,6 +6,8 @@ from collections import deque, namedtuple
 from datetime import datetime
 from typing import Any
 
+from .utils import opt_float
+
 _LOGGER = logging.getLogger(__name__)
 
 class PassiveAutotuneObserver:
@@ -145,7 +147,8 @@ class PassiveAutotuneObserver:
         if "mode" in data:
             self.mode = str(data["mode"]).lower()
         self.weekly_candidates = list(data.get("weekly_candidates", []))
-        self.last_weekly_update = float(data.get("last_weekly_update", 0.0) or 0.0)
+        parsed_weekly = opt_float(data.get("last_weekly_update"))
+        self.last_weekly_update = parsed_weekly if parsed_weekly is not None else 0.0
         raw_bo = data.get("baseline_overshoots", [])
         self._baseline_overshoots = [
             float(x) for x in raw_bo
@@ -154,26 +157,36 @@ class PassiveAutotuneObserver:
         raw_pwc = data.get("pending_weekly_check")
         self._pending_weekly_check = dict(raw_pwc) if isinstance(raw_pwc, dict) else None
         self.last_weekly_guardrail_status = str(data.get("last_weekly_guardrail_status", "idle") or "idle")
-        raw_overrides = data.get("manual_overrides", {}) or {}
+        raw_overrides = data.get("manual_overrides", {})
+        if not isinstance(raw_overrides, dict):
+            raw_overrides = {}
         self.manual_overrides = {}
         for raw_key, raw_val in raw_overrides.items():
             norm = {"kp": "Kp", "ki": "Ki", "kd": "Kd"}.get(str(raw_key).lower())
-            if norm and raw_val is not None:
-                self.manual_overrides[norm] = float(raw_val)
+            parsed_ov = opt_float(raw_val)
+            if norm and parsed_ov is not None:
+                self.manual_overrides[norm] = parsed_ov
 
         baseline = data.get("baseline_pid")
-        if isinstance(baseline, dict) and baseline.get("Kp"):
-            self._baseline_kp = float(baseline.get("Kp", 0.0) or 0.0)
-            self._baseline_ki = float(baseline.get("Ki", 0.0) or 0.0)
-            self._baseline_kd = float(baseline.get("Kd", 0.0) or 0.0)
+        if isinstance(baseline, dict):
+            b_kp = opt_float(baseline.get("Kp"))
+            if b_kp:
+                self._baseline_kp = b_kp
+                b_ki = opt_float(baseline.get("Ki"))
+                b_kd = opt_float(baseline.get("Kd"))
+                self._baseline_ki = b_ki if b_ki is not None else 0.0
+                self._baseline_kd = b_kd if b_kd is not None else 0.0
 
         if len(self.completed_cycles) >= self.required_cycles:
             self.state = self.STATE_COMPLETED
             learned = data.get("learned_pid")
-            if isinstance(learned, dict) and learned.get("Kp"):
-                self._learned_kp = float(learned.get("Kp", 0.0))
-                self._learned_ki = float(learned.get("Ki", 0.0))
-                self._learned_kd = float(learned.get("Kd", 0.0))
+            l_kp = opt_float(learned.get("Kp")) if isinstance(learned, dict) else None
+            if isinstance(learned, dict) and l_kp:
+                l_ki = opt_float(learned.get("Ki"))
+                l_kd = opt_float(learned.get("Kd"))
+                self._learned_kp = l_kp
+                self._learned_ki = l_ki if l_ki is not None else 0.0
+                self._learned_kd = l_kd if l_kd is not None else 0.0
                 if self._baseline_kp == 0.0:
                     self._baseline_kp = self._learned_kp
                     self._baseline_ki = self._learned_ki

@@ -219,11 +219,14 @@ async def async_register_services(hass: HomeAssistant) -> None:
         if not isinstance(profile_dict, dict):
             profile_dict = {}
         profile_id = call.data.get("profile_id") or profile_dict.get("profile_id") or profile_dict.get("id")
-        if not profile_id:
-            _LOGGER.error("Cannot save schedule profile without profile_id")
-            return
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ServiceValidationError("profile_id must be a non-empty string")
+        profile_id = profile_id.strip()
+        raw_name = call.data.get("name") or profile_dict.get("name")
+        if raw_name is not None and not isinstance(raw_name, str):
+            raise ServiceValidationError("name must be a string")
         profile_data = {
-            "name": call.data.get("name") or profile_dict.get("name") or profile_id.capitalize(),
+            "name": raw_name or profile_id.capitalize(),
             "baseline_preset": call.data.get("baseline_preset") or profile_dict.get("baseline_preset") or "eco",
             "days": call.data.get("days") if call.data.get("days") is not None else profile_dict.get("days", {}),
         }

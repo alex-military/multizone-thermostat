@@ -718,7 +718,7 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow, HydraulicsOptionsFlowMixi
                         return await self.async_step_trv_calibration_edit()
 
                     if edited_idx is not None:
-                        if not climates:
+                        if not climates or CONF_ZONE_TEMP_SENSOR not in self._zones[edited_idx]:
                             self._zones[edited_idx][CONF_ZONE_CALIBRATIONS] = {}
                             self._zones[edited_idx][CONF_ZONE_TRV_SENSOR_SELECTS] = {}
                         else:

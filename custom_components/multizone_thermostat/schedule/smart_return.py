@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import logging
+import math
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -14,6 +15,7 @@ from ..const import (
     MAX_SMART_START_HOURS,
     get_climate_current_temperature,
     get_state_temp_unit,
+    is_diagnostic_zone,
     make_zone_entity_id,
     resolve_zone_id_safe,
     to_celsius,
@@ -97,13 +99,13 @@ class SmartReturnPlanner:
             climate_ent = entities.get(climate_id)
             if climate_ent is not None:
                 cur = get_climate_current_temperature(climate_ent)
-                if isinstance(cur, (int, float)):
+                if isinstance(cur, (int, float)) and not isinstance(cur, bool) and math.isfinite(float(cur)):
                     return float(cur)
         if self.hass and hasattr(self.hass, "states") and self.hass.states:
             st = self.hass.states.get(climate_id)
             if st and hasattr(st, "attributes") and isinstance(st.attributes, dict):
                 cur = st.attributes.get("current_temperature")
-                if isinstance(cur, (int, float)):
+                if isinstance(cur, (int, float)) and not isinstance(cur, bool) and math.isfinite(float(cur)):
                     return to_celsius(float(cur), get_state_temp_unit(st), self.hass)
         return None
 
@@ -173,7 +175,13 @@ class SmartReturnPlanner:
 
         norm_filter = None
         if zones:
-            norm_filter = {z if z.startswith("climate.") else make_zone_entity_id(z) for z in zones}
+            norm_filter = {
+                resolve_zone_id_safe(
+                    self.coordinator,
+                    z if z.startswith("climate.") else make_zone_entity_id(z),
+                )
+                for z in zones
+            }
 
         plan: dict[str, dict[str, Any]] = {}
         all_zones = getattr(self.coordinator, "zones", [])
@@ -185,6 +193,8 @@ class SmartReturnPlanner:
 
         target_preset = preset
         for zone in all_zones:
+            if is_diagnostic_zone(zone):
+                continue
             zone_name = zone.get(CONF_ZONE_NAME, "")
             climate_id = zone.get("climate_id") or make_zone_entity_id(zone_name)
             if norm_filter and climate_id not in norm_filter:

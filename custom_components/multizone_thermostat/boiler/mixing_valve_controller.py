@@ -582,7 +582,9 @@ class MixingValveManager:
                 else "IDLE - No circuit demand"
             )
             await self._send_local_setpoint(cfg, state, cfg.min_flow_temp, now, force=linked_pump_overrun)
-            await self._send_direct_valve_position(cfg, state, 0.0, force=True)
+            await self._send_direct_valve_position(
+                cfg, state, 0.0, force=(state._last_sent_valve_pct != 0.0 or linked_pump_overrun)
+            )
             return
 
         # 7. Safe startup guard when supply sensor is configured but not yet validated
@@ -592,7 +594,9 @@ class MixingValveManager:
             state._pi_integral = 0.0
             state.status_reason = "SAFE_START - Waiting for valid supply reading"
             await self._send_local_setpoint(cfg, state, cfg.min_flow_temp, now, force=False)
-            await self._send_direct_valve_position(cfg, state, 0.0, force=True)
+            await self._send_direct_valve_position(
+                cfg, state, 0.0, force=(state._last_sent_valve_pct != 0.0)
+            )
             return
 
         # 8. Target flow calculation (FlowCurve + soft-start ramp / dew-point floor)

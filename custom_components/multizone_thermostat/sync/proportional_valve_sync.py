@@ -26,7 +26,10 @@ class ProportionalValveSyncMixin:
         is_cooling = master_hvac_mode in (HVACMode.COOL, "cool")
         hp_cooling_allowed = bool(getattr(self._coordinator, "enable_heat_pump", False) and getattr(self._coordinator, "heat_pump_cooling", True))
 
-        if self._is_safety_open_override() and not is_cooling:
+        frost_fn = getattr(self, "_is_frost_emergency_override", None)
+        frost_override = bool(frost_fn()) if callable(frost_fn) else False
+        safety_override = self._is_safety_open_override()
+        if frost_override or (safety_override and not (is_cooling and master_on)):
             demand_val = float(self._coordinator.get_zone_demand(self._entity_id))
             target_pct = max(100.0, demand_val)
         elif (

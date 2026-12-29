@@ -704,7 +704,8 @@ class MultizoneCoordinator:
         states = self.hass.states if self.hass else None
         for entity_id, cb in list(self._climate_callbacks.items()):
             if zc is not None and states is not None:
-                st = states.get(entity_id)
+                real_id = self.get_real_entity_id(entity_id) if hasattr(self, "get_real_entity_id") else entity_id
+                st = states.get(real_id)
                 if st is not None:
                     coro = zc.async_update_zone(entity_id, st)
                     if inspect.iscoroutine(coro):

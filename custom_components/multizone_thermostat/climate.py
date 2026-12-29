@@ -33,6 +33,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .utils import float_or
 from .const import (
     CONF_ZONES,
     CONF_ZONE_NAME,
@@ -267,7 +268,10 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             )
         except (ValueError, TypeError):
             self._trv_close_offset = DEFAULT_TRV_CLOSE_OFFSET
-        self._sensor_timeout_min = zone_data.get(CONF_ZONE_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT_MIN)
+        self._sensor_timeout_min = float_or(
+            zone_data.get(CONF_ZONE_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT_MIN),
+            DEFAULT_SENSOR_TIMEOUT_MIN,
+        )
         self._authoritative_sync: bool = bool(
             zone_data.get(CONF_ZONE_AUTHORITATIVE_SYNC, DEFAULT_AUTHORITATIVE_SYNC)
         )
@@ -842,7 +846,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
     def _on_temp_changed(self, event: Event) -> None:
         """Handle external temperature sensor changes."""
         new_state: State | None = event.data.get("new_state")
-        if new_state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        if new_state is None or new_state.state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             # Sensore non valido: valuta subito il fallback sui TRV senza
             # attendere il prossimo aggiornamento periodico.
             self._update_current_temp()
@@ -876,7 +880,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                 self._safety_fallback_active = False
             self.async_write_ha_state()
             self.hass.async_create_task(self._trigger_trv_sync())
-        except ValueError:
+        except (ValueError, TypeError):
             _LOGGER.error("Unable to parse temperature: %s", new_state.state)
 
     def check_sensor_staleness(self) -> bool:
@@ -1060,6 +1064,11 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
                         has_external_sensor=bool(self._temp_sensor),
                     )
 
+    def _effective_sync_hvac_mode(self) -> HVACMode:
+        """Return effective HVAC mode for actuator sync, respecting master COOL override."""
+        master_mode = getattr(self._coordinator, "master_hvac_mode", None)
+        return HVACMode.COOL if master_mode in ("cool", HVACMode.COOL) else self._hvac_mode
+
     async def _trigger_trv_sync(self) -> None:
         """Helper to invoke SyncManager's TRV sync."""
         zone_demand = (
@@ -1068,7 +1077,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             else None
         )
         await self._sync_manager.async_sync_trvs(
-            master_hvac_mode=self._hvac_mode,
+            master_hvac_mode=self._effective_sync_hvac_mode(),
             master_target_temp=self.native_target_temperature,
             master_current_temp=self._current_temperature,
             safety_fallback_active=self._safety_fallback_active,
@@ -1078,10 +1087,8 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
 
     async def _async_pwm_tick(self, now: Any) -> None:
         """Evaluate local PWM for switches."""
-        master_mode = getattr(self._coordinator, "master_hvac_mode", None)
-        eff_mode = HVACMode.COOL if master_mode in ("cool", HVACMode.COOL) else self._hvac_mode
         if await self._sync_manager.async_pwm_tick(
-            eff_mode,
+            self._effective_sync_hvac_mode(),
             current_temp=self._current_temperature,
             target_temp=self.native_target_temperature,
         ):
@@ -1089,9 +1096,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
 
     async def _async_valve_tick(self, now: Any) -> None:
         """Evaluate and synchronize proportional valves."""
-        master_mode = getattr(self._coordinator, "master_hvac_mode", None)
-        eff_mode = HVACMode.COOL if master_mode in ("cool", HVACMode.COOL) else self._hvac_mode
-        await self._sync_manager.async_sync_proportional_valves(eff_mode)
+        await self._sync_manager.async_sync_proportional_valves(self._effective_sync_hvac_mode())
 
     async def _async_ext_temp_heartbeat_tick(self, now: Any) -> None:
         """Periodically refresh external temperature feed and fallback source on TRVs."""
@@ -1111,7 +1116,7 @@ class MultizoneVirtualThermostat(RestoreEntity, ClimateEntity):
             else None
         )
         await self._sync_manager.async_demand_driven_tick(
-            master_hvac_mode=self._hvac_mode,
+            master_hvac_mode=self._effective_sync_hvac_mode(),
             master_target_temp=self.native_target_temperature,
             master_current_temp=self._current_temperature,
             safety_fallback_active=self._safety_fallback_active,

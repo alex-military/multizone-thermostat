@@ -229,8 +229,8 @@ class ZoneSyncManager(
                 except (ValueError, TypeError):
                     pass
 
-    def _is_safety_open_override(self) -> bool:
-        """Return True if frost emergency or anti-seize requires opening this zone's valves."""
+    def _is_frost_emergency_override(self) -> bool:
+        """Return True if frost emergency requires opening this zone's valves."""
         coord = getattr(self, "_coordinator", None)
         if coord is None:
             return False
@@ -241,6 +241,15 @@ class ZoneSyncManager(
                     return True
             except Exception:
                 pass
+        return False
+
+    def _is_safety_open_override(self) -> bool:
+        """Return True if frost emergency or anti-seize requires opening this zone's valves."""
+        if self._is_frost_emergency_override():
+            return True
+        coord = getattr(self, "_coordinator", None)
+        if coord is None:
+            return False
         anti_seize_mgr = getattr(coord, "anti_seize_manager", None)
         if anti_seize_mgr is not None and (
             getattr(anti_seize_mgr, "is_running", None) is True

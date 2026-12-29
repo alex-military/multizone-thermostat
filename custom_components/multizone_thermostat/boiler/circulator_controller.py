@@ -615,15 +615,20 @@ class CirculatorManager:
             except Exception as err:
                 _LOGGER.error("Failed updating circulator %s (%s): %s", cfg.id, cfg.entity_id, err)
 
-    async def async_exercise_anti_seize(self, duration_s: float = 60.0) -> None:
+    async def async_exercise_anti_seize(
+        self,
+        duration_s: float = 60.0,
+        blocked_circulators: set[str] | None = None,
+    ) -> None:
         """Safely exercise enabled circulators (must only be called with generator OFF)."""
         if not self._configs:
             return
+        blocked = blocked_circulators or set()
         states = getattr(self.hass, "states", None)
         activated: list[tuple[CirculatorConfig, Any, CirculatorRuntimeState]] = []
         try:
             for cid, cfg in self._configs.items():
-                if not cfg.anti_seize_enable:
+                if not cfg.anti_seize_enable or cid in blocked:
                     continue
                 st = states.get(cfg.entity_id) if states is not None else None
                 if st is None or str(getattr(st, "state", "")).lower() in ("unavailable", "unknown", "none", ""):

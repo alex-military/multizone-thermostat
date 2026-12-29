@@ -974,6 +974,23 @@ class ZoneController:
         anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
         zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
 
+        if zone_anti_seize and not zone_frost:
+            zone_conf_as = find_zone_config(self.zones, entity_id)
+            if zone_conf_as is None or (
+                not is_diagnostic_zone(zone_conf_as)
+                and zone_conf_as.get("split_role") not in ("cooling_only",)
+                and not zone_conf_as.get("cooling_only")
+            ):
+                self._last_zone_telemetry[entity_id] = {
+                    "control_mode": "anti_seize",
+                    "active_track": "heat",
+                    "weather_ff": 0.0,
+                    "smart_stop_offset": 0.0,
+                    "window_open": self._is_zone_window_open(entity_id),
+                }
+                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
+                return 100.0
+
         def _handle_invalid_temp() -> float:
             if zone_frost:
                 self._last_zone_telemetry[entity_id] = {

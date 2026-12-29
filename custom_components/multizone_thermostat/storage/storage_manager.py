@@ -1,5 +1,6 @@
 import logging
 import inspect
+import math
 import time
 from typing import Any
 
@@ -140,10 +141,12 @@ class StorageManager:
         stored_presets = await self._async_safe_load(self._preset_store, "presets")
         if stored_presets and isinstance(stored_presets, dict):
             if "presets_heat" in stored_presets or "presets_cool" in stored_presets:
+                raw_ph = stored_presets.get("presets_heat")
+                raw_pc = stored_presets.get("presets_cool")
                 self._presets_heat.clear()
-                self._presets_heat.update(stored_presets.get("presets_heat", {}))
+                self._presets_heat.update(raw_ph if isinstance(raw_ph, dict) else {})
                 self._presets_cool.clear()
-                self._presets_cool.update(stored_presets.get("presets_cool", {}))
+                self._presets_cool.update(raw_pc if isinstance(raw_pc, dict) else {})
             else:
                 self._presets_heat.clear()
                 self._presets_heat.update(stored_presets)
@@ -294,10 +297,12 @@ class StorageManager:
         preset_stored = await self._async_safe_load(preset_store, "presets")
         if preset_stored and isinstance(preset_stored, dict):
             if "presets_heat" in preset_stored or "presets_cool" in preset_stored:
+                raw_ph = preset_stored.get("presets_heat")
+                raw_pc = preset_stored.get("presets_cool")
                 self._presets_heat.clear()
-                self._presets_heat.update(preset_stored.get("presets_heat", {}))
+                self._presets_heat.update(raw_ph if isinstance(raw_ph, dict) else {})
                 self._presets_cool.clear()
-                self._presets_cool.update(preset_stored.get("presets_cool", {}))
+                self._presets_cool.update(raw_pc if isinstance(raw_pc, dict) else {})
             else:
                 self._presets_heat.clear()
                 self._presets_heat.update(preset_stored)
@@ -307,7 +312,8 @@ class StorageManager:
         if self._settings.get(KEY_DEMAND_STRATEGY) in VALID_DEMAND_STRATEGIES:
             coordinator.demand_aggregator.strategy = self._settings[KEY_DEMAND_STRATEGY]
 
-        saved_zone_modes = self._settings.get("zone_modes", {})
+        raw_zone_modes = self._settings.get("zone_modes")
+        saved_zone_modes = raw_zone_modes if isinstance(raw_zone_modes, dict) else {}
         zm = getattr(coordinator, "zone_manager", None)
         from ..zone_manager import ZoneManager
         pre_win = (
@@ -341,9 +347,11 @@ class StorageManager:
                     model.load_state(thermal_data[climate_id])
 
         saved_wall_time = self._settings.get("last_active_wall_time")
-        if saved_wall_time is not None:
+        if saved_wall_time is not None and not isinstance(saved_wall_time, bool):
             try:
-                coordinator._last_active_time = time.monotonic() - max(0.0, time.time() - float(saved_wall_time))
+                parsed_wall = float(saved_wall_time)
+                if math.isfinite(parsed_wall):
+                    coordinator._last_active_time = time.monotonic() - max(0.0, time.time() - parsed_wall)
             except (ValueError, TypeError):
                 pass
 

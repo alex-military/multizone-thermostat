@@ -57,6 +57,7 @@ class MasterController:
         if sched_mgr_pre is not None and isinstance(getattr(sched_mgr_pre, "_active_smart_starts", None), dict):
             sched_mgr_pre._active_smart_starts.clear()
 
+        recorded_manual = False
         for zone in self.coordinator.zones:
             if is_diagnostic_zone(zone):
                 continue
@@ -64,6 +65,9 @@ class MasterController:
             if not name:
                 continue
             cid = make_zone_entity_id(name)
+            z_mode = self.coordinator.zone_manager.get_zone_mode(cid)
+            if z_mode == ZONE_MODE_BYPASS:
+                continue
             t = self.coordinator.zone_manager.get_preset_temperature(
                 self.coordinator.zone_manager.current_global_preset, cid, mode
             )
@@ -76,6 +80,11 @@ class MasterController:
                 if sched_mgr and getattr(sched_mgr, "scheduler_enabled", False) is True:
                     if self.coordinator.zone_manager.current_global_preset == "manual":
                         sched_mgr.record_manual_override(cid, t_val)
+                        recorded_manual = True
+        if recorded_manual and sched_mgr_pre is not None and hasattr(sched_mgr_pre, "async_save_to_storage"):
+            res_save = sched_mgr_pre.async_save_to_storage()
+            if inspect.isawaitable(res_save):
+                await res_save
 
         if self.coordinator.get_master_state():
             if mode == HVAC_MODE_COOL:
@@ -212,10 +221,17 @@ class MasterController:
         if inspect.iscoroutinefunction(apply_fn):
             await apply_fn(t_val)
             return
+        get_real = getattr(self.coordinator, "get_real_entity_id", None)
+        resolved_real = get_real(cid) if callable(get_real) else None
+        real_eid = (
+            resolved_real
+            if isinstance(resolved_real, str) and resolved_real
+            else (getattr(climate_ent, "entity_id", None) if climate_ent is not None else None) or cid
+        )
         await self.hass.services.async_call(
             CLIMATE_DOMAIN,
             SERVICE_SET_TEMPERATURE,
-            {ATTR_ENTITY_ID: cid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
+            {ATTR_ENTITY_ID: real_eid, ATTR_TEMPERATURE: round(from_celsius(t_val, self.hass), 1)},
             blocking=True,
         )
 
@@ -223,6 +239,16 @@ class MasterController:
         """Set HVAC mode on a climate entity."""
         canon = self.coordinator.resolve_zone_id(climate_entity) if hasattr(self.coordinator, "resolve_zone_id") else climate_entity
         climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(canon)
+        real_eid = (
+            self.coordinator.get_real_entity_id(canon)
+            if hasattr(self.coordinator, "get_real_entity_id")
+            else (getattr(climate_ent, "entity_id", None) if climate_ent is not None else None) or canon
+        )
+        state = self.hass.states.get(real_eid) if hasattr(self.hass, "states") and self.hass.states else None
+        if state is None:
+            _LOGGER.warning("Climate entity %s not found, skipping", real_eid)
+            return
+
         if climate_ent is not None:
             supported_modes = getattr(climate_ent, "hvac_modes", None)
             if isinstance(supported_modes, (list, tuple, set)):
@@ -234,16 +260,6 @@ class MasterController:
                 climate_ent._hvac_mode = HVACMode(mode)
             else:
                 climate_ent._hvac_mode = mode
-
-        real_eid = (
-            self.coordinator.get_real_entity_id(canon)
-            if hasattr(self.coordinator, "get_real_entity_id")
-            else (getattr(climate_ent, "entity_id", None) if climate_ent is not None else None) or canon
-        )
-        state = self.hass.states.get(real_eid) if hasattr(self.hass, "states") and self.hass.states else None
-        if state is None:
-            _LOGGER.warning("Climate entity %s not found, skipping", real_eid)
-            return
 
         current_mode = state.state
         if current_mode == mode:
