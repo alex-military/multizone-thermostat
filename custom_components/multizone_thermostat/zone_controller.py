@@ -9,18 +9,11 @@ import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from datetime import timezone
-import homeassistant.util.dt as dt_util
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from .const import (
     CONF_ZONE_NAME,
-    CONF_ZONE_CLIMATES,
-    CONF_ZONE_SWITCHES,
-    CONF_ZONE_VALVES,
-    CONF_ZONE_SPLIT_CLIMATE,
     CONF_ZONE_TEMP_SENSOR,
     CONF_ZONE_SENSOR_TIMEOUT,
-    CONF_ZONE_WINDOW_SENSOR,
     CONF_ZONE_EMITTER_TYPE,
     DEFAULT_ZONE_EMITTER_TYPE,
     DEFAULT_SENSOR_TIMEOUT_MIN,
@@ -28,7 +21,6 @@ from .const import (
     HVAC_MODE_HEAT,
     HVAC_MODE_COOL,
     ZONE_MODE_BYPASS,
-    KEY_WEATHER_CURVE,
     SOURCE_PRIORITY_ELECTRIC_ONLY,
     SOURCE_PRIORITY_GAS_ONLY,
     SOURCE_PRIORITY_GAS,
@@ -41,6 +33,17 @@ from .pid_wrapper import MultizonePID
 from .autotune import PassiveAutotuneObserver
 from .thermal_model import ThermalObserver
 from .protocols import CoordinatorProtocol
+from .zone_control import (
+    DHW_INTEGRAL_HOLD_MAX_SECONDS,
+    check_sensor_freshness,
+    compute_heat_pid_target,
+    compute_relay_weather_ff,
+    detect_zone_actuator_type,
+    find_zone_config,
+    get_outdoor_temp_c,
+    is_zone_window_open,
+    update_dhw_hold_transition,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,7 +51,7 @@ _LOGGER = logging.getLogger(__name__)
 class ZoneController:
     """Orchestrates PID controllers, autotuning, and thermal models for all zones in heating and cooling modes."""
 
-    DHW_INTEGRAL_HOLD_MAX_SECONDS = 900.0  # 15 min: hold integral across short DHW draws, reset on prolonged cycles
+    DHW_INTEGRAL_HOLD_MAX_SECONDS = DHW_INTEGRAL_HOLD_MAX_SECONDS
 
     def __init__(self, hass: HomeAssistant, coordinator: CoordinatorProtocol) -> None:
         """Initialize the Zone Controller."""
@@ -106,85 +109,15 @@ class ZoneController:
 
     def _is_zone_window_open(self, entity_id: str) -> bool:
         """Return True if the zone currently has an open window (bypass state or sensor)."""
-        zm = getattr(self.coordinator, "zone_manager", None)
-        pre_win = getattr(zm, "_pre_window_state", None)
-        if isinstance(pre_win, dict) and entity_id in pre_win:
-            return True
-        zone_conf = next(
-            (
-                z for z in (self.zones or [])
-                if isinstance(z, dict)
-                and (z.get("climate_id") == entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == entity_id)
-            ),
-            None,
-        )
-        ws_id = zone_conf.get(CONF_ZONE_WINDOW_SENSOR) if zone_conf else None
-        states_obj = getattr(self.hass, "states", None)
-        if ws_id and ws_id != "none" and states_obj is not None:
-            ws_state = states_obj.get(ws_id)
-            raw_ws = getattr(ws_state, "state", None) if ws_state is not None else None
-            if isinstance(raw_ws, str) and raw_ws.strip().lower() in ("on", "open"):
-                return True
-        return False
+        return is_zone_window_open(self.hass, self.coordinator, self.zones, entity_id)
 
     def _get_outdoor_temp(self) -> float | None:
         """Safely read current outdoor temperature in Celsius if configured and available."""
-        ws_id = getattr(self.coordinator, "weather_sensor_id", None)
-        states_obj = getattr(self.hass, "states", None)
-        if not isinstance(ws_id, str) or not ws_id or ws_id == "none" or states_obj is None:
-            return None
-        w_state = states_obj.get(ws_id)
-        if not w_state or getattr(w_state, "state", None) in ("unavailable", "unknown", STATE_UNAVAILABLE, STATE_UNKNOWN):
-            return None
-        try:
-            w_attrs = getattr(w_state, "attributes", None)
-            is_weather = ws_id.startswith("weather.") or str(getattr(w_state, "entity_id", "")).startswith("weather.")
-            if is_weather and hasattr(w_attrs, "get"):
-                temp_attr = w_attrs.get("temperature")
-                if temp_attr is None:
-                    return None
-                w_unit = w_attrs.get("temperature_unit") or w_attrs.get("unit_of_measurement")
-                val = to_celsius(float(temp_attr), w_unit, self.hass)
-            else:
-                w_unit = w_attrs.get("unit_of_measurement") if hasattr(w_attrs, "get") else None
-                val = to_celsius(float(w_state.state), w_unit, self.hass)
-            return val if math.isfinite(val) else None
-        except (ValueError, TypeError):
-            return None
+        return get_outdoor_temp_c(self.hass, self.coordinator)
 
     def _detect_zone_actuator_type(self, resolved_id: str, active_track: str = "heat") -> str:
         """Infer primary actuator class for telemetry visualization."""
-        zone_cfg: dict[str, Any] | None = None
-        zones = getattr(self, "zones", None)
-        if isinstance(zones, list):
-            for z in zones:
-                if isinstance(z, dict) and z.get(CONF_ZONE_NAME):
-                    if make_zone_entity_id(z[CONF_ZONE_NAME]) == resolved_id:
-                        zone_cfg = z
-                        break
-        if not zone_cfg:
-            return "split" if active_track == "cool" else "trv"
-
-        has_valve = bool(zone_cfg.get(CONF_ZONE_VALVES))
-        has_switch = bool(zone_cfg.get(CONF_ZONE_SWITCHES))
-        has_trv = bool(zone_cfg.get(CONF_ZONE_CLIMATES))
-        has_split = bool(zone_cfg.get(CONF_ZONE_SPLIT_CLIMATE))
-
-        if active_track == "cool" and has_split and not has_valve:
-            return "split"
-
-        hydronic_kinds = int(has_valve) + int(has_switch) + int(has_trv)
-        if hydronic_kinds > 1:
-            return "mixed"
-        if has_valve:
-            return "valve"
-        if has_switch:
-            return "pwm_relay"
-        if has_trv:
-            return "trv"
-        if has_split:
-            return "split"
-        return "trv"
+        return detect_zone_actuator_type(self.zones, resolved_id, active_track=active_track)
 
     def get_zone_demand_attributes(self, entity_id: str) -> dict[str, Any]:
         """Return live PID component breakdown and control telemetry for DemandSensor."""
@@ -582,416 +515,254 @@ class ZoneController:
             window_open=self._is_zone_window_open(entity_id),
         )
 
-    async def async_update_zone(self, entity_id: str, new_state: Any) -> float:
-        """Calculate and update PID demand, autotuner and thermal model for a zone in HEAT or COOL mode."""
-        entity_id = self._resolve_zone_id(entity_id)
-        zone_conf = next(
-            (
-                z for z in (self.zones or [])
-                if isinstance(z, dict)
-                and (z.get("climate_id") == entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == entity_id)
-            ),
-            None,
-        )
-        if zone_conf is not None and is_diagnostic_zone(zone_conf):
-            self.update_diagnostic_zone(entity_id)
-            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-            return 0.0
-
-        diag = getattr(self.coordinator, "plant_diagnostics", None)
-        frost_mgr = getattr(self.coordinator, "frost_manager", None)
-        zone_frost = False
-        if frost_mgr is not None and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None)):
-            zone_frost = frost_mgr.is_zone_in_frost_emergency(entity_id) is True
-        anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
-        zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
-
-        def _handle_invalid_temp() -> float:
-            if zone_frost:
-                self._last_zone_telemetry[entity_id] = {
-                    "control_mode": "frost_emergency",
-                    "active_track": "heat",
-                    "weather_ff": 0.0,
-                    "smart_stop_offset": 0.0,
-                    "window_open": self._is_zone_window_open(entity_id),
-                }
-                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
-                return 100.0
-            if zone_anti_seize:
-                return self.coordinator.demand_aggregator.get_zone_demand(entity_id)
-            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-            return 0.0
-
-        attrs = getattr(new_state, "attributes", None) or {}
-        is_map = isinstance(attrs, Mapping)
-        current_temp = attrs.get("current_temperature") if is_map else None
-        target_temp = attrs.get("temperature") if is_map else None
-        st_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if is_map else None
-
-        if current_temp is None or target_temp is None:
-            return _handle_invalid_temp()
-
-        try:
-            current_temp = to_celsius(float(current_temp), st_unit, self.hass)
-            target_temp = to_celsius(float(target_temp), st_unit, self.hass)
-        except (ValueError, TypeError):
-            return _handle_invalid_temp()
-
-        if not math.isfinite(current_temp) or not math.isfinite(target_temp):
-            return _handle_invalid_temp()
-
-        if entity_id not in self._thermal_models or entity_id not in self._pids_heat:
+    async def _async_evaluate_heat_demand(
+        self,
+        entity_id: str,
+        current_temp: float,
+        target_temp: float,
+        hvac_mode: str,
+        window_open: bool,
+        zone_frost: bool,
+        diag: Any,
+    ) -> tuple[float, str, float, float, float | None]:
+        """Stage 1 (HEAT): fault/DHW gates, Smart Stop PID target, and relay weather feed-forward."""
+        is_faulty = diag.has_critical_sensor_fault(entity_id) if diag is not None else False
+        if is_faulty and zone_frost:
+            self._last_zone_telemetry[entity_id] = {
+                "control_mode": "frost_emergency",
+                "active_track": "heat",
+                "weather_ff": 0.0,
+                "smart_stop_offset": 0.0,
+                "window_open": window_open,
+            }
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
+            return 100.0, "frost_emergency", 0.0, 0.0, 100.0
+        if is_faulty:
             _LOGGER.warning(
-                "Unknown zone entity '%s' not registered in thermal models or PIDs. Unable to calculate demand.",
+                "Zone %s: Heating demand forced to 0%% due to critical sensor fault/low battery",
                 entity_id,
             )
-            return 0.0
-
-        # Update PID sensor timestamp when a new or fresh reading arrives
-        sensor_fresh = False
-        if self._last_seen_temps.get(entity_id) != current_temp:
-            self._last_seen_temps[entity_id] = current_temp
-            sensor_fresh = True
-        else:
-            zone_conf = next(
-                (z for z in self.zones if (z.get("climate_id") == entity_id or make_zone_entity_id(z.get(CONF_ZONE_NAME, "")) == entity_id)),
-                None,
-            )
-            sensor_id = zone_conf.get(CONF_ZONE_TEMP_SENSOR) if zone_conf else None
-            climate_ent = getattr(self.coordinator, "_climate_entities", {}).get(entity_id)
-            if climate_ent and getattr(climate_ent, "_safety_fallback_active", False):
-                sensor_fresh = True
-            elif sensor_id and sensor_id != "none" and self.hass and self.hass.states:
-                s_state = self.hass.states.get(sensor_id)
-                if s_state and s_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN, "unavailable", "unknown"):
-                    reported = getattr(s_state, "last_reported", None) or getattr(s_state, "last_updated", None)
-                    if reported is not None:
-                        if self._last_sensor_reports.get(entity_id) != reported:
-                            self._last_sensor_reports[entity_id] = reported
-                            sensor_fresh = True
-                        else:
-                            try:
-                                now_dt = dt_util.utcnow()
-                                rep_utc = reported if reported.tzinfo else reported.replace(tzinfo=timezone.utc)
-                                raw_to = zone_conf.get(CONF_ZONE_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT_MIN) if zone_conf else DEFAULT_SENSOR_TIMEOUT_MIN
-                                fresh_limit_s = float(DEFAULT_SENSOR_TIMEOUT_MIN if raw_to is None else raw_to) * 60.0
-                                if fresh_limit_s <= 0 or (now_dt - rep_utc).total_seconds() < fresh_limit_s:
-                                    sensor_fresh = True
-                            except (ValueError, TypeError, AttributeError):
-                                pass
-            else:
-                reported = getattr(new_state, "last_reported", None) or getattr(new_state, "last_updated", None)
-                if reported is not None and self._last_sensor_reports.get(entity_id) != reported:
-                    self._last_sensor_reports[entity_id] = reported
-                    sensor_fresh = True
-
-        if sensor_fresh:
-            self._pids_heat[entity_id].update_sensor_timestamp()
-            self._pids_cool[entity_id].update_sensor_timestamp()
-
-        # Check mode (don't calculate if off/bypass)
-        hvac_mode = new_state.state
-        zone_mode = self.coordinator.zone_manager.get_zone_mode(entity_id)
-        window_open = self._is_zone_window_open(entity_id)
-        active_track = "cool" if hvac_mode == HVAC_MODE_COOL else "heat"
-        control_mode = "bypass" if zone_mode == ZONE_MODE_BYPASS else ("off" if hvac_mode not in (HVAC_MODE_HEAT, HVAC_MODE_COOL) else "hysteresis")
-        ff_demand = 0.0
-        smart_stop_offset = 0.0
-
-        demand = 0.0
-
-        if (zone_mode == ZONE_MODE_BYPASS and not zone_frost and not zone_anti_seize) or hvac_mode not in (HVAC_MODE_HEAT, HVAC_MODE_COOL):
             self._smart_stop_bypass.discard(entity_id)
             self._post_dhw_target_check.discard(entity_id)
             self._pids_heat[entity_id].clear_samples()
             self._pids_cool[entity_id].clear_samples()
-            demand = 0.0
-        elif hvac_mode == HVAC_MODE_HEAT:
-            is_faulty = diag.has_critical_sensor_fault(entity_id) if diag is not None else False
-            if is_faulty and zone_frost:
-                self._last_zone_telemetry[entity_id] = {
-                    "control_mode": "frost_emergency",
-                    "active_track": "heat",
-                    "weather_ff": 0.0,
-                    "smart_stop_offset": 0.0,
-                    "window_open": window_open,
-                }
-                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
-                return 100.0
-            if is_faulty:
-                _LOGGER.warning(
-                    "Zone %s: Heating demand forced to 0%% due to critical sensor fault/low battery",
-                    entity_id,
-                )
-                self._smart_stop_bypass.discard(entity_id)
-                self._post_dhw_target_check.discard(entity_id)
-                self._pids_heat[entity_id].clear_samples()
-                self._pids_cool[entity_id].clear_samples()
-                tm = self._thermal_models[entity_id]
-                tm._is_heating = False
-                tm._is_cooling_active = False
-                tm._shutdown_time = None
-                ht = self._autotuners_heat[entity_id]
-                if ht.state != ht.STATE_COMPLETED:
-                    ht.state = ht.STATE_IDLE
-                self._last_zone_telemetry[entity_id] = {
-                    "control_mode": "sensor_fault",
-                    "active_track": "heat",
-                    "weather_ff": 0.0,
-                    "smart_stop_offset": 0.0,
-                    "window_open": window_open,
-                }
-                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-                return 0.0
+            tm = self._thermal_models[entity_id]
+            tm._is_heating = False
+            tm._is_cooling_active = False
+            tm._shutdown_time = None
+            ht = self._autotuners_heat[entity_id]
+            if ht.state != ht.STATE_COMPLETED:
+                ht.state = ht.STATE_IDLE
+            self._last_zone_telemetry[entity_id] = {
+                "control_mode": "sensor_fault",
+                "active_track": "heat",
+                "weather_ff": 0.0,
+                "smart_stop_offset": 0.0,
+                "window_open": window_open,
+            }
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0, "sensor_fault", 0.0, 0.0, 0.0
 
-            is_dhw = bool(getattr(self.coordinator, "is_dhw_active", False))
-            now_dhw = time.monotonic()
-            if self._was_dhw_active and not is_dhw:
-                dhw_duration = (
-                    (now_dhw - self._dhw_started_mono)
-                    if self._dhw_started_mono is not None
-                    else float("inf")
-                )
-                self._dhw_started_mono = None
-                preserve_integral = dhw_duration <= self.DHW_INTEGRAL_HOLD_MAX_SECONDS
-                if preserve_integral:
-                    _LOGGER.info(
-                        "Domestic Hot Water (DHW) production ended after %.0fs: preserving PID integrals (bumpless hold) while resetting dt and derivative history.",
-                        dhw_duration,
+        is_dhw = bool(getattr(self.coordinator, "is_dhw_active", False))
+        now_dhw = time.monotonic()
+        self._was_dhw_active, self._dhw_started_mono = update_dhw_hold_transition(
+            self._was_dhw_active,
+            is_dhw,
+            self._dhw_started_mono,
+            now_dhw,
+            self._pids_heat,
+            self._post_dhw_target_check,
+            max_hold_s=self.DHW_INTEGRAL_HOLD_MAX_SECONDS,
+        )
+
+        if is_dhw and not zone_frost:
+            preserve_integral = (
+                self._dhw_started_mono is not None
+                and (now_dhw - self._dhw_started_mono) <= self.DHW_INTEGRAL_HOLD_MAX_SECONDS
+            )
+            _LOGGER.debug(
+                "Zone %s: PID frozen, boiler is currently producing Domestic Hot Water (DHW Active, preserve_integral=%s).",
+                entity_id,
+                preserve_integral,
+            )
+            if entity_id in self._pids_heat:
+                self._pids_heat[entity_id].clear_samples(preserve_integral=preserve_integral)
+            # Electric Split AC units remain operational during boiler DHW production
+            split_mgr_dhw = getattr(self.coordinator, "split_manager", None)
+            if split_mgr_dhw is not None and split_mgr_dhw.has_split(entity_id) is True:
+                energy_mgr_dhw = getattr(self.coordinator, "energy_manager", None)
+                surplus_dhw = False
+                if energy_mgr_dhw is not None:
+                    surplus_fn_dhw = getattr(energy_mgr_dhw, "is_solar_surplus", None)
+                    surplus_dhw = bool(surplus_fn_dhw()) if callable(surplus_fn_dhw) else (surplus_fn_dhw is True)
+                try:
+                    coro_dhw = split_mgr_dhw.async_update_zone_split(
+                        climate_id=entity_id,
+                        current_temp=current_temp,
+                        target_temp=target_temp,
+                        zone_hvac_mode=hvac_mode,
+                        solar_surplus=surplus_dhw,
                     )
-                    self._post_dhw_target_check.update(self._pids_heat.keys())
-                else:
-                    _LOGGER.info(
-                        "Domestic Hot Water (DHW) production ended after prolonged cycle: resetting PID integrals, dt and timestamps for all zones."
-                    )
-                    self._post_dhw_target_check.clear()
-                for p in self._pids_heat.values():
-                    p.clear_samples(preserve_integral=preserve_integral)
-            elif is_dhw and not self._was_dhw_active:
-                self._dhw_started_mono = now_dhw
-                self._post_dhw_target_check.clear()
-            self._was_dhw_active = is_dhw
+                    if inspect.iscoroutine(coro_dhw):
+                        await coro_dhw
+                except AttributeError:
+                    pass
+            tm = self._thermal_models[entity_id]
+            ht = self._autotuners_heat[entity_id]
+            if not window_open and ht.state == ht.STATE_COMPLETED and getattr(ht, "_ramp_active", False):
+                ht._reset_ramp()
+            split_heating_dhw = bool(
+                split_mgr_dhw is not None
+                and split_mgr_dhw.has_split(entity_id) is True
+                and split_mgr_dhw.is_split_active(entity_id) is True
+            )
+            tm.update(current_temp, split_heating_dhw, hvac_mode=hvac_mode, demand=0.0, window_open=window_open)
+            self._last_zone_telemetry[entity_id] = {
+                "control_mode": "dhw_paused",
+                "active_track": "heat",
+                "weather_ff": 0.0,
+                "smart_stop_offset": 0.0,
+                "window_open": window_open,
+            }
+            cur_dem = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
+            return cur_dem, "dhw_paused", 0.0, 0.0, cur_dem
 
-            if is_dhw and not zone_frost:
-                preserve_integral = (
-                    self._dhw_started_mono is not None
-                    and (now_dhw - self._dhw_started_mono) <= self.DHW_INTEGRAL_HOLD_MAX_SECONDS
-                )
-                _LOGGER.debug(
-                    "Zone %s: PID frozen, boiler is currently producing Domestic Hot Water (DHW Active, preserve_integral=%s).",
-                    entity_id,
-                    preserve_integral,
-                )
-                if entity_id in self._pids_heat:
-                    self._pids_heat[entity_id].clear_samples(preserve_integral=preserve_integral)
-                # Electric Split AC units remain operational during boiler DHW production
-                split_mgr_dhw = getattr(self.coordinator, "split_manager", None)
-                if split_mgr_dhw is not None and split_mgr_dhw.has_split(entity_id) is True:
-                    energy_mgr_dhw = getattr(self.coordinator, "energy_manager", None)
-                    surplus_dhw = False
-                    if energy_mgr_dhw is not None:
-                        surplus_fn_dhw = getattr(energy_mgr_dhw, "is_solar_surplus", None)
-                        surplus_dhw = bool(surplus_fn_dhw()) if callable(surplus_fn_dhw) else (surplus_fn_dhw is True)
-                    try:
-                        coro_dhw = split_mgr_dhw.async_update_zone_split(
-                            climate_id=entity_id,
-                            current_temp=current_temp,
-                            target_temp=target_temp,
-                            zone_hvac_mode=hvac_mode,
-                            solar_surplus=surplus_dhw,
-                        )
-                        if inspect.iscoroutine(coro_dhw):
-                            await coro_dhw
-                    except AttributeError:
-                        pass
-                tm = self._thermal_models[entity_id]
-                ht = self._autotuners_heat[entity_id]
-                if not window_open and ht.state == ht.STATE_COMPLETED and getattr(ht, "_ramp_active", False):
-                    ht._reset_ramp()
-                split_heating_dhw = bool(
-                    split_mgr_dhw is not None
-                    and split_mgr_dhw.has_split(entity_id) is True
-                    and split_mgr_dhw.is_split_active(entity_id) is True
-                )
-                tm.update(current_temp, split_heating_dhw, hvac_mode=hvac_mode, demand=0.0, window_open=window_open)
-                self._last_zone_telemetry[entity_id] = {
-                    "control_mode": "dhw_paused",
-                    "active_track": "heat",
-                    "weather_ff": 0.0,
-                    "smart_stop_offset": 0.0,
-                    "window_open": window_open,
-                }
-                return self.coordinator.demand_aggregator.get_zone_demand(entity_id)
+        # Smart Stop: Calculate Effective Target based on learned Inertia
+        thermal_model = self._thermal_models[entity_id]
+        target = target_temp
+        if getattr(self.coordinator, "enable_heat_pump", False) is True:
+            target += self._get_solar_offset()
 
-            # Smart Stop: Calculate Effective Target based on learned Inertia
-            thermal_model = self._thermal_models[entity_id]
-            target = target_temp
-            if getattr(self.coordinator, "enable_heat_pump", False) is True:
-                target += self._get_solar_offset()
+        effective_target = target
+        if thermal_model.thermal_inertia > 0.05:
+            effective_target = max(target - 1.0, target - thermal_model.thermal_inertia)
+        smart_stop_offset = round(target - effective_target, 3)
+        ff_demand = 0.0
 
-            effective_target = target
-            if thermal_model.thermal_inertia > 0.05:
-                effective_target = target - thermal_model.thermal_inertia
-                effective_target = max(target - 1.0, effective_target)
-            smart_stop_offset = round(target - effective_target, 3)
-
-            tuner = self._autotuners_heat[entity_id]
-
-            if tuner.state != tuner.STATE_COMPLETED and not getattr(tuner, "manual_overrides", None):
-                control_mode = "hysteresis"
-                # Hysteresis Fallback Mode (Learning phase)
-                tolerance = 0.3
-                current_demand = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
-                if current_temp <= target - tolerance:
-                    demand = 100.0
-                elif current_temp >= target:
-                    demand = 0.0
-                else:
-                    demand = current_demand
+        tuner = self._autotuners_heat[entity_id]
+        if tuner.state != tuner.STATE_COMPLETED and not getattr(tuner, "manual_overrides", None):
+            control_mode = "hysteresis"
+            tolerance = 0.3
+            current_demand = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
+            if current_temp <= target - tolerance:
+                demand = 100.0
+            elif current_temp >= target:
+                demand = 0.0
             else:
-                control_mode = "smart_pid"
-                # Smart PID Mode with Dynamic Ramp-Scaled Smart Stop (0 offset in steady-state)
-                pid_ctrl = self._pids_heat[entity_id]
-                if entity_id in self._post_dhw_target_check:
-                    self._post_dhw_target_check.discard(entity_id)
-                    if current_temp >= target:
-                        pid_ctrl._pid.integral = 0.0
-                if current_temp >= target or effective_target > current_temp:
-                    self._smart_stop_bypass.discard(entity_id)
-                elif pid_ctrl._pid.integral <= 0.0:
-                    # Latch Smart Stop bypass when starting/resuming (e.g. post-DHW) with zero integral
-                    # while still below target, preventing 10s chattering as integral turns positive.
-                    self._smart_stop_bypass.add(entity_id)
-                if entity_id in self._smart_stop_bypass:
-                    pid_target = target
-                elif thermal_model.thermal_inertia > 0.05:
-                    live_slope = getattr(pid_ctrl._pid, "last_slope", None)
-                    if isinstance(live_slope, (int, float)) and not isinstance(live_slope, bool) and live_slope > 0.0:
-                        ramp_ref = max(thermal_model.heating_rate / 3600.0, 0.5 / 3600.0) if thermal_model.heating_rate > 0.1 else (0.5 / 3600.0)
-                        ramp_ratio = min(1.0, max(0.0, live_slope / ramp_ref))
-                        dynamic_offset = min(1.0, thermal_model.thermal_inertia) * ramp_ratio
-                        pid_target = target - dynamic_offset
-                    else:
-                        pid_target = target
-                else:
-                    pid_target = target
-                smart_stop_offset = round(target - pid_target, 3)
-                demand = pid_ctrl.calc(current_temp, pid_target)
+                demand = current_demand
+        else:
+            control_mode = "smart_pid"
+            pid_ctrl = self._pids_heat[entity_id]
+            pid_target, smart_stop_offset = compute_heat_pid_target(
+                entity_id,
+                target,
+                effective_target,
+                current_temp,
+                thermal_model,
+                pid_ctrl,
+                self._post_dhw_target_check,
+                self._smart_stop_bypass,
+            )
+            demand = pid_ctrl.calc(current_temp, pid_target)
+            ff_demand = compute_relay_weather_ff(
+                self.hass,
+                self.coordinator,
+                thermal_model,
+                current_temp,
+                effective_target,
+            )
+            if ff_demand > 0.0:
+                demand = min(100.0, max(0.0, demand + ff_demand))
 
-                # Apply Weather Compensation (Feed Forward) ONLY for non-modulating plants (Relays)
-                # For modulating plants (OpenTherm / Heat Pump), FlowCurve has exclusive ownership.
-                if not (getattr(self.coordinator, "is_modulating_plant", False) is True):
-                    try:
-                        curve_val = float(self.coordinator.get_persistent_data(KEY_WEATHER_CURVE, 0.0) or 0.0)
-                    except (ValueError, TypeError):
-                        curve_val = 0.0
-                    if curve_val > 0.0 and self.coordinator.weather_sensor_id:
-                        weather_state = self.hass.states.get(self.coordinator.weather_sensor_id)
-                        if weather_state and weather_state.state not in ("unavailable", "unknown"):
-                            try:
-                                outdoor_temp = None
-                                is_weather_domain = (
-                                    str(self.coordinator.weather_sensor_id).startswith("weather.")
-                                    or getattr(weather_state, "entity_id", "").startswith("weather.")
-                                )
-                                if is_weather_domain:
-                                    temp_attr = weather_state.attributes.get("temperature") if getattr(weather_state, "attributes", None) else None
-                                    if temp_attr is not None:
-                                        w_unit = weather_state.attributes.get("temperature_unit") or weather_state.attributes.get("unit_of_measurement")
-                                        outdoor_temp = to_celsius(float(temp_attr), w_unit, self.hass)
-                                else:
-                                    w_unit = weather_state.attributes.get("unit_of_measurement") if getattr(weather_state, "attributes", None) else None
-                                    outdoor_temp = to_celsius(float(weather_state.state), w_unit, self.hass)
+        return demand, control_mode, ff_demand, smart_stop_offset, None
 
-                                if outdoor_temp is not None:
-                                    curve_val = thermal_model.get_weather_multiplier(manual_base_curve=curve_val)
-                                    delta_t = effective_target - outdoor_temp
-                                    if delta_t > 0.0 and curve_val > 0.0:
-                                        ff_demand = delta_t * curve_val
-                                        ff_demand = min(40.0, ff_demand)
+    def _evaluate_cool_demand(
+        self,
+        entity_id: str,
+        current_temp: float,
+        target_temp: float,
+        window_open: bool,
+        zone_frost: bool,
+        diag: Any,
+    ) -> tuple[float, str, float | None]:
+        """Stage 1 (COOL): fault gates and hysteresis/PID cooling demand."""
+        is_faulty = diag.has_critical_sensor_fault(entity_id) if diag is not None else False
+        if is_faulty and zone_frost:
+            self._last_zone_telemetry[entity_id] = {
+                "control_mode": "frost_emergency",
+                "active_track": "heat",
+                "weather_ff": 0.0,
+                "smart_stop_offset": 0.0,
+                "window_open": window_open,
+            }
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
+            return 100.0, "frost_emergency", 100.0
+        if is_faulty:
+            _LOGGER.warning(
+                "Zone %s: Cooling demand forced to 0%% due to critical sensor fault/low battery",
+                entity_id,
+            )
+            self._smart_stop_bypass.discard(entity_id)
+            self._pids_heat[entity_id].clear_samples()
+            self._pids_cool[entity_id].clear_samples()
+            tm = self._thermal_models[entity_id]
+            tm._is_heating = False
+            tm._is_cooling_active = False
+            tm._shutdown_time = None
+            ct = self._autotuners_cool[entity_id]
+            if ct.state != ct.STATE_COMPLETED:
+                ct.state = ct.STATE_IDLE
+            self._last_zone_telemetry[entity_id] = {
+                "control_mode": "sensor_fault",
+                "active_track": "cool",
+                "weather_ff": 0.0,
+                "smart_stop_offset": 0.0,
+                "window_open": window_open,
+            }
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0, "sensor_fault", 0.0
 
-                                        overheat = current_temp - effective_target
-                                        if overheat >= 0:
-                                            ff_demand = 0.0
-                                        elif overheat > -0.5:
-                                            ff_factor = max(0.0, -overheat / 0.5)
-                                            ff_demand *= ff_factor
+        target = target_temp
+        c = self.coordinator
+        if (
+            getattr(c, "enable_heat_pump", False) is True
+            and getattr(c, "heat_pump_cooling", False) is True
+        ):
+            target -= self._get_solar_offset()
 
-                                        demand = min(100.0, max(0.0, demand + ff_demand))
-                            except (ValueError, TypeError):
-                                pass
-
-        elif hvac_mode == HVAC_MODE_COOL:
-            is_faulty = diag.has_critical_sensor_fault(entity_id) if diag is not None else False
-            if is_faulty and zone_frost:
-                self._last_zone_telemetry[entity_id] = {
-                    "control_mode": "frost_emergency",
-                    "active_track": "heat",
-                    "weather_ff": 0.0,
-                    "smart_stop_offset": 0.0,
-                    "window_open": window_open,
-                }
-                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
-                return 100.0
-            if is_faulty:
-                _LOGGER.warning(
-                    "Zone %s: Cooling demand forced to 0%% due to critical sensor fault/low battery",
-                    entity_id,
-                )
-                self._smart_stop_bypass.discard(entity_id)
-                self._pids_heat[entity_id].clear_samples()
-                self._pids_cool[entity_id].clear_samples()
-                tm = self._thermal_models[entity_id]
-                tm._is_heating = False
-                tm._is_cooling_active = False
-                tm._shutdown_time = None
-                ct = self._autotuners_cool[entity_id]
-                if ct.state != ct.STATE_COMPLETED:
-                    ct.state = ct.STATE_IDLE
-                self._last_zone_telemetry[entity_id] = {
-                    "control_mode": "sensor_fault",
-                    "active_track": "cool",
-                    "weather_ff": 0.0,
-                    "smart_stop_offset": 0.0,
-                    "window_open": window_open,
-                }
-                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
-                return 0.0
-
-            target = target_temp
-            c = self.coordinator
-            if (
-                getattr(c, "enable_heat_pump", False) is True
-                and getattr(c, "heat_pump_cooling", False) is True
-            ):
-                target -= self._get_solar_offset()
-
-            effective_target = target
-            tuner = self._autotuners_cool[entity_id]
-
-            if tuner.state != tuner.STATE_COMPLETED and not getattr(tuner, "manual_overrides", None):
-                control_mode = "hysteresis"
-                # Hysteresis Cooling Fallback Mode (Learning phase)
-                tolerance = 0.3
-                current_demand = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
-                if current_temp >= effective_target + tolerance:
-                    demand = 100.0
-                elif current_temp <= effective_target:
-                    demand = 0.0
-                else:
-                    demand = current_demand
+        effective_target = target
+        tuner = self._autotuners_cool[entity_id]
+        if tuner.state != tuner.STATE_COMPLETED and not getattr(tuner, "manual_overrides", None):
+            control_mode = "hysteresis"
+            tolerance = 0.3
+            current_demand = self.coordinator.demand_aggregator.get_zone_demand(entity_id)
+            if current_temp >= effective_target + tolerance:
+                demand = 100.0
+            elif current_temp <= effective_target:
+                demand = 0.0
             else:
-                control_mode = "smart_pid"
-                # Smart PID Cooling Mode
-                demand = self._pids_cool[entity_id].calc(current_temp, effective_target)
+                demand = current_demand
+        else:
+            control_mode = "smart_pid"
+            demand = self._pids_cool[entity_id].calc(current_temp, effective_target)
+        return demand, control_mode, None
 
-        # Evaluate and update secondary room split unit
-        split_mgr = getattr(self.coordinator, 'split_manager', None)
+    async def _async_apply_post_demand_gates(
+        self,
+        entity_id: str,
+        demand: float,
+        current_temp: float,
+        target_temp: float,
+        hvac_mode: str,
+        zone_frost: bool,
+    ) -> tuple[float, float, Any]:
+        """Stage 2: room split coordination, electric-only priority, and cross-mode/cooling guards."""
+        split_mgr = getattr(self.coordinator, "split_manager", None)
         if split_mgr is not None and split_mgr.has_split(entity_id) is True:
-            energy_mgr = getattr(self.coordinator, 'energy_manager', None)
+            energy_mgr = getattr(self.coordinator, "energy_manager", None)
             solar_surplus = False
             if energy_mgr is not None:
-                surplus_fn = getattr(energy_mgr, 'is_solar_surplus', None)
+                surplus_fn = getattr(energy_mgr, "is_solar_surplus", None)
                 solar_surplus = bool(surplus_fn()) if callable(surplus_fn) else (surplus_fn is True)
 
             try:
@@ -1007,34 +778,30 @@ class ZoneController:
             except AttributeError:
                 pass
 
-            # Decouple hydronic demand if split is carrying the load in solar/electric mode
             try:
                 if split_mgr.should_suppress_hydronic_demand(entity_id) is True:
                     demand = 0.0
                     _LOGGER.debug(
-                        '[%s] Hydronic demand suppressed to 0.0%% (split is actively conditioning zone)',
+                        "[%s] Hydronic demand suppressed to 0.0%% (split is actively conditioning zone)",
                         entity_id,
                     )
             except AttributeError:
                 pass
 
-        # Electric Only priority: blocks hydronic demand only if NO central heat pump exists
         if hvac_mode == HVAC_MODE_HEAT:
-            energy_mgr = getattr(self.coordinator, 'energy_manager', None)
+            energy_mgr = getattr(self.coordinator, "energy_manager", None)
             if energy_mgr is not None:
                 try:
                     if energy_mgr.get_heat_source_priority() == SOURCE_PRIORITY_ELECTRIC_ONLY:
                         if not bool(getattr(self.coordinator, "enable_heat_pump", False)):
                             demand = 0.0
                             _LOGGER.debug(
-                                '[%s] Hydronic boiler demand forced to 0.0%% (Heat source priority is electric_only and no central heat pump)',
+                                "[%s] Hydronic boiler demand forced to 0.0%% (Heat source priority is electric_only and no central heat pump)",
                                 entity_id,
                             )
                 except AttributeError:
                     pass
 
-        # Cross-mode & cooling validation: prevent cooling zones from driving central gas/heat
-        # and prevent radiator zones (equipped with Split AC) from driving central HP cooling
         master_mode_raw = getattr(self.coordinator, "master_hvac_mode", None)
         master_mode_str = master_mode_raw.lower() if isinstance(master_mode_raw, str) else None
 
@@ -1060,30 +827,28 @@ class ZoneController:
             ):
                 demand = 0.0
 
-        if zone_frost:
-            demand = 100.0
-            control_mode = "frost_emergency"
-            active_track = "heat"
+        return demand, raw_zone_demand, split_mgr
 
-        self._last_zone_telemetry[entity_id] = {
-            "control_mode": control_mode,
-            "active_track": active_track,
-            "weather_ff": round(float(ff_demand), 2),
-            "smart_stop_offset": smart_stop_offset,
-            "window_open": window_open,
-        }
-        self.coordinator.demand_aggregator.set_zone_demand(entity_id, demand)
-
-        # Learning update for the active seasonal track (initial + continuous weekly EMA)
+    async def _async_update_learning_and_thermal(
+        self,
+        entity_id: str,
+        current_temp: float,
+        demand: float,
+        raw_zone_demand: float,
+        hvac_mode: str,
+        zone_mode: str,
+        window_open: bool,
+        zone_frost: bool,
+        split_mgr: Any,
+    ) -> None:
+        """Stage 3: autotuner learning, ThermalObserver update, inertia overshoot, and persistence."""
         thermal_model = self._thermal_models[entity_id]
         split_active_now = False
         if split_mgr is not None and split_mgr.has_split(entity_id) is True:
             sp_act = split_mgr.is_split_active(entity_id)
-            if isinstance(sp_act, bool):
-                split_active_now = sp_act
-            else:
-                split_active_now = raw_zone_demand > 0.0
+            split_active_now = sp_act if isinstance(sp_act, bool) else (raw_zone_demand > 0.0)
         effective_conditioning = (demand > 0) or split_active_now
+
         if hvac_mode in (HVAC_MODE_HEAT, HVAC_MODE_COOL) and (zone_mode != ZONE_MODE_BYPASS or zone_frost):
             track_mode = "cool" if hvac_mode == HVAC_MODE_COOL else "heat"
             tuner = self._autotuners_cool[entity_id] if track_mode == "cool" else self._autotuners_heat[entity_id]
@@ -1125,21 +890,21 @@ class ZoneController:
                     _LOGGER.info(
                         "%s Autotuning completed for %s! Smart PID activated. Kp=%.1f, Ki=%.4f, Kd=%.1f",
                         "Cooling" if track_mode == "cool" else "Heating",
-                        entity_id, tuner.kp, tuner.ki, tuner.kd,
+                        entity_id,
+                        tuner.kp,
+                        tuner.ki,
+                        tuner.kd,
                     )
-            if (
-                len(tuner.completed_cycles) > prev_cycles
-                or just_completed
-                or tuner.needs_save
-            ):
+            if len(tuner.completed_cycles) > prev_cycles or just_completed or tuner.needs_save:
                 if not just_completed and len(tuner.completed_cycles) > prev_cycles:
                     _LOGGER.info(
                         "%s Autotuning cycle %d/%d recorded for %s. Saving progress.",
                         "Cooling" if track_mode == "cool" else "Heating",
-                        len(tuner.completed_cycles), tuner.required_cycles, entity_id,
+                        len(tuner.completed_cycles),
+                        tuner.required_cycles,
+                        entity_id,
                     )
                 await self.async_save_autotuner_states()
-
         else:
             any_saved = False
             for t in (self._autotuners_heat[entity_id], self._autotuners_cool[entity_id]):
@@ -1164,7 +929,6 @@ class ZoneController:
             if any_saved:
                 await self.async_save_autotuner_states()
 
-        # Feed Thermal Observer (supports heating, active cooling, open-window guard, and Newton k_loss)
         outdoor_for_thermal = self._get_outdoor_temp() if not effective_conditioning else None
         thermal_model.update(
             current_temp,
@@ -1190,6 +954,142 @@ class ZoneController:
 
         if getattr(self.coordinator, "storage", None) is not None:
             self.coordinator.debounced_save_thermal_states(self._thermal_models)
+
+    async def async_update_zone(self, entity_id: str, new_state: Any) -> float:
+        """Calculate and update PID demand, autotuner and thermal model for a zone in HEAT or COOL mode."""
+        entity_id = self._resolve_zone_id(entity_id)
+        zone_conf = find_zone_config(self.zones, entity_id)
+        if zone_conf is not None and is_diagnostic_zone(zone_conf):
+            self.update_diagnostic_zone(entity_id)
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0
+
+        diag = getattr(self.coordinator, "plant_diagnostics", None)
+        frost_mgr = getattr(self.coordinator, "frost_manager", None)
+        zone_frost = bool(
+            frost_mgr is not None
+            and callable(getattr(frost_mgr, "is_zone_in_frost_emergency", None))
+            and frost_mgr.is_zone_in_frost_emergency(entity_id) is True
+        )
+        anti_seize_mgr = getattr(self.coordinator, "anti_seize_manager", None)
+        zone_anti_seize = bool(anti_seize_mgr is not None and getattr(anti_seize_mgr, "is_running", False) is True)
+
+        def _handle_invalid_temp() -> float:
+            if zone_frost:
+                self._last_zone_telemetry[entity_id] = {
+                    "control_mode": "frost_emergency",
+                    "active_track": "heat",
+                    "weather_ff": 0.0,
+                    "smart_stop_offset": 0.0,
+                    "window_open": self._is_zone_window_open(entity_id),
+                }
+                self.coordinator.demand_aggregator.set_zone_demand(entity_id, 100.0)
+                return 100.0
+            if zone_anti_seize:
+                return self.coordinator.demand_aggregator.get_zone_demand(entity_id)
+            self.coordinator.demand_aggregator.set_zone_demand(entity_id, 0.0)
+            return 0.0
+
+        attrs = getattr(new_state, "attributes", None) or {}
+        is_map = isinstance(attrs, Mapping)
+        current_temp = attrs.get("current_temperature") if is_map else None
+        target_temp = attrs.get("temperature") if is_map else None
+        st_unit = (attrs.get("temperature_unit") or attrs.get("unit_of_measurement")) if is_map else None
+
+        if current_temp is None or target_temp is None:
+            return _handle_invalid_temp()
+        try:
+            current_temp = to_celsius(float(current_temp), st_unit, self.hass)
+            target_temp = to_celsius(float(target_temp), st_unit, self.hass)
+        except (ValueError, TypeError):
+            return _handle_invalid_temp()
+        if not math.isfinite(current_temp) or not math.isfinite(target_temp):
+            return _handle_invalid_temp()
+
+        if entity_id not in self._thermal_models or entity_id not in self._pids_heat:
+            _LOGGER.warning(
+                "Unknown zone entity '%s' not registered in thermal models or PIDs. Unable to calculate demand.",
+                entity_id,
+            )
+            return 0.0
+
+        if check_sensor_freshness(
+            self.hass,
+            self.coordinator,
+            self.zones,
+            entity_id,
+            current_temp,
+            new_state,
+            self._last_seen_temps,
+            self._last_sensor_reports,
+        ):
+            self._pids_heat[entity_id].update_sensor_timestamp()
+            self._pids_cool[entity_id].update_sensor_timestamp()
+
+        hvac_mode = new_state.state
+        zone_mode = self.coordinator.zone_manager.get_zone_mode(entity_id)
+        window_open = self._is_zone_window_open(entity_id)
+        active_track = "cool" if hvac_mode == HVAC_MODE_COOL else "heat"
+        control_mode = (
+            "bypass"
+            if zone_mode == ZONE_MODE_BYPASS
+            else ("off" if hvac_mode not in (HVAC_MODE_HEAT, HVAC_MODE_COOL) else "hysteresis")
+        )
+        ff_demand = 0.0
+        smart_stop_offset = 0.0
+        demand = 0.0
+
+        if (zone_mode == ZONE_MODE_BYPASS and not zone_frost and not zone_anti_seize) or hvac_mode not in (
+            HVAC_MODE_HEAT,
+            HVAC_MODE_COOL,
+        ):
+            self._smart_stop_bypass.discard(entity_id)
+            self._post_dhw_target_check.discard(entity_id)
+            self._pids_heat[entity_id].clear_samples()
+            self._pids_cool[entity_id].clear_samples()
+            demand = 0.0
+        elif hvac_mode == HVAC_MODE_HEAT:
+            demand, control_mode, ff_demand, smart_stop_offset, early = await self._async_evaluate_heat_demand(
+                entity_id, current_temp, target_temp, hvac_mode, window_open, zone_frost, diag
+            )
+            if early is not None:
+                return early
+        elif hvac_mode == HVAC_MODE_COOL:
+            demand, control_mode, early = self._evaluate_cool_demand(
+                entity_id, current_temp, target_temp, window_open, zone_frost, diag
+            )
+            if early is not None:
+                return early
+
+        demand, raw_zone_demand, split_mgr = await self._async_apply_post_demand_gates(
+            entity_id, demand, current_temp, target_temp, hvac_mode, zone_frost
+        )
+
+        if zone_frost:
+            demand = 100.0
+            control_mode = "frost_emergency"
+            active_track = "heat"
+
+        self._last_zone_telemetry[entity_id] = {
+            "control_mode": control_mode,
+            "active_track": active_track,
+            "weather_ff": round(float(ff_demand), 2),
+            "smart_stop_offset": smart_stop_offset,
+            "window_open": window_open,
+        }
+        self.coordinator.demand_aggregator.set_zone_demand(entity_id, demand)
+
+        await self._async_update_learning_and_thermal(
+            entity_id,
+            current_temp,
+            demand,
+            raw_zone_demand,
+            hvac_mode,
+            zone_mode,
+            window_open,
+            zone_frost,
+            split_mgr,
+        )
 
         active_tuner = self._autotuners_cool[entity_id] if hvac_mode == HVAC_MODE_COOL else self._autotuners_heat[entity_id]
         _LOGGER.debug(
