@@ -21,6 +21,7 @@ from custom_components.multizone_thermostat.boiler.circulator_controller import 
 from custom_components.multizone_thermostat.boiler.heat_pump_backend import CentralHeatPumpBackend
 from custom_components.multizone_thermostat.boiler.mixing_valve_controller import (
     MixingValveConfig,
+    MixingValveManager,
     MixingValveRuntimeState,
 )
 from custom_components.multizone_thermostat.boiler.plant_orchestrator import PlantOrchestrator
@@ -353,3 +354,135 @@ def test_sync_manager_frost_vs_anti_seize_helper() -> None:
     sm = ZoneSyncManager(_FakeHass(), coord, "Living", "climate.living", [], [], {})
     assert sm._is_frost_emergency_override() is False
     assert sm._is_safety_open_override() is True
+
+
+@pytest.mark.asyncio
+async def test_mixer_frozen_latch_survives_idle_demand_drop() -> None:
+    hass = _FakeHass()
+    hass.set_state("number.valve", "0.0", {"min": 0, "max": 100, "step": 1})
+    hass.set_state("sensor.supply", "27.5", {"unit_of_measurement": "°C"})
+    zone = {
+        CONF_ZONE_NAME: "Floor",
+        "climate_id": "climate.multizone_thermostat_floor",
+        "emitter_type": EMITTER_TYPE_UNDERFLOOR,
+        "mixing_valve_id": "m1",
+    }
+    coord = SimpleNamespace(
+        zones=[zone],
+        get_zone_mode=lambda z: "primary",
+        resolve_zone_id=lambda z: z,
+    )
+    mgr = MixingValveManager(
+        hass,
+        coord,
+        [
+            {
+                "id": "m1",
+                "name": "UFH",
+                "mixer_type": MIXER_TYPE_DIRECT_0_10V,
+                "valve_entity": "number.valve",
+                "supply_temp_sensor": "sensor.supply",
+                "emitter_type": EMITTER_TYPE_UNDERFLOOR,
+                "min_flow_temp": 25.0,
+                "max_flow_temp": 38.0,
+            }
+        ],
+    )
+    st = mgr.get_state("m1")
+    st._frozen_tripped = True
+    st._frozen_ref_temp = 27.5
+    st.safety_state = "sensor_fault"
+    st.status_reason = "FAULT - Frozen/detached supply sensor suspected"
+
+    await mgr.async_update_all({"climate.multizone_thermostat_floor": 0.0}, now_mono=100.0)
+    assert st._frozen_tripped is True
+    assert st._frozen_ref_temp == 27.5
+    assert st.safety_state == "sensor_fault"
+
+
+@pytest.mark.asyncio
+async def test_mixer_emergency_trip_survives_supply_unavailable() -> None:
+    hass = _FakeHass()
+    hass.set_state("number.valve", "0.0", {"min": 0, "max": 100, "step": 1})
+    hass.set_state("sensor.supply", "unavailable")
+    zone = {
+        CONF_ZONE_NAME: "Floor",
+        "climate_id": "climate.multizone_thermostat_floor",
+        "emitter_type": EMITTER_TYPE_UNDERFLOOR,
+        "mixing_valve_id": "m1",
+    }
+    coord = SimpleNamespace(
+        zones=[zone],
+        get_zone_mode=lambda z: "primary",
+        resolve_zone_id=lambda z: z,
+    )
+    mgr = MixingValveManager(
+        hass,
+        coord,
+        [
+            {
+                "id": "m1",
+                "name": "UFH",
+                "mixer_type": MIXER_TYPE_DIRECT_0_10V,
+                "valve_entity": "number.valve",
+                "supply_temp_sensor": "sensor.supply",
+                "emitter_type": EMITTER_TYPE_UNDERFLOOR,
+                "min_flow_temp": 25.0,
+                "max_flow_temp": 38.0,
+            }
+        ],
+    )
+    st = mgr.get_state("m1")
+    st.safety_state = "emergency_trip"
+    st.status_reason = "Overtemp trip"
+
+    await mgr.async_update_all({"climate.multizone_thermostat_floor": 80.0}, now_mono=100.0)
+    assert st.safety_state == "emergency_trip"
+
+    # Sensor returns still hot -> remains emergency_trip
+    hass.set_state("sensor.supply", "42.0", {"unit_of_measurement": "°C"})
+    await mgr.async_update_all({"climate.multizone_thermostat_floor": 80.0}, now_mono=120.0)
+    assert st.safety_state == "emergency_trip"
+
+
+@pytest.mark.asyncio
+async def test_mixer_sensor_fault_no_redundant_writes_and_skips_antiseize() -> None:
+    hass = _FakeHass()
+    hass.set_state("number.valve", "0.0", {"min": 0, "max": 100, "step": 1})
+    hass.set_state("sensor.supply", "unavailable")
+    zone = {
+        CONF_ZONE_NAME: "Floor",
+        "climate_id": "climate.multizone_thermostat_floor",
+        "emitter_type": EMITTER_TYPE_UNDERFLOOR,
+        "mixing_valve_id": "m1",
+    }
+    coord = SimpleNamespace(
+        zones=[zone],
+        get_zone_mode=lambda z: "primary",
+        resolve_zone_id=lambda z: z,
+    )
+    mgr = MixingValveManager(
+        hass,
+        coord,
+        [
+            {
+                "id": "m1",
+                "name": "UFH",
+                "mixer_type": MIXER_TYPE_DIRECT_0_10V,
+                "valve_entity": "number.valve",
+                "supply_temp_sensor": "sensor.supply",
+                "emitter_type": EMITTER_TYPE_UNDERFLOOR,
+                "min_flow_temp": 25.0,
+                "max_flow_temp": 38.0,
+            }
+        ],
+    )
+    st = mgr.get_state("m1")
+    st.safety_state = "sensor_fault"
+    st._last_sent_valve_pct = 0.0
+
+    await mgr.async_update_all({"climate.multizone_thermostat_floor": 50.0}, now_mono=100.0)
+    assert [c for c in hass.calls if c[0] == "number"] == []
+
+    await mgr.async_exercise_anti_seize(duration_s=0.01)
+    assert [c for c in hass.calls if c[0] == "number"] == []

@@ -568,6 +568,15 @@ class MixingValveManager:
             await self._apply_safety_action(cfg, state, action, now, circulator_manager)
             return
 
+        # 5b. Preserve latched frozen-sensor fault before idle cleanup can clear _frozen_ref_temp
+        if state._frozen_tripped:
+            action = evaluate_frozen_sensor_guard(
+                cfg, state, supply_c, cfg.min_flow_temp, eff_demand, linked_pump_running, bool(linked_cids), now
+            )
+            if action.halted:
+                await self._apply_safety_action(cfg, state, action, now, circulator_manager)
+                return
+
         # 6. Idle / overrun recirculation
         if eff_demand <= 0.0:
             state.required_primary_flow_temp = None
@@ -583,7 +592,7 @@ class MixingValveManager:
             )
             await self._send_local_setpoint(cfg, state, cfg.min_flow_temp, now, force=linked_pump_overrun)
             await self._send_direct_valve_position(
-                cfg, state, 0.0, force=(state._last_sent_valve_pct != 0.0 or linked_pump_overrun)
+                cfg, state, 0.0, force=(state._last_sent_valve_pct != 0.0)
             )
             return
 

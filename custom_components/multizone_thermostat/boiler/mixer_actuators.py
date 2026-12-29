@@ -20,6 +20,7 @@ from ..const import (
     get_state_temp_unit,
 )
 from ..utils import quantize_number_value
+from .mixer_safety import BLOCKING_SAFETY_STATES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -208,8 +209,9 @@ async def async_emergency_close_all(
         state.required_primary_flow_temp = None
         state.target_flow_temp = cfg.min_flow_temp
         state.soft_start_cap = None
-        state._frozen_start_mono = None
-        state._frozen_ref_temp = None
+        if not state._frozen_tripped:
+            state._frozen_start_mono = None
+            state._frozen_ref_temp = None
         state._pi_integral = 0.0
         if cfg.mixer_type == MIXER_TYPE_LOCAL_CONTROLLER:
             await async_send_local_setpoint(hass, cfg, state, cfg.min_flow_temp, eff_now, force=True)
@@ -233,7 +235,7 @@ async def async_exercise_anti_seize(
             if cfg.mixer_type != MIXER_TYPE_DIRECT_0_10V or not cfg.valve_entity:
                 continue
             state = states[mid]
-            if state.safety_state in ("manual_lockout", "inversion_fault", "emergency_trip"):
+            if state.safety_state in BLOCKING_SAFETY_STATES:
                 continue
             st = hass_states.get(cfg.valve_entity) if hass_states is not None else None
             if st is None or str(getattr(st, "state", "")).lower() in ("unavailable", "unknown", "none", ""):

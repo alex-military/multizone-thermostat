@@ -133,20 +133,26 @@ def evaluate_sensor_watchdog(
             or linked_pump_running
             or cfg.mixer_type in (MIXER_TYPE_LOCAL_CONTROLLER, MIXER_TYPE_DIRECT_0_10V)
         ):
-            state.safety_state = "sensor_fault"
+            was_emergency = state.safety_state == "emergency_trip"
+            was_fault = state.safety_state == "sensor_fault"
+            state.safety_state = "emergency_trip" if was_emergency else "sensor_fault"
             state.is_anomaly = True
             state.required_primary_flow_temp = None
             state.target_flow_temp = cfg.min_flow_temp
             state._pi_integral = 0.0
-            state.status_reason = f"FAULT - {sensor_err}"
+            state.status_reason = (
+                f"EMERGENCY_TRIP - Sensor fault ({sensor_err})"
+                if was_emergency
+                else f"FAULT - {sensor_err}"
+            )
             stop_reason = sensor_err if (is_ufh or cfg.mixer_type != MIXER_TYPE_MECHANICAL) else None
             return SafetyAction(
                 halted=True,
                 stop_pumps_reason=stop_reason,
                 local_setpoint_c=cfg.min_flow_temp,
-                force_local=True,
+                force_local=(not was_fault and not was_emergency),
                 direct_valve_pct=0.0,
-                force_direct=True,
+                force_direct=(state._last_sent_valve_pct != 0.0),
                 notify_tag="sensor_fault",
                 notify_message=(
                     f"Supply sensor error on mixer `{cfg.name}`: {sensor_err}. "
@@ -175,6 +181,7 @@ def evaluate_condensation_guard(
 ) -> SafetyAction:
     """Enforce condensation lockout during COOL mode."""
     if hvac_mode == HVAC_MODE_COOL and mid in cond_blocked:
+        was_locked = state.safety_state == "condensation_lockout"
         state.safety_state = "condensation_lockout"
         state.is_anomaly = True
         state.required_primary_flow_temp = None
@@ -186,9 +193,9 @@ def evaluate_condensation_guard(
             halted=True,
             stop_pumps_reason="Condensation risk lockout",
             local_setpoint_c=cool_safe,
-            force_local=True,
+            force_local=(not was_locked),
             direct_valve_pct=0.0,
-            force_direct=True,
+            force_direct=(state._last_sent_valve_pct != 0.0),
         )
     if state.safety_state == "condensation_lockout" and (
         hvac_mode != HVAC_MODE_COOL or mid not in cond_blocked
