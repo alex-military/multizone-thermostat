@@ -138,25 +138,6 @@ from ..const import (
     CONF_MIXING_VALVES,
     CONF_DEHUMIDIFIER_ENTITY,
     CONF_CONDENSATION_SENSOR,
-    CONF_ZONE_CIRCULATOR_ID,
-    CONF_ZONE_MIXING_VALVE_ID,
-    CONF_CIRCULATOR_NAME,
-    CONF_CIRCULATOR_TYPE,
-    CONF_CIRCULATOR_ENTITY,
-    CIRCULATOR_TYPE_ON_OFF,
-    CONF_MIXER_NAME,
-    CONF_MIXER_TYPE,
-    CONF_MIXER_EMITTER_TYPE,
-    CONF_MIXER_MIN_FLOW_TEMP,
-    CONF_MIXER_MAX_FLOW_TEMP,
-    CONF_MIXER_SETPOINT_ENTITY,
-    CONF_MIXER_VALVE_ENTITY,
-    CONF_MIXER_SUPPLY_SENSOR,
-    CONF_MIXER_HARDWARE_SAFETY_ACK,
-    DEFAULT_MIXER_MIN_FLOW_C,
-    DEFAULT_MIXER_UFH_MAX_FLOW_C,
-    EMITTER_TYPE_UNDERFLOOR,
-    MIXER_TYPE_MECHANICAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -168,8 +149,6 @@ from .validators import (
     validate_plants_selection,
     validate_heat_pump_temps,
     validate_heat_pump_cool_temps,
-    validate_circulator_input,
-    validate_mixer_input,
 )
 from ..plant_diagnostics.anomalies import find_suggested_dhw_sensor
 from .schemas import *
@@ -181,17 +160,13 @@ from .helpers import (
     _remove_entity_from_registry,
     flatten_zone_user_input,
     flatten_opentherm_user_input,
-    flatten_circulator_user_input,
-    flatten_mixer_user_input,
-    flatten_hydraulics_prompt_input,
-    build_circulator_dict,
-    build_mixer_dict,
     parse_trv_calibration_input,
 )
+from .hydraulics_flow import HydraulicsConfigFlowMixin
 from .options_flow import MultizoneOptionsFlow
 
 
-class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class MultizoneConfigFlow(config_entries.ConfigFlow, HydraulicsConfigFlowMixin, domain=DOMAIN):
     """Handle a config flow for Multizone Thermostat."""
 
     VERSION = 2
@@ -667,135 +642,6 @@ class MultizoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="energy_management",
             data_schema=schema,
-        )
-
-    async def async_step_hydraulics(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Step: Optional external circulators, mixing valves & dew-point watchdog (Phase 12)."""
-        if user_input is not None:
-            flat = flatten_hydraulics_prompt_input(user_input)
-            self._want_circulators = bool(flat.get("has_external_circulators", False))
-            self._want_mixers = bool(flat.get("has_mixing_valves", False))
-            dehum = flat.get(CONF_DEHUMIDIFIER_ENTITY)
-            self._dehumidifier_entity = dehum if (dehum and dehum != "none") else None
-            cond = flat.get(CONF_CONDENSATION_SENSOR)
-            self._condensation_sensor = cond if (cond and cond != "none") else None
-            if self._want_circulators:
-                return await self.async_step_add_circulator()
-            if self._want_mixers:
-                return await self.async_step_add_mixer()
-            return await self.async_step_confirm()
-
-        return self.async_show_form(
-            step_id="hydraulics",
-            data_schema=get_hydraulics_prompt_schema(
-                has_circulators=self._want_circulators,
-                has_mixers=self._want_mixers,
-                dehumidifier_entity=self._dehumidifier_entity,
-                condensation_sensor=self._condensation_sensor,
-            ),
-        )
-
-    async def async_step_add_circulator(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Step: Add an external circulator pump."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            flat = flatten_circulator_user_input(user_input)
-            existing_names = [str(c.get(CONF_CIRCULATOR_NAME) or "") for c in self._circulators]
-            errors.update(
-                validate_circulator_input(
-                    str(flat.get(CONF_CIRCULATOR_NAME) or ""),
-                    flat.get(CONF_CIRCULATOR_ENTITY),
-                    existing_names,
-                    str(flat.get(CONF_CIRCULATOR_TYPE) or CIRCULATOR_TYPE_ON_OFF),
-                )
-            )
-            if not errors:
-                self._circulators.append(build_circulator_dict(flat))
-                if flat.get("add_another", False):
-                    return await self.async_step_add_circulator()
-                if self._want_mixers:
-                    return await self.async_step_add_mixer()
-                return await self.async_step_assign_zone_hydraulics()
-
-        return self.async_show_form(
-            step_id="add_circulator",
-            data_schema=get_circulator_schema(include_add_another=True),
-            errors=errors,
-            description_placeholders={"count": str(len(self._circulators) + 1)},
-        )
-
-    async def async_step_add_mixer(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Step: Add a mixing valve circuit."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            flat = flatten_mixer_user_input(user_input)
-            existing_names = [str(m.get(CONF_MIXER_NAME) or "") for m in self._mixing_valves]
-            errors.update(
-                validate_mixer_input(
-                    str(flat.get(CONF_MIXER_NAME) or ""),
-                    str(flat.get(CONF_MIXER_TYPE) or MIXER_TYPE_MECHANICAL),
-                    existing_names,
-                    float(flat.get(CONF_MIXER_MIN_FLOW_TEMP, DEFAULT_MIXER_MIN_FLOW_C)),
-                    float(flat.get(CONF_MIXER_MAX_FLOW_TEMP, DEFAULT_MIXER_UFH_MAX_FLOW_C)),
-                    str(flat.get(CONF_MIXER_EMITTER_TYPE) or EMITTER_TYPE_UNDERFLOOR),
-                    setpoint_entity=flat.get(CONF_MIXER_SETPOINT_ENTITY),
-                    hardware_safety_ack=bool(flat.get(CONF_MIXER_HARDWARE_SAFETY_ACK, False)),
-                    valve_entity=flat.get(CONF_MIXER_VALVE_ENTITY),
-                    supply_temp_sensor=flat.get(CONF_MIXER_SUPPLY_SENSOR),
-                )
-            )
-            if not errors:
-                self._mixing_valves.append(build_mixer_dict(flat))
-                if flat.get("add_another", False):
-                    return await self.async_step_add_mixer()
-                return await self.async_step_assign_zone_hydraulics()
-
-        return self.async_show_form(
-            step_id="add_mixer",
-            data_schema=get_mixer_schema(include_add_another=True),
-            errors=errors,
-            description_placeholders={"count": str(len(self._mixing_valves) + 1)},
-        )
-
-    async def async_step_assign_zone_hydraulics(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Step: Assign configured circulators and mixing valves to zones."""
-        if not self._circulators and not self._mixing_valves:
-            return await self.async_step_confirm()
-
-        if user_input is not None:
-            for i, z in enumerate(self._zones):
-                if self._circulators:
-                    val_c = user_input.get(f"zone_circ_{i}")
-                    if val_c and val_c != "none":
-                        z[CONF_ZONE_CIRCULATOR_ID] = val_c
-                    else:
-                        z.pop(CONF_ZONE_CIRCULATOR_ID, None)
-                if self._mixing_valves:
-                    val_m = user_input.get(f"zone_mixer_{i}")
-                    if val_m and val_m != "none":
-                        z[CONF_ZONE_MIXING_VALVE_ID] = val_m
-                    else:
-                        z.pop(CONF_ZONE_MIXING_VALVE_ID, None)
-            return await self.async_step_confirm()
-
-        return self.async_show_form(
-            step_id="assign_zone_hydraulics",
-            data_schema=get_assign_zone_hydraulics_schema(
-                self._zones, self._circulators, self._mixing_valves
-            ),
-            description_placeholders={
-                "zones_list": ", ".join(
-                    f"{i}: {z.get(CONF_ZONE_NAME, 'Zone')}" for i, z in enumerate(self._zones)
-                )
-            },
         )
 
     async def async_step_confirm(
