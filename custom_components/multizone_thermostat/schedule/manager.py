@@ -58,6 +58,7 @@ class ScheduleProfileManager:
         self.schedule_overrides: dict[str, float] = {}
         self.smart_start_info: dict[str, dict[str, Any]] = {}
         self._active_smart_starts: dict[str, dict[str, Any]] = {}
+        self._scheduler_synced_preset: str | None = None
         self._slot_engine = ScheduleSlotEngine(
             resolve_preset_temp_fn=self._resolve_preset_temp,
             as_local_fn=self._as_local,
@@ -142,6 +143,14 @@ class ScheduleProfileManager:
     def smart_return(self, val: dict[str, Any] | None) -> None:
         self._storage.smart_return = val
 
+    def clear_scheduler_synced_preset(self) -> None:
+        """Clear tracking of the global preset last synced by the weekly scheduler."""
+        self._scheduler_synced_preset = None
+
+    def is_preset_scheduler_synced(self, preset: str) -> bool:
+        """Return True if the given global preset was set by the weekly scheduler."""
+        return self.scheduler_enabled is True and self._scheduler_synced_preset == preset
+
     def _as_local(self, dt: datetime | None) -> datetime:
         """Convert datetime to configured local timezone."""
         if dt is None:
@@ -188,6 +197,7 @@ class ScheduleProfileManager:
             self.manual_overrides.clear()
             self.smart_start_info.clear()
             self._active_smart_starts.clear()
+            self._scheduler_synced_preset = None
             await self.async_save_to_storage()
             self._notify_climates()
         else:
@@ -608,6 +618,8 @@ class ScheduleProfileManager:
         # Check external priority presets before weekly slot evaluation
         zone_manager = getattr(self.coordinator, "zone_manager", None)
         cur_gp = getattr(zone_manager, "current_global_preset", None) if zone_manager else None
+        if cur_gp != self._scheduler_synced_preset:
+            self._scheduler_synced_preset = None
         routine_mgr = getattr(self.coordinator, "routine_manager", None)
         cal_mgr = getattr(self.coordinator, "calendar_manager", None)
         try:
@@ -623,13 +635,27 @@ class ScheduleProfileManager:
             and isinstance(last_presence, str)
             and routine_mgr._is_state_away(last_presence)
         )
-        external_away = is_geofence_away or (cur_gp == GLOBAL_PRESET_AWAY)
+        is_scheduler_synced_away = (
+            cur_gp == GLOBAL_PRESET_AWAY
+            and self._scheduler_synced_preset == GLOBAL_PRESET_AWAY
+        )
+        is_scheduler_synced_sleep = (
+            cur_gp == GLOBAL_PRESET_SLEEP
+            and self._scheduler_synced_preset == GLOBAL_PRESET_SLEEP
+        )
+        external_away = is_geofence_away or (
+            cur_gp == GLOBAL_PRESET_AWAY and not is_scheduler_synced_away
+        )
         auto_night_raw = (
             self.coordinator.get_persistent_data(KEY_AUTO_NIGHT_MODE, False)
             if hasattr(self.coordinator, "get_persistent_data")
             else False
         )
-        external_sleep = (cur_gp == GLOBAL_PRESET_SLEEP) and (auto_night_raw is True)
+        external_sleep = (
+            (cur_gp == GLOBAL_PRESET_SLEEP)
+            and (auto_night_raw is True)
+            and not is_scheduler_synced_sleep
+        )
         cal_active_preset = getattr(cal_mgr, "active_global_preset", None) if cal_mgr is not None else None
         has_cal_preset = isinstance(cal_active_preset, str) and bool(cal_active_preset)
         external_preset_active = external_away or external_sleep or has_cal_preset
@@ -817,9 +843,14 @@ class ScheduleProfileManager:
             )
             cur_gp_now = getattr(zone_manager, "current_global_preset", None)
             try:
-                if cur_gp_now != dominant_preset and cur_gp_now != GLOBAL_PRESET_AWAY:
+                if cur_gp_now != dominant_preset and (
+                    cur_gp_now != GLOBAL_PRESET_AWAY or is_scheduler_synced_away
+                ):
                     zone_manager.set_global_preset(dominant_preset)
+                    self._scheduler_synced_preset = dominant_preset
                     preset_synced = True
+                elif cur_gp_now == dominant_preset:
+                    self._scheduler_synced_preset = dominant_preset
             except AttributeError:
                 pass
 

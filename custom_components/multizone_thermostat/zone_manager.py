@@ -14,7 +14,10 @@ from .const import (
     CONF_ZONE_TRV_SYNC,
     ZONE_MODE_PRIMARY,
     ZONE_MODE_BYPASS,
+    GLOBAL_PRESET_AWAY,
     GLOBAL_PRESET_MANUAL,
+    GLOBAL_PRESET_SLEEP,
+    KEY_AUTO_NIGHT_MODE,
     make_zone_entity_id,
     KEY_PASSIVE_HEAT_PREFIX,
     CONF_ZONE_ALLOW_PASSIVE_HEAT,
@@ -306,6 +309,10 @@ class ZoneManager:
                     target_track_manual["manual"][cid]["target_temp"] = cur_temp
 
         self._current_global_preset = preset
+        sched_mgr_global = getattr(self.coordinator, "schedule_manager", None)
+        clear_synced = getattr(sched_mgr_global, "clear_scheduler_synced_preset", None)
+        if callable(clear_synced):
+            clear_synced()
         _LOGGER.debug("Global preset changed to '%s' (active track: %s)", preset, self.active_preset_track)
         
         # Notify the UI select entity if it's registered
@@ -341,8 +348,21 @@ class ZoneManager:
                 if sched_mgr and getattr(sched_mgr, "scheduler_enabled", False) is True:
                     if preset == "manual":
                         sched_mgr.record_manual_override(climate_id, t_val)
-                    elif hasattr(sched_mgr, "manual_overrides") and isinstance(sched_mgr.manual_overrides, dict):
-                        sched_mgr.manual_overrides.pop(climate_id, None)
+                    else:
+                        if hasattr(sched_mgr, "manual_overrides") and isinstance(sched_mgr.manual_overrides, dict):
+                            sched_mgr.manual_overrides.pop(climate_id, None)
+                        auto_night_active = (
+                            self.coordinator.get_persistent_data(KEY_AUTO_NIGHT_MODE, False) is True
+                            if hasattr(self.coordinator, "get_persistent_data")
+                            else False
+                        )
+                        if preset == GLOBAL_PRESET_AWAY or (preset == GLOBAL_PRESET_SLEEP and auto_night_active):
+                            if isinstance(getattr(sched_mgr, "schedule_overrides", None), dict):
+                                sched_mgr.schedule_overrides.pop(climate_id, None)
+                            if isinstance(getattr(sched_mgr, "_active_smart_starts", None), dict):
+                                sched_mgr._active_smart_starts.pop(climate_id, None)
+                            if isinstance(getattr(sched_mgr, "smart_start_info", None), dict):
+                                sched_mgr.smart_start_info.pop(climate_id, None)
                 apply_fn = getattr(climate_ent, "async_apply_internal_target", None) if climate_ent is not None else None
                 if inspect.iscoroutinefunction(apply_fn):
                     await apply_fn(t_val)

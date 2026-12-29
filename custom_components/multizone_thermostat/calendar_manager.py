@@ -69,6 +69,12 @@ class CalendarManager:
         self.current_event_overrides.pop(climate_id, None)
         self.smart_start_overrides.pop(climate_id, None)
 
+    def _is_scheduler_synced_away(self) -> bool:
+        """Return True when global AWAY was synced by the weekly scheduler rather than geofencing/user."""
+        sched_mgr = getattr(self.coordinator, "schedule_manager", None)
+        check_fn = getattr(sched_mgr, "is_preset_scheduler_synced", None)
+        return callable(check_fn) and check_fn(GLOBAL_PRESET_AWAY) is True
+
     def _get_thermal_model(self, climate_id: str):
         """Look up zone ThermalObserver from ZoneController or coordinator fallback."""
         climate_id = resolve_zone_id_safe(self.coordinator, climate_id)
@@ -190,6 +196,7 @@ class CalendarManager:
                 is_away_locked = (
                     self.coordinator.zone_manager.current_global_preset == GLOBAL_PRESET_AWAY
                     and self.active_global_preset is None
+                    and not self._is_scheduler_synced_away()
                 )
 
                 # Clear temporary overrides from previous events
@@ -273,7 +280,11 @@ class CalendarManager:
                 # If overlapping transition moved to an event without global preset, restore prior preset
                 if not saw_global_preset and self.active_global_preset is not None:
                     if self.pre_calendar_preset is not None and not is_away_locked:
-                        if self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY or self.active_global_preset == GLOBAL_PRESET_AWAY:
+                        if (
+                            self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY
+                            or self.active_global_preset == GLOBAL_PRESET_AWAY
+                            or self._is_scheduler_synced_away()
+                        ):
                             await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
                     self.active_global_preset = None
 
@@ -287,7 +298,11 @@ class CalendarManager:
                 self.mode_overrides.clear()
                 
                 if self.pre_calendar_preset is not None and self.active_global_preset is not None:
-                    if self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY or self.active_global_preset == GLOBAL_PRESET_AWAY:
+                    if (
+                        self.coordinator.zone_manager.current_global_preset != GLOBAL_PRESET_AWAY
+                        or self.active_global_preset == GLOBAL_PRESET_AWAY
+                        or self._is_scheduler_synced_away()
+                    ):
                         await self.coordinator.zone_manager.async_set_global_preset(self.pre_calendar_preset)
                 self.pre_calendar_preset = None
                 self.active_global_preset = None
@@ -311,6 +326,7 @@ class CalendarManager:
         is_away_geofence = (
             getattr(self.coordinator.zone_manager, "current_global_preset", None) == GLOBAL_PRESET_AWAY
             and self.active_global_preset is None
+            and not self._is_scheduler_synced_away()
         )
         for fut_event in future_events if not is_away_geofence else []:
             start_time = self._parse_event_datetime(fut_event.get("start"))
