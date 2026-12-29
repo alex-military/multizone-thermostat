@@ -238,16 +238,45 @@ class AntiSeizeManager:
                 _LOGGER.debug("Activating boiler for anti-seize...")
                 await self._turn_boiler_on()
 
-            # 4. Wait for duration
+            # 4. Wait for duration (and exercise external circulators / direct mixers safely when generator is OFF)
             anti_seize_duration = self.coordinator.get_persistent_data(KEY_ANTI_SEIZE_DURATION, 2)
             duration_seconds = anti_seize_duration * 60
-            _LOGGER.debug("Running anti-seize for %d seconds...", duration_seconds)
-            await asyncio.sleep(duration_seconds)
+            circ_mgr = getattr(self.coordinator, "circulator_manager", None)
+            has_circs = (
+                circ_mgr is not None
+                and getattr(circ_mgr, "has_circulators", False) is True
+                and inspect.iscoroutinefunction(getattr(circ_mgr, "async_exercise_anti_seize", None))
+            )
+            mixer_mgr = getattr(self.coordinator, "mixing_valve_manager", None)
+            has_mixers = (
+                mixer_mgr is not None
+                and getattr(mixer_mgr, "has_mixing_valves", False) is True
+                and inspect.iscoroutinefunction(getattr(mixer_mgr, "async_exercise_anti_seize", None))
+            )
+
+            async def _exercise_hydraulics(dur_s: float) -> None:
+                tasks = []
+                if has_circs:
+                    tasks.append(circ_mgr.async_exercise_anti_seize(dur_s))
+                if has_mixers:
+                    tasks.append(mixer_mgr.async_exercise_anti_seize(dur_s))
+                if tasks:
+                    await asyncio.gather(*tasks)
+
+            if (has_circs or has_mixers) and not anti_seize_boiler:
+                _LOGGER.debug("Exercising external hydraulics for anti-seize (generator OFF)...")
+                await _exercise_hydraulics(float(duration_seconds))
+            else:
+                _LOGGER.debug("Running anti-seize for %d seconds...", duration_seconds)
+                await asyncio.sleep(duration_seconds)
 
             # 5. Turn off boiler if we turned it on
             if anti_seize_boiler:
                 _LOGGER.debug("Deactivating boiler after anti-seize...")
                 await self._turn_boiler_off()
+                if has_circs or has_mixers:
+                    _LOGGER.debug("Exercising external hydraulics after boiler shutdown...")
+                    await _exercise_hydraulics(min(60.0, float(duration_seconds)))
 
             # 6. Restore all zones
             _LOGGER.debug("Restoring zones to pre-anti-seize state...")

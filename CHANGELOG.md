@@ -1,5 +1,23 @@
 # Changelog
 
+## [6.2.0-beta.1] - 2026-12-29
+### Beta Pre-Release: Phase 12 — External Circulators, Mixing Valves (incl. Direct 0–10V PI), Multi-Level UFH Safety & Dew-Point Watchdog (#22)
+
+- **External Circulators & Inverted PWM Profiles (`boiler/pump_profiles.py`, `boiler/circulator_controller.py`, `boiler/valve_readiness.py`)**:
+  - Added support for external ON/OFF (`switch.*`) and variable-speed (`number.*` / `input_number.*` / `0–10V` / PWM) circulator/booster pumps with extensible curve profiles: `linear_0_10v`, **inverted `grundfos_profile_a`** (`OFF=98%`, `min=84%`, `max=10%` for ALPHA1 L / ALPHA2 / UPM3), `grundfos_profile_c`, **inverted `wilo_ipwm1_heating`**, `wilo_ipwm2_solar`, and `custom` (auto-inferred inversion).
+  - Dynamic ΔT speed modulation with automatic fallback to proportional demand when the return sensor goes unavailable/stale, `low_delta_t` / `high_delta_t` diagnostics, per-circulator TRV readiness (`HOLD_TRV_CLOSED`, 120s grace period), `valve_delay_s`, `overrun_s` with `SyncManager` anti-deadheading, emergency stop (sending `98%` safe OFF duty for inverted profiles), and safe summer anti-seize (generator OFF).
+- **Mixing Valves, Direct 0–10V Secondary PI Loop & Level-2 UFH Safety (`boiler/mixing_valve_controller.py`, `safety/anti_seize.py`)**:
+  - Supports **Mechanical**, **Electronic with Local Controller** (ESPHome / PLC with 45s keepalive & step quantization), and **Direct `0–10V` / `0–100%` secondary PI loop** (`number.*`, `input_number.*`, `valve.*`, `percent`/`volt` scale, `invert_output`, `±0.5 °C` deadband, `≥ 2%` min change, `±8%` rate-limit, conditional anti-windup, reversed sign in `COOL`, and summer anti-seize exercise `0% → 100% → 0%` with generator OFF).
+  - Full Level-2 safety battery: default UFH `40 °C` cap (`> 45 °C` gated behind `hardware_safety_ack`), two-stage overtemperature trip (Pre-alarm `+2 °C`, Emergency Trip `min(max + 4 °C, 48 °C)` held `30 s` halting linked pumps), `< max - 3 °C` rearm hysteresis, Anti-Bounce Manual Lockout (`3 trips/60 min`), **Anti-Inversion / Stuck-Open Guard (`inversion_fault`)**, Supply Sensor Watchdog (`unavailable`, stale `> 5 min`, implausible, 12-min Frozen Sensor Guard), Actuator Unavailable Guard, Cold UFH Soft-Start Ramp (`+4 °C / 15 min`), and overrun recirculation.
+- **Multi-Circuit Primary Generator Coordination (`boiler/opentherm_backend.py`, `boiler/heat_pump_backend.py`, `boiler/plant_orchestrator.py`)**:
+  - Coordinates mixed high-T direct radiator circuits and low-T mixed UFH circuits simultaneously while strictly enforcing `generator_min_temp` (e.g. `50 °C` on Bosch Gaz 6000 OpenTherm).
+- **Dew-Point & Dehumidifier Watchdog (`safety/dew_point_watchdog.py`)**:
+  - Level A preventive dehumidification (`humidifier.*`, `switch.*`, `climate.*` `dry`, `720 s` min-run, `60%/54%` RH hysteresis) and Level B hard condensation lockout (`actual_supply <= dew_point + 1.0 °C` or physical `binary_sensor.*`).
+- **Entities, Config/Options Flow, PlantCard, Diagnostics, 6-Language i18n & Wiki**:
+  - Added 5 native localized entities (`circulator_speed`, `mixer_target_flow`, `circulator_anomaly`, `mixer_anomaly`, `mixer_reset_safety`), progressive-disclosure Config/Options Flow with cascade cleanup, conditional `PlantCard` Secondary Circuits panel (`frontend/src/components/plant_card.js`, rebuilt bundles), `diagnostics.py` hydraulics export, full 6-language parity (`EN`, `IT`, `RU`, `DE`, `FR`, `ES` — `619` keys including complete Russian wizard steps), and EN/IT wiki with copy-paste ESPHome templates (`0–10V` & `3-point`).
+- **Verification**:
+  - Added 30 new unit and simulation tests (`test_phase12_hydraulics.py`, `test_phase12_ui_and_entities.py`, `test_phase12_direct_mixer.py`, and 4-hour closed-loop physics simulation `tests/sim/test_phase12_hydraulics_sim.py` covering Bosch Gaz 6000 + Grundfos ALPHA1 L + direct `0–10V` UFH mixer, 70 °C boiler spike, and inverted-wiring lockout) (**670 passing tests**).
+
 ## [6.1.7] - 2026-12-29
 ### Bugfix Release: Fix Weekly Scheduler Away / Sleep Self-Lock
 

@@ -119,3 +119,169 @@ def parse_trv_calibration_input(
             calibrations[key] = val
     return calibrations, sensor_selects
 
+
+def flatten_circulator_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Flatten circulator form input across collapsible sections."""
+    flattened = dict(user_input)
+    sec = flattened.pop("variable_pump_settings", None)
+    if isinstance(sec, dict):
+        flattened.update(sec)
+    return flattened
+
+
+def flatten_mixer_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Flatten mixing valve form input across collapsible sections."""
+    flattened = dict(user_input)
+    sec = flattened.pop("mixer_advanced_settings", None)
+    if isinstance(sec, dict):
+        flattened.update(sec)
+    return flattened
+
+
+def flatten_hydraulics_prompt_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Flatten hydraulics prompt form input across collapsible sections."""
+    flattened = dict(user_input)
+    sec = flattened.pop("dew_point_settings", None)
+    if isinstance(sec, dict):
+        flattened.update(sec)
+    return flattened
+
+
+def _opt_str(val: Any) -> str | None:
+    if not isinstance(val, str):
+        return None
+    clean = val.strip()
+    return None if (not clean or clean.lower() == "none") else clean
+
+
+def build_circulator_dict(user_input: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
+    """Build a canonical circulator configuration dict from flattened flow input."""
+    from ..const import (
+        CIRCULATOR_TYPE_ON_OFF,
+        CONF_CIRCULATOR_ALLOW_COOLING,
+        CONF_CIRCULATOR_ANTI_SEIZE,
+        CONF_CIRCULATOR_CUSTOM_MAX_DUTY,
+        CONF_CIRCULATOR_CUSTOM_MIN_DUTY,
+        CONF_CIRCULATOR_CUSTOM_OFF_DUTY,
+        CONF_CIRCULATOR_ENTITY,
+        CONF_CIRCULATOR_ID,
+        CONF_CIRCULATOR_MIN_SPEED,
+        CONF_CIRCULATOR_NAME,
+        CONF_CIRCULATOR_OUTPUT_SCALE,
+        CONF_CIRCULATOR_OVERRUN,
+        CONF_CIRCULATOR_PROFILE,
+        CONF_CIRCULATOR_RETURN_SENSOR,
+        CONF_CIRCULATOR_SUPPLY_SENSOR,
+        CONF_CIRCULATOR_TARGET_DELTA_T,
+        CONF_CIRCULATOR_TYPE,
+        CONF_CIRCULATOR_VALVE_DELAY,
+        DEFAULT_CIRCULATOR_ALLOW_COOLING,
+        DEFAULT_CIRCULATOR_ANTI_SEIZE,
+        DEFAULT_CIRCULATOR_MIN_SPEED,
+        DEFAULT_CIRCULATOR_OUTPUT_SCALE,
+        DEFAULT_CIRCULATOR_OVERRUN_S,
+        DEFAULT_CIRCULATOR_PROFILE,
+        DEFAULT_CIRCULATOR_TARGET_DELTA_T,
+        DEFAULT_CIRCULATOR_VALVE_DELAY,
+        make_hydraulic_slug,
+    )
+
+    name = str(user_input.get(CONF_CIRCULATOR_NAME) or "").strip()
+    cid = existing_id or make_hydraulic_slug(name)
+    data: dict[str, Any] = {
+        CONF_CIRCULATOR_ID: cid,
+        CONF_CIRCULATOR_NAME: name,
+        CONF_CIRCULATOR_TYPE: user_input.get(CONF_CIRCULATOR_TYPE, CIRCULATOR_TYPE_ON_OFF),
+        CONF_CIRCULATOR_ENTITY: _opt_str(user_input.get(CONF_CIRCULATOR_ENTITY)) or "",
+        CONF_CIRCULATOR_VALVE_DELAY: float(user_input.get(CONF_CIRCULATOR_VALVE_DELAY, DEFAULT_CIRCULATOR_VALVE_DELAY)),
+        CONF_CIRCULATOR_OVERRUN: float(user_input.get(CONF_CIRCULATOR_OVERRUN, DEFAULT_CIRCULATOR_OVERRUN_S)),
+        CONF_CIRCULATOR_ALLOW_COOLING: bool(user_input.get(CONF_CIRCULATOR_ALLOW_COOLING, DEFAULT_CIRCULATOR_ALLOW_COOLING)),
+        CONF_CIRCULATOR_ANTI_SEIZE: bool(user_input.get(CONF_CIRCULATOR_ANTI_SEIZE, DEFAULT_CIRCULATOR_ANTI_SEIZE)),
+        CONF_CIRCULATOR_PROFILE: user_input.get(CONF_CIRCULATOR_PROFILE, DEFAULT_CIRCULATOR_PROFILE),
+        CONF_CIRCULATOR_OUTPUT_SCALE: user_input.get(CONF_CIRCULATOR_OUTPUT_SCALE, DEFAULT_CIRCULATOR_OUTPUT_SCALE),
+        CONF_CIRCULATOR_MIN_SPEED: float(user_input.get(CONF_CIRCULATOR_MIN_SPEED, DEFAULT_CIRCULATOR_MIN_SPEED)),
+        CONF_CIRCULATOR_TARGET_DELTA_T: float(user_input.get(CONF_CIRCULATOR_TARGET_DELTA_T, DEFAULT_CIRCULATOR_TARGET_DELTA_T)),
+    }
+    for key in (CONF_CIRCULATOR_SUPPLY_SENSOR, CONF_CIRCULATOR_RETURN_SENSOR):
+        val = _opt_str(user_input.get(key))
+        if val:
+            data[key] = val
+    for key in (CONF_CIRCULATOR_CUSTOM_OFF_DUTY, CONF_CIRCULATOR_CUSTOM_MIN_DUTY, CONF_CIRCULATOR_CUSTOM_MAX_DUTY):
+        raw = user_input.get(key)
+        if raw is not None and raw != "":
+            data[key] = float(raw)
+    return data
+
+
+def build_mixer_dict(user_input: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
+    """Build a canonical mixing valve configuration dict from flattened flow input."""
+    from ..const import (
+        CONF_MIXER_CONDENSATION_SENSOR,
+        CONF_MIXER_DEHUMIDIFIER_ENTITY,
+        CONF_MIXER_EMERGENCY_HOLD_S,
+        CONF_MIXER_EMERGENCY_OFFSET,
+        CONF_MIXER_EMITTER_TYPE,
+        CONF_MIXER_HARDWARE_SAFETY_ACK,
+        CONF_MIXER_ID,
+        CONF_MIXER_INVERT_OUTPUT,
+        CONF_MIXER_MAX_FLOW_TEMP,
+        CONF_MIXER_MIN_FLOW_TEMP,
+        CONF_MIXER_NAME,
+        CONF_MIXER_PI_KI,
+        CONF_MIXER_PI_KP,
+        CONF_MIXER_PRIMARY_OFFSET,
+        CONF_MIXER_SETPOINT_ENTITY,
+        CONF_MIXER_SOFT_START_RATE,
+        CONF_MIXER_SUPPLY_SENSOR,
+        CONF_MIXER_TYPE,
+        CONF_MIXER_UFH_ABS_TRIP_TEMP,
+        CONF_MIXER_VALVE_ENTITY,
+        CONF_MIXER_VALVE_SCALE,
+        DEFAULT_MIXER_EMERGENCY_HOLD_S,
+        DEFAULT_MIXER_EMERGENCY_OFFSET_C,
+        DEFAULT_MIXER_INVERT_OUTPUT,
+        DEFAULT_MIXER_MIN_FLOW_C,
+        DEFAULT_MIXER_PI_KI,
+        DEFAULT_MIXER_PI_KP,
+        DEFAULT_MIXER_PRIMARY_OFFSET_C,
+        DEFAULT_MIXER_SOFT_START_RATE_C,
+        DEFAULT_MIXER_UFH_ABS_TRIP_C,
+        DEFAULT_MIXER_UFH_MAX_FLOW_C,
+        DEFAULT_MIXER_VALVE_SCALE,
+        EMITTER_TYPE_UNDERFLOOR,
+        MIXER_TYPE_MECHANICAL,
+        make_hydraulic_slug,
+    )
+
+    name = str(user_input.get(CONF_MIXER_NAME) or "").strip()
+    mid = existing_id or make_hydraulic_slug(name)
+    data: dict[str, Any] = {
+        CONF_MIXER_ID: mid,
+        CONF_MIXER_NAME: name,
+        CONF_MIXER_TYPE: user_input.get(CONF_MIXER_TYPE, MIXER_TYPE_MECHANICAL),
+        CONF_MIXER_EMITTER_TYPE: user_input.get(CONF_MIXER_EMITTER_TYPE, EMITTER_TYPE_UNDERFLOOR),
+        CONF_MIXER_MIN_FLOW_TEMP: float(user_input.get(CONF_MIXER_MIN_FLOW_TEMP, DEFAULT_MIXER_MIN_FLOW_C)),
+        CONF_MIXER_MAX_FLOW_TEMP: float(user_input.get(CONF_MIXER_MAX_FLOW_TEMP, DEFAULT_MIXER_UFH_MAX_FLOW_C)),
+        CONF_MIXER_PRIMARY_OFFSET: float(user_input.get(CONF_MIXER_PRIMARY_OFFSET, DEFAULT_MIXER_PRIMARY_OFFSET_C)),
+        CONF_MIXER_HARDWARE_SAFETY_ACK: bool(user_input.get(CONF_MIXER_HARDWARE_SAFETY_ACK, False)),
+        CONF_MIXER_SOFT_START_RATE: float(user_input.get(CONF_MIXER_SOFT_START_RATE, DEFAULT_MIXER_SOFT_START_RATE_C)),
+        CONF_MIXER_EMERGENCY_OFFSET: float(user_input.get(CONF_MIXER_EMERGENCY_OFFSET, DEFAULT_MIXER_EMERGENCY_OFFSET_C)),
+        CONF_MIXER_UFH_ABS_TRIP_TEMP: float(user_input.get(CONF_MIXER_UFH_ABS_TRIP_TEMP, DEFAULT_MIXER_UFH_ABS_TRIP_C)),
+        CONF_MIXER_EMERGENCY_HOLD_S: float(user_input.get(CONF_MIXER_EMERGENCY_HOLD_S, DEFAULT_MIXER_EMERGENCY_HOLD_S)),
+        CONF_MIXER_VALVE_SCALE: user_input.get(CONF_MIXER_VALVE_SCALE, DEFAULT_MIXER_VALVE_SCALE),
+        CONF_MIXER_INVERT_OUTPUT: bool(user_input.get(CONF_MIXER_INVERT_OUTPUT, DEFAULT_MIXER_INVERT_OUTPUT)),
+        CONF_MIXER_PI_KP: float(user_input.get(CONF_MIXER_PI_KP, DEFAULT_MIXER_PI_KP)),
+        CONF_MIXER_PI_KI: float(user_input.get(CONF_MIXER_PI_KI, DEFAULT_MIXER_PI_KI)),
+    }
+    for key in (
+        CONF_MIXER_SETPOINT_ENTITY,
+        CONF_MIXER_VALVE_ENTITY,
+        CONF_MIXER_SUPPLY_SENSOR,
+        CONF_MIXER_DEHUMIDIFIER_ENTITY,
+        CONF_MIXER_CONDENSATION_SENSOR,
+    ):
+        val = _opt_str(user_input.get(key))
+        if val:
+            data[key] = val
+    return data
+

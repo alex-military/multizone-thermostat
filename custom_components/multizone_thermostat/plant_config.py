@@ -73,6 +73,18 @@ from .const import (
     DEFAULT_VALVE_DELAY,
     MODE_RELAY,
     DEFAULT_MASTER_OPERATION_MODE,
+    CONF_CIRCULATORS,
+    CONF_MIXING_VALVES,
+    CONF_DEHUMIDIFIER_ENTITY,
+    CONF_CONDENSATION_SENSOR,
+    CONF_DEHUMIDIFIER_RH_ON,
+    DEFAULT_DEHUMIDIFIER_RH_ON,
+    CONF_DEHUMIDIFIER_RH_OFF,
+    DEFAULT_DEHUMIDIFIER_RH_OFF,
+    CONF_DEHUMIDIFIER_MIN_RUN_S,
+    DEFAULT_DEHUMIDIFIER_MIN_RUN_S,
+    CONF_ZONE_CIRCULATOR_ID,
+    CONF_ZONE_MIXING_VALVE_ID,
 )
 
 
@@ -137,6 +149,15 @@ class PlantConfig:
     min_cycle_off: float = float(DEFAULT_MIN_CYCLE_OFF)
     valve_delay: float = float(DEFAULT_VALVE_DELAY)
 
+    # Phase 12 — External circulators, mixing valves & dew-point watchdog
+    circulators: list[dict[str, Any]] = field(default_factory=list)
+    mixing_valves: list[dict[str, Any]] = field(default_factory=list)
+    dehumidifier_entity: str | None = None
+    condensation_sensor: str | None = None
+    dehumidifier_rh_on: float = DEFAULT_DEHUMIDIFIER_RH_ON
+    dehumidifier_rh_off: float = DEFAULT_DEHUMIDIFIER_RH_OFF
+    dehumidifier_min_run_s: float = DEFAULT_DEHUMIDIFIER_MIN_RUN_S
+
     @property
     def zone_configs(self) -> list[ZoneConfig]:
         """Return normalized ZoneConfig objects for all configured zones."""
@@ -189,6 +210,13 @@ class PlantConfig:
             min_cycle_on=_float_or(raw.get(CONF_MIN_CYCLE_ON), DEFAULT_MIN_CYCLE_ON),
             min_cycle_off=_float_or(raw.get(CONF_MIN_CYCLE_OFF), DEFAULT_MIN_CYCLE_OFF),
             valve_delay=_float_or(raw.get(CONF_VALVE_DELAY), DEFAULT_VALVE_DELAY),
+            circulators=list(raw.get(CONF_CIRCULATORS) or []) if isinstance(raw.get(CONF_CIRCULATORS), list) else [],
+            mixing_valves=list(raw.get(CONF_MIXING_VALVES) or []) if isinstance(raw.get(CONF_MIXING_VALVES), list) else [],
+            dehumidifier_entity=raw.get(CONF_DEHUMIDIFIER_ENTITY) or None,
+            condensation_sensor=raw.get(CONF_CONDENSATION_SENSOR) or None,
+            dehumidifier_rh_on=_float_or(raw.get(CONF_DEHUMIDIFIER_RH_ON), DEFAULT_DEHUMIDIFIER_RH_ON),
+            dehumidifier_rh_off=_float_or(raw.get(CONF_DEHUMIDIFIER_RH_OFF), DEFAULT_DEHUMIDIFIER_RH_OFF),
+            dehumidifier_min_run_s=_float_or(raw.get(CONF_DEHUMIDIFIER_MIN_RUN_S), DEFAULT_DEHUMIDIFIER_MIN_RUN_S),
         )
 
 
@@ -208,6 +236,8 @@ class ZoneConfig(Mapping[str, Any]):
     split_climate_entity: str | None = None
     split_role: str = DEFAULT_SPLIT_ROLE
     zone_role: str = DEFAULT_ZONE_ROLE
+    circulator_id: str | None = None
+    mixing_valve_id: str | None = None
     raw_config: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -254,6 +284,8 @@ class ZoneConfig(Mapping[str, Any]):
             split_climate_entity=data.get(CONF_ZONE_SPLIT_CLIMATE) or data.get("split_climate_entity"),
             split_role=split_role,
             zone_role=get_zone_role(data),
+            circulator_id=data.get(CONF_ZONE_CIRCULATOR_ID) or None,
+            mixing_valve_id=data.get(CONF_ZONE_MIXING_VALVE_ID) or None,
             raw_config=dict(data),
         )
 

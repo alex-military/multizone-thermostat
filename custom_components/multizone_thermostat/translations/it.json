@@ -35,7 +35,9 @@
           "humidity_sensor": "Sensore di Umidità (Opzionale)",
           "invert_switch": "Inverti logica relè (Attuatore Normalmente Aperto - NO)",
           "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)",
-          "zone_role": "Ruolo Zona"
+          "zone_role": "Ruolo Zona",
+          "circulator_id": "Circolatore della Zona",
+          "mixing_valve_id": "Valvola Miscelatrice della Zona"
         },
         "sections": {
           "trv_settings": {
@@ -99,7 +101,9 @@
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
           "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)",
-          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm."
+          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm.",
+          "circulator_id": "Assegna una pompa di rilancio esterna oppure lascia il circolatore interno della caldaia.",
+          "mixing_valve_id": "Assegna una valvola miscelatrice oppure lascia la mandata diretta dal generatore."
         }
       },
       "trv_calibration": {
@@ -218,6 +222,91 @@
           "battery_power_inverted": "Inverti Segno Potenza Batteria (se positivo = scarica)",
           "grid_export_inverted": "Inverti Segno Immissione in Rete (se negativo = esportazione)"
         }
+      },
+      "hydraulics": {
+        "title": "Circolatori Esterni e Valvole Miscelatrici (Opzionale)",
+        "description": "Lascia disattivate entrambe le opzioni se l'impianto usa solo la pompa interna della caldaia con zone dirette.",
+        "data": {
+          "has_external_circulators": "Sono presenti pompe di circolazione / rilancio esterne?",
+          "has_mixing_valves": "Sono presenti valvole miscelatrici?"
+        },
+        "sections": {
+          "dew_point_settings": {
+            "name": "Watchdog Punto di Rugiada e Deumidificatore (Raffrescamento)",
+            "data": {
+              "dehumidifier_entity": "Entità Deumidificatore Globale",
+              "condensation_sensor": "Sensore Condensa Globale"
+            }
+          }
+        }
+      },
+      "add_circulator": {
+        "title": "Aggiungi Circolatore Esterno",
+        "description": "Configura una pompa relè ON/OFF oppure una pompa a velocità variabile 0-10V / PWM.",
+        "data": {
+          "name": "Nome Circolatore",
+          "type": "Tipo Pompa",
+          "entity_id": "Entità Pompa",
+          "valve_delay_s": "Ritardo Apertura Valvole (s)",
+          "overrun_s": "Post-circolazione / Overrun (s)",
+          "allow_cooling": "Consenti in Raffrescamento",
+          "anti_seize_enable": "Abilita Anti-seize Estivo",
+          "add_another": "Aggiungi un altro circolatore"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Impostazioni Velocità Variabile PWM / ΔT",
+            "data": {
+              "pump_profile": "Profilo Curva PWM",
+              "output_scale": "Scala Uscita",
+              "min_speed_pct": "Velocità Minima (%)",
+              "supply_temp_sensor": "Sensore Temperatura Mandata",
+              "return_temp_sensor": "Sensore Temperatura Ritorno",
+              "target_delta_t": "ΔT Obiettivo (°C)",
+              "custom_off_duty": "Duty OFF Personalizzato (%)",
+              "custom_min_duty": "Duty Velocità Minima (%)",
+              "custom_max_duty": "Duty Velocità Massima (%)"
+            }
+          }
+        }
+      },
+      "add_mixer": {
+        "title": "Aggiungi Valvola Miscelatrice",
+        "description": "Configura una miscelatrice meccanica o elettronica con controller locale (ESPHome / PLC). Sul pavimento radiante collega sempre un termostato meccanico 50-55°C in serie alla pompa!",
+        "data": {
+          "name": "Nome Valvola Miscelatrice",
+          "type": "Tipo Valvola Miscelatrice",
+          "emitter_type": "Tipo Emettitore",
+          "min_flow_temp": "Temperatura Min Mandata (°C)",
+          "max_flow_temp": "Temperatura Max Mandata (°C)",
+          "primary_offset_c": "Offset Generatore Primario (°C)",
+          "setpoint_entity": "Entità Setpoint Controller Locale",
+          "supply_temp_sensor": "Sensore Temperatura Mandata",
+          "hardware_safety_ack": "Confermo che un termostato meccanico a riarmo manuale (50-55°C) deve essere cablato in serie alla pompa UFH.",
+          "add_another": "Aggiungi un'altra valvola miscelatrice",
+          "valve_entity": "Entità Valvola Diretta (0-10V / 0-100%)"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Impostazioni Avanzate Sicurezza e Punto di Rugiada",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampa Soft-Start (°C / 15 min)",
+              "emergency_trip_offset_c": "Offset Emergency Trip (°C)",
+              "ufh_abs_trip_temp": "Soglia Assoluta Trip UFH (°C)",
+              "emergency_trip_hold_s": "Attesa Emergency Trip (s)",
+              "dehumidifier_entity": "Deumidificatore Circuito",
+              "condensation_sensor": "Sensore Condensa Circuito",
+              "valve_scale": "Scala Uscita Valvola",
+              "invert_output": "Inverti Uscita Valvola (100% = Chiusa)",
+              "pi_kp": "Guadagno Proporzionale PI Diretto (Kp)",
+              "pi_ki": "Guadagno Integrale PI Diretto (Ki)"
+            }
+          }
+        }
+      },
+      "assign_zone_hydraulics": {
+        "title": "Assegna Zone a Circolatori e Miscelatrici",
+        "description": "Collega ogni zona al relativo circolatore esterno e/o valvola miscelatrice ({zones_list})."
       }
     },
     "abort": {
@@ -234,7 +323,16 @@
       "zone_name_exists": "Esiste già una zona con questo nome.",
       "no_plants_selected": "Devi selezionare almeno una centrale termica (Caldaia a gas o Pompa di calore).",
       "hp_temps_invalid": "La temperatura minima di riscaldamento/raffrescamento della PDC deve essere inferiore a quella massima.",
-      "temp_sensor_required": "Per una zona Solo Diagnostica è necessario selezionare un sensore di temperatura."
+      "temp_sensor_required": "Per una zona Solo Diagnostica è necessario selezionare un sensore di temperatura.",
+      "circulator_name_required": "Inserisci un nome per il circolatore.",
+      "circulator_name_exists": "Esiste già un circolatore con questo nome.",
+      "circulator_entity_required": "Seleziona un'entità per il circolatore.",
+      "mixer_name_required": "Inserisci un nome per la valvola miscelatrice.",
+      "mixer_name_exists": "Esiste già una valvola miscelatrice con questo nome.",
+      "mixer_setpoint_required": "Per le miscelatrici elettroniche con controller locale è necessaria un'entità di setpoint.",
+      "hardware_safety_ack_required": "Conferma la presenza della protezione hardware (klixon a riarmo manuale 50-55°C in serie alla pompa UFH) prima di procedere.",
+      "mixer_valve_required": "È necessaria un'entità valvola (0-10V / 0-100%) per le miscelatrici in modalità Diretta 0-10V.",
+      "mixer_supply_sensor_required": "Il sensore di mandata è obbligatorio per le miscelatrici in modalità Diretta 0-10V."
     }
   },
   "options": {
@@ -288,7 +386,9 @@
           "humidity_sensor": "Sensore di Umidità (Opzionale)",
           "invert_switch": "Inverti logica relè (Attuatore Normalmente Aperto - NO)",
           "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)",
-          "zone_role": "Ruolo Zona"
+          "zone_role": "Ruolo Zona",
+          "circulator_id": "Circolatore della Zona",
+          "mixing_valve_id": "Valvola Miscelatrice della Zona"
         },
         "sections": {
           "trv_settings": {
@@ -355,7 +455,9 @@
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
           "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)",
-          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm."
+          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm.",
+          "circulator_id": "Assegna una pompa di rilancio esterna oppure lascia il circolatore interno della caldaia.",
+          "mixing_valve_id": "Assegna una valvola miscelatrice oppure lascia la mandata diretta dal generatore."
         }
       },
       "remove_zone": {
@@ -377,7 +479,9 @@
           "humidity_sensor": "Sensore di Umidità (Opzionale)",
           "invert_switch": "Inverti logica relè (Attuatore Normalmente Aperto - NO)",
           "invert_valve": "Inverti posizione valvola (Normalmente Aperta / Azione Inversa)",
-          "zone_role": "Ruolo Zona"
+          "zone_role": "Ruolo Zona",
+          "circulator_id": "Circolatore della Zona",
+          "mixing_valve_id": "Valvola Miscelatrice della Zona"
         },
         "sections": {
           "trv_settings": {
@@ -438,7 +542,9 @@
           "humidity_sensor": "Sensore opzionale di umidità della stanza per la protezione dal punto di rugiada in raffrescamento",
           "target_temp_step": "Incremento per la regolazione del setpoint in questa zona (0.5° standard oppure 0.1° di precisione per sensori ad alta risoluzione)",
           "zone_role": "Idronica (centrale termica), Solo Diagnostica (solo sensore temperatura, senza termostato/caldaia) o Indipendente (scaldino/stufa autonomo escluso dalla caldaia centrale)",
-          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm."
+          "emitter_type": "Radiatori, Ventilconvettori o Pavimento Radiante (PWM 30 min, curva 25-40 °C). Con valvola miscelatrice e caldaia > 40 °C, abilita 'Valvola miscelatrice presente' nelle impostazioni Caldaia / OpenTherm.",
+          "circulator_id": "Assegna una pompa di rilancio esterna oppure lascia il circolatore interno della caldaia.",
+          "mixing_valve_id": "Assegna una valvola miscelatrice oppure lascia la mandata diretta dal generatore."
         }
       },
       "edit_geofencing": {
@@ -556,6 +662,163 @@
         "title": "Configurazione TRV (Sensore Offset/Compensazione)",
         "description": "Seleziona le entità di offset (calibrazione termostato) per ogni TRV nella zona {zone_name}. Spesso sono entità `number` create dall'integrazione della valvola (es. Z2M, ZHA). Se non selezioni nulla, useremo la 'Compensazione del Target' (ingannando la valvola alzando/abbassando il target). Tutte le tue valvole appariranno qui sotto, ognuna col suo campo opzionale.",
         "data": {}
+      },
+      "manage_hydraulics": {
+        "title": "Gestione Idraulica e Punto di Rugiada",
+        "description": "Aggiungi, modifica o rimuovi circolatori esterni, valvole miscelatrici e protezioni condensa.",
+        "data": {
+          "hydraulics_action": "Azione"
+        }
+      },
+      "add_circulator": {
+        "title": "Aggiungi Circolatore Esterno",
+        "description": "Configura una pompa relè ON/OFF oppure una pompa a velocità variabile 0-10V / PWM.",
+        "data": {
+          "name": "Nome Circolatore",
+          "type": "Tipo Pompa",
+          "entity_id": "Entità Pompa",
+          "valve_delay_s": "Ritardo Apertura Valvole (s)",
+          "overrun_s": "Post-circolazione / Overrun (s)",
+          "allow_cooling": "Consenti in Raffrescamento",
+          "anti_seize_enable": "Abilita Anti-seize Estivo",
+          "add_another": "Aggiungi un altro circolatore"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Impostazioni Velocità Variabile PWM / ΔT",
+            "data": {
+              "pump_profile": "Profilo Curva PWM",
+              "output_scale": "Scala Uscita",
+              "min_speed_pct": "Velocità Minima (%)",
+              "supply_temp_sensor": "Sensore Temperatura Mandata",
+              "return_temp_sensor": "Sensore Temperatura Ritorno",
+              "target_delta_t": "ΔT Obiettivo (°C)",
+              "custom_off_duty": "Duty OFF Personalizzato (%)",
+              "custom_min_duty": "Duty Velocità Minima (%)",
+              "custom_max_duty": "Duty Velocità Massima (%)"
+            }
+          }
+        }
+      },
+      "edit_circulator": {
+        "title": "Modifica Circolatore Esterno",
+        "description": "Seleziona e aggiorna una pompa di circolazione esterna.",
+        "data": {
+          "id": "Circolatore",
+          "name": "Nome Circolatore",
+          "type": "Tipo Pompa",
+          "entity_id": "Entità Pompa",
+          "valve_delay_s": "Ritardo Apertura Valvole (s)",
+          "overrun_s": "Post-circolazione / Overrun (s)",
+          "allow_cooling": "Consenti in Raffrescamento",
+          "anti_seize_enable": "Abilita Anti-seize Estivo"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Impostazioni Velocità Variabile PWM / ΔT",
+            "data": {
+              "pump_profile": "Profilo Curva PWM",
+              "output_scale": "Scala Uscita",
+              "min_speed_pct": "Velocità Minima (%)",
+              "supply_temp_sensor": "Sensore Temperatura Mandata",
+              "return_temp_sensor": "Sensore Temperatura Ritorno",
+              "target_delta_t": "ΔT Obiettivo (°C)",
+              "custom_off_duty": "Duty OFF Personalizzato (%)",
+              "custom_min_duty": "Duty Velocità Minima (%)",
+              "custom_max_duty": "Duty Velocità Massima (%)"
+            }
+          }
+        }
+      },
+      "remove_circulator": {
+        "title": "Rimuovi Circolatore Esterno",
+        "description": "Le zone collegate torneranno automaticamente al circolatore interno della caldaia.",
+        "data": {
+          "id": "Circolatore da rimuovere"
+        }
+      },
+      "add_mixer": {
+        "title": "Aggiungi Valvola Miscelatrice",
+        "description": "Configura una miscelatrice meccanica o elettronica con controller locale (ESPHome / PLC). Sul pavimento radiante collega sempre un termostato meccanico 50-55°C in serie alla pompa!",
+        "data": {
+          "name": "Nome Valvola Miscelatrice",
+          "type": "Tipo Valvola Miscelatrice",
+          "emitter_type": "Tipo Emettitore",
+          "min_flow_temp": "Temperatura Min Mandata (°C)",
+          "max_flow_temp": "Temperatura Max Mandata (°C)",
+          "primary_offset_c": "Offset Generatore Primario (°C)",
+          "setpoint_entity": "Entità Setpoint Controller Locale",
+          "supply_temp_sensor": "Sensore Temperatura Mandata",
+          "hardware_safety_ack": "Confermo che un termostato meccanico a riarmo manuale (50-55°C) deve essere cablato in serie alla pompa UFH.",
+          "add_another": "Aggiungi un'altra valvola miscelatrice",
+          "valve_entity": "Entità Valvola Diretta (0-10V / 0-100%)"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Impostazioni Avanzate Sicurezza e Punto di Rugiada",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampa Soft-Start (°C / 15 min)",
+              "emergency_trip_offset_c": "Offset Emergency Trip (°C)",
+              "ufh_abs_trip_temp": "Soglia Assoluta Trip UFH (°C)",
+              "emergency_trip_hold_s": "Attesa Emergency Trip (s)",
+              "dehumidifier_entity": "Deumidificatore Circuito",
+              "condensation_sensor": "Sensore Condensa Circuito",
+              "valve_scale": "Scala Uscita Valvola",
+              "invert_output": "Inverti Uscita Valvola (100% = Chiusa)",
+              "pi_kp": "Guadagno Proporzionale PI Diretto (Kp)",
+              "pi_ki": "Guadagno Integrale PI Diretto (Ki)"
+            }
+          }
+        }
+      },
+      "edit_mixer": {
+        "title": "Modifica Valvola Miscelatrice",
+        "description": "Seleziona e aggiorna una valvola miscelatrice.",
+        "data": {
+          "id": "Valvola Miscelatrice",
+          "name": "Nome Valvola Miscelatrice",
+          "type": "Tipo Valvola Miscelatrice",
+          "emitter_type": "Tipo Emettitore",
+          "min_flow_temp": "Temperatura Min Mandata (°C)",
+          "max_flow_temp": "Temperatura Max Mandata (°C)",
+          "primary_offset_c": "Offset Generatore Primario (°C)",
+          "setpoint_entity": "Entità Setpoint Controller Locale",
+          "supply_temp_sensor": "Sensore Temperatura Mandata",
+          "hardware_safety_ack": "Confermo che un termostato meccanico a riarmo manuale (50-55°C) deve essere cablato in serie alla pompa UFH.",
+          "valve_entity": "Entità Valvola Diretta (0-10V / 0-100%)"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Impostazioni Avanzate Sicurezza e Punto di Rugiada",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampa Soft-Start (°C / 15 min)",
+              "emergency_trip_offset_c": "Offset Emergency Trip (°C)",
+              "ufh_abs_trip_temp": "Soglia Assoluta Trip UFH (°C)",
+              "emergency_trip_hold_s": "Attesa Emergency Trip (s)",
+              "dehumidifier_entity": "Deumidificatore Circuito",
+              "condensation_sensor": "Sensore Condensa Circuito",
+              "valve_scale": "Scala Uscita Valvola",
+              "invert_output": "Inverti Uscita Valvola (100% = Chiusa)",
+              "pi_kp": "Guadagno Proporzionale PI Diretto (Kp)",
+              "pi_ki": "Guadagno Integrale PI Diretto (Ki)"
+            }
+          }
+        }
+      },
+      "remove_mixer": {
+        "title": "Rimuovi Valvola Miscelatrice",
+        "description": "Le zone collegate torneranno automaticamente alla mandata diretta del generatore.",
+        "data": {
+          "id": "Valvola miscelatrice da rimuovere"
+        }
+      },
+      "edit_dew_point": {
+        "title": "Modifica Watchdog Punto di Rugiada e Deumidificatore",
+        "description": "Configura le entità globali di deumidificazione e rilevamento condensa.",
+        "data": {
+          "dehumidifier_entity": "Entità Deumidificatore Globale",
+          "condensation_sensor": "Sensore Condensa Globale"
+        }
       }
     },
     "abort": {
@@ -574,7 +837,16 @@
       "zone_name_exists": "Esiste già una zona con questo nome.",
       "hp_temps_invalid": "La temperatura minima di riscaldamento/raffrescamento della PDC deve essere inferiore a quella massima.",
       "no_plants_selected": "Devi selezionare almeno un generatore d'impianto (Caldaia a gas, Pompa di calore o Split di zona).",
-      "temp_sensor_required": "Per una zona Solo Diagnostica è necessario selezionare un sensore di temperatura."
+      "temp_sensor_required": "Per una zona Solo Diagnostica è necessario selezionare un sensore di temperatura.",
+      "circulator_name_required": "Inserisci un nome per il circolatore.",
+      "circulator_name_exists": "Esiste già un circolatore con questo nome.",
+      "circulator_entity_required": "Seleziona un'entità per il circolatore.",
+      "mixer_name_required": "Inserisci un nome per la valvola miscelatrice.",
+      "mixer_name_exists": "Esiste già una valvola miscelatrice con questo nome.",
+      "mixer_setpoint_required": "Per le miscelatrici elettroniche con controller locale è necessaria un'entità di setpoint.",
+      "hardware_safety_ack_required": "Conferma la presenza della protezione hardware (klixon a riarmo manuale 50-55°C in serie alla pompa UFH) prima di procedere.",
+      "mixer_valve_required": "È necessaria un'entità valvola (0-10V / 0-100%) per le miscelatrici in modalità Diretta 0-10V.",
+      "mixer_supply_sensor_required": "Il sensore di mandata è obbligatorio per le miscelatrici in modalità Diretta 0-10V."
     }
   },
   "entity": {
@@ -690,6 +962,12 @@
       },
       "boiler_daily_runtime": {
         "name": "Ore Lavoro Caldaia (24h)"
+      },
+      "circulator_speed": {
+        "name": "Velocità Circolatore"
+      },
+      "mixer_target_flow": {
+        "name": "Mandata Target Miscelatrice"
       }
     },
     "binary_sensor": {
@@ -698,11 +976,20 @@
       },
       "zone_anomaly": {
         "name": "Anomalia"
+      },
+      "circulator_anomaly": {
+        "name": "Anomalia Circolatore"
+      },
+      "mixer_anomaly": {
+        "name": "Anomalia Valvola Miscelatrice"
       }
     },
     "button": {
       "reset_autotuner": {
         "name": "Reset Autotuner"
+      },
+      "mixer_reset_safety": {
+        "name": "Reset Sicurezza Miscelatrice"
       }
     },
     "number": {
@@ -758,7 +1045,8 @@
         "remove_zone": "Rimuovi una zona",
         "edit_weather_comp": "Configura sensore temperatura esterna",
         "edit_geofencing": "Modifica Impostazioni Geofencing",
-        "edit_calendar": "Modifica Calendario Globale"
+        "edit_calendar": "Modifica Calendario Globale",
+        "manage_hydraulics": "Gestisci Circolatori, Valvole Miscelatrici e Punto di Rugiada"
       }
     },
     "emitter_type": {

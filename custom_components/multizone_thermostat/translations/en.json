@@ -35,7 +35,9 @@
           "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
           "invert_valve": "Invert valve position (Normally Open / Inverted action)",
-          "zone_role": "Zone Role"
+          "zone_role": "Zone Role",
+          "circulator_id": "Zone Circulator Pump",
+          "mixing_valve_id": "Zone Mixing Valve"
         },
         "sections": {
           "trv_settings": {
@@ -99,7 +101,9 @@
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
           "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
-          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings.",
+          "circulator_id": "Assign an external booster/circulator pump or leave on Internal boiler pump.",
+          "mixing_valve_id": "Assign a mixing valve circuit or leave Direct from generator."
         }
       },
       "trv_calibration": {
@@ -218,6 +222,91 @@
           "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
           "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
         }
+      },
+      "hydraulics": {
+        "title": "External Circulators & Mixing Valves (Optional)",
+        "description": "Skip both switches if your plant only uses the boiler's internal pump with direct zones.",
+        "data": {
+          "has_external_circulators": "Are external circulator / booster pumps present?",
+          "has_mixing_valves": "Are mixing valves present?"
+        },
+        "sections": {
+          "dew_point_settings": {
+            "name": "Dew-Point & Dehumidifier Watchdog (Cooling)",
+            "data": {
+              "dehumidifier_entity": "Global Dehumidifier Entity",
+              "condensation_sensor": "Global Condensation Sensor"
+            }
+          }
+        }
+      },
+      "add_circulator": {
+        "title": "Add External Circulator Pump",
+        "description": "Configure an ON/OFF relay pump or a variable-speed 0-10V / PWM pump.",
+        "data": {
+          "name": "Circulator Name",
+          "type": "Pump Type",
+          "entity_id": "Pump Entity",
+          "valve_delay_s": "Valve Opening Delay (s)",
+          "overrun_s": "Overrun Time (s)",
+          "allow_cooling": "Allow in Cooling Mode",
+          "anti_seize_enable": "Enable Summer Anti-Seize",
+          "add_another": "Add another circulator"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Variable Speed PWM / ΔT Settings",
+            "data": {
+              "pump_profile": "PWM Curve Profile",
+              "output_scale": "Output Scale",
+              "min_speed_pct": "Minimum Speed (%)",
+              "supply_temp_sensor": "Supply Temperature Sensor",
+              "return_temp_sensor": "Return Temperature Sensor",
+              "target_delta_t": "Target ΔT (°C)",
+              "custom_off_duty": "Custom OFF Duty (%)",
+              "custom_min_duty": "Custom Min Speed Duty (%)",
+              "custom_max_duty": "Custom Max Speed Duty (%)"
+            }
+          }
+        }
+      },
+      "add_mixer": {
+        "title": "Add Mixing Valve Circuit",
+        "description": "Configure a mechanical thermostatic head or an electronic mixing valve with a local controller (ESPHome / PLC). For underfloor heating, wire a mechanical 50-55°C safety thermostat in series with the pump!",
+        "data": {
+          "name": "Mixing Valve Name",
+          "type": "Mixing Valve Type",
+          "emitter_type": "Emitter Type",
+          "min_flow_temp": "Min Flow Temp (°C)",
+          "max_flow_temp": "Max Flow Temp (°C)",
+          "primary_offset_c": "Primary Generator Offset (°C)",
+          "setpoint_entity": "Local Controller Setpoint Entity",
+          "supply_temp_sensor": "Supply Temperature Sensor",
+          "hardware_safety_ack": "I acknowledge a manual-reset mechanical safety thermostat (50-55°C) must be wired in series with the UFH pump.",
+          "add_another": "Add another mixing valve",
+          "valve_entity": "Direct Valve Entity (0-10V / 0-100%)"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Advanced Safety & Dew-Point Settings",
+            "data": {
+              "soft_start_rate_c_per_15m": "Soft-Start Ramp (°C / 15 min)",
+              "emergency_trip_offset_c": "Emergency Trip Offset (°C)",
+              "ufh_abs_trip_temp": "UFH Absolute Trip Temp (°C)",
+              "emergency_trip_hold_s": "Emergency Trip Hold (s)",
+              "dehumidifier_entity": "Circuit Dehumidifier Entity",
+              "condensation_sensor": "Circuit Condensation Sensor",
+              "valve_scale": "Valve Output Scale",
+              "invert_output": "Invert Valve Output (100% = Closed)",
+              "pi_kp": "Direct PI Proportional Gain (Kp)",
+              "pi_ki": "Direct PI Integral Gain (Ki)"
+            }
+          }
+        }
+      },
+      "assign_zone_hydraulics": {
+        "title": "Assign Zones to Circulators & Mixing Valves",
+        "description": "Link each zone to its external circulator and/or mixing valve ({zones_list})."
       }
     },
     "abort": {
@@ -234,7 +323,16 @@
       "zone_name_exists": "A zone with this name already exists.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
       "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature.",
-      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone."
+      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone.",
+      "circulator_name_required": "Please enter a name for the circulator pump.",
+      "circulator_name_exists": "A circulator with this name already exists.",
+      "circulator_entity_required": "Please select an entity for the circulator pump.",
+      "mixer_name_required": "Please enter a name for the mixing valve.",
+      "mixer_name_exists": "A mixing valve with this name already exists.",
+      "mixer_setpoint_required": "A setpoint entity is required for electronic mixing valves with a local controller.",
+      "hardware_safety_ack_required": "Confirm hardware safety protection (manual-reset 50-55°C klixon wired in series with the UFH pump) before enabling this mixing valve.",
+      "mixer_valve_required": "A valve entity (0-10V / 0-100%) is required for Direct 0-10V mixing valves.",
+      "mixer_supply_sensor_required": "A supply temperature sensor is mandatory for Direct 0-10V mixing valves."
     }
   },
   "options": {
@@ -288,7 +386,9 @@
           "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
           "invert_valve": "Invert valve position (Normally Open / Inverted action)",
-          "zone_role": "Zone Role"
+          "zone_role": "Zone Role",
+          "circulator_id": "Zone Circulator Pump",
+          "mixing_valve_id": "Zone Mixing Valve"
         },
         "sections": {
           "trv_settings": {
@@ -355,7 +455,9 @@
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
           "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
-          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings.",
+          "circulator_id": "Assign an external booster/circulator pump or leave on Internal boiler pump.",
+          "mixing_valve_id": "Assign a mixing valve circuit or leave Direct from generator."
         }
       },
       "remove_zone": {
@@ -377,7 +479,9 @@
           "humidity_sensor": "Humidity Sensor (Optional)",
           "invert_switch": "Invert switch logic (Normally Open / NO actuator)",
           "invert_valve": "Invert valve position (Normally Open / Inverted action)",
-          "zone_role": "Zone Role"
+          "zone_role": "Zone Role",
+          "circulator_id": "Zone Circulator Pump",
+          "mixing_valve_id": "Zone Mixing Valve"
         },
         "sections": {
           "trv_settings": {
@@ -438,7 +542,9 @@
           "humidity_sensor": "Optional room humidity sensor used for dew-point protection during cooling",
           "target_temp_step": "Increment step for target temperature adjustments in this zone (0.5° standard or 0.1° fine precision for high-resolution sensors)",
           "zone_role": "Hydronic (central plant), Diagnostic Only (temperature sensor only, no thermostat/boiler), or Independent (standalone heater excluded from central boiler)",
-          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings."
+          "emitter_type": "Radiators, Fan Coils, or Underfloor Heating (30-min PWM, 25-40 °C curve). If you have a mixing valve and your boiler needs > 40 °C, enable 'Mixing valve present' in Boiler / OpenTherm settings.",
+          "circulator_id": "Assign an external booster/circulator pump or leave on Internal boiler pump.",
+          "mixing_valve_id": "Assign a mixing valve circuit or leave Direct from generator."
         }
       },
       "edit_geofencing": {
@@ -556,6 +662,163 @@
         "title": "TRV Configuration (Offset Sensor)",
         "description": "Select the temperature offset (calibration) entities for each TRV in zone {zone_name}. These are usually `number` entities provided by your TRV integration (e.g. Better Thermostat, Z2M, ZHA). If left empty, we will use 'Target Temperature Compensation' (faking the target temp to match the external sensor).",
         "data": {}
+      },
+      "manage_hydraulics": {
+        "title": "Manage Hydraulics & Dew-Point Watchdog",
+        "description": "Add, edit or remove external circulators, mixing valves, and dew-point protections.",
+        "data": {
+          "hydraulics_action": "Action"
+        }
+      },
+      "add_circulator": {
+        "title": "Add External Circulator Pump",
+        "description": "Configure an ON/OFF relay pump or a variable-speed 0-10V / PWM pump.",
+        "data": {
+          "name": "Circulator Name",
+          "type": "Pump Type",
+          "entity_id": "Pump Entity",
+          "valve_delay_s": "Valve Opening Delay (s)",
+          "overrun_s": "Overrun Time (s)",
+          "allow_cooling": "Allow in Cooling Mode",
+          "anti_seize_enable": "Enable Summer Anti-Seize",
+          "add_another": "Add another circulator"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Variable Speed PWM / ΔT Settings",
+            "data": {
+              "pump_profile": "PWM Curve Profile",
+              "output_scale": "Output Scale",
+              "min_speed_pct": "Minimum Speed (%)",
+              "supply_temp_sensor": "Supply Temperature Sensor",
+              "return_temp_sensor": "Return Temperature Sensor",
+              "target_delta_t": "Target ΔT (°C)",
+              "custom_off_duty": "Custom OFF Duty (%)",
+              "custom_min_duty": "Custom Min Speed Duty (%)",
+              "custom_max_duty": "Custom Max Speed Duty (%)"
+            }
+          }
+        }
+      },
+      "edit_circulator": {
+        "title": "Edit External Circulator",
+        "description": "Select and update an external circulator pump.",
+        "data": {
+          "id": "Circulator",
+          "name": "Circulator Name",
+          "type": "Pump Type",
+          "entity_id": "Pump Entity",
+          "valve_delay_s": "Valve Opening Delay (s)",
+          "overrun_s": "Overrun Time (s)",
+          "allow_cooling": "Allow in Cooling Mode",
+          "anti_seize_enable": "Enable Summer Anti-Seize"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Variable Speed PWM / ΔT Settings",
+            "data": {
+              "pump_profile": "PWM Curve Profile",
+              "output_scale": "Output Scale",
+              "min_speed_pct": "Minimum Speed (%)",
+              "supply_temp_sensor": "Supply Temperature Sensor",
+              "return_temp_sensor": "Return Temperature Sensor",
+              "target_delta_t": "Target ΔT (°C)",
+              "custom_off_duty": "Custom OFF Duty (%)",
+              "custom_min_duty": "Custom Min Speed Duty (%)",
+              "custom_max_duty": "Custom Max Speed Duty (%)"
+            }
+          }
+        }
+      },
+      "remove_circulator": {
+        "title": "Remove External Circulator",
+        "description": "Linked zones will safely fall back to the boiler's internal pump.",
+        "data": {
+          "id": "Circulator to remove"
+        }
+      },
+      "add_mixer": {
+        "title": "Add Mixing Valve Circuit",
+        "description": "Configure a mechanical thermostatic head or an electronic mixing valve with a local controller (ESPHome / PLC). For underfloor heating, wire a mechanical 50-55°C safety thermostat in series with the pump!",
+        "data": {
+          "name": "Mixing Valve Name",
+          "type": "Mixing Valve Type",
+          "emitter_type": "Emitter Type",
+          "min_flow_temp": "Min Flow Temp (°C)",
+          "max_flow_temp": "Max Flow Temp (°C)",
+          "primary_offset_c": "Primary Generator Offset (°C)",
+          "setpoint_entity": "Local Controller Setpoint Entity",
+          "supply_temp_sensor": "Supply Temperature Sensor",
+          "hardware_safety_ack": "I acknowledge a manual-reset mechanical safety thermostat (50-55°C) must be wired in series with the UFH pump.",
+          "add_another": "Add another mixing valve",
+          "valve_entity": "Direct Valve Entity (0-10V / 0-100%)"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Advanced Safety & Dew-Point Settings",
+            "data": {
+              "soft_start_rate_c_per_15m": "Soft-Start Ramp (°C / 15 min)",
+              "emergency_trip_offset_c": "Emergency Trip Offset (°C)",
+              "ufh_abs_trip_temp": "UFH Absolute Trip Temp (°C)",
+              "emergency_trip_hold_s": "Emergency Trip Hold (s)",
+              "dehumidifier_entity": "Circuit Dehumidifier Entity",
+              "condensation_sensor": "Circuit Condensation Sensor",
+              "valve_scale": "Valve Output Scale",
+              "invert_output": "Invert Valve Output (100% = Closed)",
+              "pi_kp": "Direct PI Proportional Gain (Kp)",
+              "pi_ki": "Direct PI Integral Gain (Ki)"
+            }
+          }
+        }
+      },
+      "edit_mixer": {
+        "title": "Edit Mixing Valve",
+        "description": "Select and update a mixing valve circuit.",
+        "data": {
+          "id": "Mixing Valve",
+          "name": "Mixing Valve Name",
+          "type": "Mixing Valve Type",
+          "emitter_type": "Emitter Type",
+          "min_flow_temp": "Min Flow Temp (°C)",
+          "max_flow_temp": "Max Flow Temp (°C)",
+          "primary_offset_c": "Primary Generator Offset (°C)",
+          "setpoint_entity": "Local Controller Setpoint Entity",
+          "supply_temp_sensor": "Supply Temperature Sensor",
+          "hardware_safety_ack": "I acknowledge a manual-reset mechanical safety thermostat (50-55°C) must be wired in series with the UFH pump.",
+          "valve_entity": "Direct Valve Entity (0-10V / 0-100%)"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Advanced Safety & Dew-Point Settings",
+            "data": {
+              "soft_start_rate_c_per_15m": "Soft-Start Ramp (°C / 15 min)",
+              "emergency_trip_offset_c": "Emergency Trip Offset (°C)",
+              "ufh_abs_trip_temp": "UFH Absolute Trip Temp (°C)",
+              "emergency_trip_hold_s": "Emergency Trip Hold (s)",
+              "dehumidifier_entity": "Circuit Dehumidifier Entity",
+              "condensation_sensor": "Circuit Condensation Sensor",
+              "valve_scale": "Valve Output Scale",
+              "invert_output": "Invert Valve Output (100% = Closed)",
+              "pi_kp": "Direct PI Proportional Gain (Kp)",
+              "pi_ki": "Direct PI Integral Gain (Ki)"
+            }
+          }
+        }
+      },
+      "remove_mixer": {
+        "title": "Remove Mixing Valve",
+        "description": "Linked zones will safely fall back to direct generator supply.",
+        "data": {
+          "id": "Mixing valve to remove"
+        }
+      },
+      "edit_dew_point": {
+        "title": "Edit Dew-Point & Dehumidifier Watchdog",
+        "description": "Configure global dehumidification and physical condensation sensor protection.",
+        "data": {
+          "dehumidifier_entity": "Global Dehumidifier Entity",
+          "condensation_sensor": "Global Condensation Sensor"
+        }
       }
     },
     "abort": {
@@ -574,7 +837,16 @@
       "zone_name_exists": "A zone with this name already exists.",
       "hp_temps_invalid": "Heat pump heating/cooling minimum temperature must be lower than maximum temperature.",
       "no_plants_selected": "You must select at least one plant generator (Gas boiler, Heat pump, or Split zone).",
-      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone."
+      "temp_sensor_required": "A temperature sensor is required for a Diagnostic Only zone.",
+      "circulator_name_required": "Please enter a name for the circulator pump.",
+      "circulator_name_exists": "A circulator with this name already exists.",
+      "circulator_entity_required": "Please select an entity for the circulator pump.",
+      "mixer_name_required": "Please enter a name for the mixing valve.",
+      "mixer_name_exists": "A mixing valve with this name already exists.",
+      "mixer_setpoint_required": "A setpoint entity is required for electronic mixing valves with a local controller.",
+      "hardware_safety_ack_required": "Confirm hardware safety protection (manual-reset 50-55°C klixon wired in series with the UFH pump) before enabling this mixing valve.",
+      "mixer_valve_required": "A valve entity (0-10V / 0-100%) is required for Direct 0-10V mixing valves.",
+      "mixer_supply_sensor_required": "A supply temperature sensor is mandatory for Direct 0-10V mixing valves."
     }
   },
   "entity": {
@@ -690,6 +962,12 @@
       },
       "boiler_daily_runtime": {
         "name": "Boiler Daily Runtime (24h)"
+      },
+      "circulator_speed": {
+        "name": "Circulator Speed"
+      },
+      "mixer_target_flow": {
+        "name": "Mixer Target Flow"
       }
     },
     "binary_sensor": {
@@ -698,11 +976,20 @@
       },
       "zone_anomaly": {
         "name": "Anomaly"
+      },
+      "circulator_anomaly": {
+        "name": "Circulator Anomaly"
+      },
+      "mixer_anomaly": {
+        "name": "Mixing Valve Anomaly"
       }
     },
     "button": {
       "reset_autotuner": {
         "name": "Reset Autotuner"
+      },
+      "mixer_reset_safety": {
+        "name": "Reset Mixing Valve Safety"
       }
     },
     "number": {
@@ -758,7 +1045,8 @@
         "remove_zone": "Remove a zone",
         "edit_weather_comp": "Configure Outdoor Temperature Sensor",
         "edit_geofencing": "Edit Geofencing Settings",
-        "edit_calendar": "Edit Global Calendar"
+        "edit_calendar": "Edit Global Calendar",
+        "manage_hydraulics": "Manage Circulators, Mixing Valves & Dew-Point"
       }
     },
     "emitter_type": {

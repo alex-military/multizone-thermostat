@@ -4,6 +4,7 @@
 
 * **Impianto Ibrido, Split & Raffrescamento (v6.1)**
   * [🔥 Centrale Bivalente & Solare](/it/hybrid_energy.md)
+  * [🔧 Circolatori & Miscelatrici (Beta)](/it/hydraulics_mixers.md)
   * [❄️ Climatizzatori Split d'Ambiente](/it/split_climate.md)
   * [🔄 Raffrescamento & Doppio Binario](/it/cooling_season.md)
 

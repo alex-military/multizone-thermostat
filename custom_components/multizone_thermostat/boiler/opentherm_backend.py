@@ -14,7 +14,7 @@ import time
 from homeassistant.core import HomeAssistant
 from .base import BoilerBackend
 from .valve_readiness import evaluate_trvs_ready
-from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, to_celsius, from_celsius, zone_calls_central_plant
+from ..const import DEFAULT_FROST_FLOW_TEMP, KEY_FROST_FLOW_TEMP, make_zone_entity_id, to_celsius, from_celsius, zone_calls_central_plant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -208,6 +208,27 @@ class OpenThermBoilerBackend(BoilerBackend):
         emitter = self._get_plant_emitter_type(peak_zone)
         has_mixing = getattr(self.coordinator, "has_mixing_valve", False) is True
 
+        # Phase 12 — Multi-circuit mixing valve primary setpoint coordination
+        mixer_mgr = getattr(self.coordinator, "mixing_valve_manager", None)
+        has_phase12_mixers = getattr(mixer_mgr, "has_mixing_valves", False) is True
+        effective_has_mixing = has_mixing
+        if has_phase12_mixers:
+            cp_ufh_zones = [
+                z
+                for z in (getattr(self.coordinator, "zones", None) or [])
+                if isinstance(z, dict)
+                and zone_calls_central_plant(z)
+                and z.get("emitter_type") == EMITTER_UNDERFLOOR
+            ]
+            if cp_ufh_zones and all(
+                mixer_mgr.get_zone_mixer_id(
+                    z.get("climate_id") or make_zone_entity_id(z.get("name") or "")
+                )
+                is not None
+                for z in cp_ufh_zones
+            ):
+                effective_has_mixing = True
+
         target_temp = self.opentherm_min_temp + (norm_demand * (self.opentherm_max_temp - self.opentherm_min_temp))
 
         if frost_emergency:
@@ -228,12 +249,22 @@ class OpenThermBoilerBackend(BoilerBackend):
                 t_min=self.opentherm_min_temp,
                 t_max=self.opentherm_max_temp,
                 curve_multiplier=curve_val,
-                has_mixing_valve=has_mixing,
+                has_mixing_valve=effective_has_mixing,
                 is_mixed_underfloor=self._has_mixed_underfloor(),
             )
             target_temp = curve.flow_for_demand(demand, outdoor_temp)
 
-        if (emitter == EMITTER_UNDERFLOOR or self._has_mixed_underfloor()) and not has_mixing:
+        if has_phase12_mixers and not frost_emergency and norm_demand > 0.0:
+            req_primary = getattr(self.coordinator, "required_primary_flow_temp", None)
+            if isinstance(req_primary, (int, float)) and not isinstance(req_primary, bool):
+                has_direct = getattr(self.coordinator, "_has_active_direct_zones", False) is True
+                if has_direct:
+                    target_temp = max(target_temp, float(req_primary))
+                else:
+                    target_temp = float(req_primary)
+                target_temp = max(self.opentherm_min_temp, min(self.opentherm_max_temp, target_temp))
+
+        if (emitter == EMITTER_UNDERFLOOR or self._has_mixed_underfloor()) and not effective_has_mixing:
             target_temp = min(target_temp, UNDERFLOOR_MAX_FLOW_TEMP)
 
         target_temp = round(target_temp, 1)

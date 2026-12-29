@@ -386,6 +386,58 @@ def make_zone_device_info(entry_id: str, zone_name: str, master_device_id: str |
     )
 
 
+def make_hydraulic_slug(name: str) -> str:
+    """Return a stable slug for external circulator or mixing valve identifiers."""
+    safe_slug = ""
+    if slugify is not None:
+        try:
+            safe_slug = slugify(name or "")
+        except Exception:
+            safe_slug = ""
+    if not safe_slug:
+        raw = (name or "").lower().replace(" ", "_").replace("-", "_")
+        safe_slug = "".join(c for c in raw if (c.isalnum() and c.isascii()) or c == "_").strip("_")
+        if not safe_slug:
+            safe_slug = "hydraulic"
+    return safe_slug
+
+
+def make_circulator_device_info(
+    entry_id: str,
+    circulator_name: str,
+    circulator_id: str,
+    master_device_id: str | None = None,
+) -> Any:
+    """Return DeviceInfo for an external circulator / booster pump."""
+    from homeassistant.helpers.entity import DeviceInfo
+
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{entry_id}_circulator_{make_hydraulic_slug(circulator_id)}")},
+        name=f"Circulator {circulator_name}",
+        manufacturer="Multizone Thermostat",
+        model="External Circulator",
+        **make_via_device_kwargs(entry_id, master_device_id),
+    )
+
+
+def make_mixer_device_info(
+    entry_id: str,
+    mixer_name: str,
+    mixer_id: str,
+    master_device_id: str | None = None,
+) -> Any:
+    """Return DeviceInfo for a mixing valve circuit."""
+    from homeassistant.helpers.entity import DeviceInfo
+
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{entry_id}_mixer_{make_hydraulic_slug(mixer_id)}")},
+        name=f"Mixing Valve {mixer_name}",
+        manufacturer="Multizone Thermostat",
+        model="Mixing Valve Circuit",
+        **make_via_device_kwargs(entry_id, master_device_id),
+    )
+
+
 def to_celsius(value: float, unit: str | None = None, hass: Any = None) -> float:
     """Convert a temperature reading to Celsius when its unit (or HA unit system) is Fahrenheit or Kelvin."""
     raw_unit = unit
@@ -529,3 +581,109 @@ def async_get_device_by_identifier_compat(
     if callable(get_legacy):
         return get_legacy(identifiers={identifier})
     return None
+
+
+# Phase 12 — External Circulators, Mixing Valves & Dew-Point Watchdog
+CONF_CIRCULATORS = "circulators"
+CONF_MIXING_VALVES = "mixing_valves"
+CONF_DEHUMIDIFIER_ENTITY = "dehumidifier_entity"
+CONF_CONDENSATION_SENSOR = "condensation_sensor"
+CONF_DEHUMIDIFIER_RH_ON = "dehumidifier_rh_on"
+DEFAULT_DEHUMIDIFIER_RH_ON = 60.0
+CONF_DEHUMIDIFIER_RH_OFF = "dehumidifier_rh_off"
+DEFAULT_DEHUMIDIFIER_RH_OFF = 54.0
+CONF_DEHUMIDIFIER_MIN_RUN_S = "dehumidifier_min_run_s"
+DEFAULT_DEHUMIDIFIER_MIN_RUN_S = 720.0
+
+# Zone assignment keys (Phase 12)
+CONF_ZONE_CIRCULATOR_ID = "circulator_id"
+CONF_ZONE_MIXING_VALVE_ID = "mixing_valve_id"
+
+# Circulator keys & defaults (Phase 12)
+CONF_CIRCULATOR_ID = "id"
+CONF_CIRCULATOR_NAME = "name"
+CONF_CIRCULATOR_TYPE = "type"
+CIRCULATOR_TYPE_ON_OFF = "on_off"
+CIRCULATOR_TYPE_VARIABLE = "variable"
+CIRCULATOR_TYPES = (CIRCULATOR_TYPE_ON_OFF, CIRCULATOR_TYPE_VARIABLE)
+CONF_CIRCULATOR_ENTITY = "entity_id"
+CONF_CIRCULATOR_VALVE_DELAY = "valve_delay_s"
+DEFAULT_CIRCULATOR_VALVE_DELAY = 0
+CONF_CIRCULATOR_OVERRUN = "overrun_s"
+DEFAULT_CIRCULATOR_OVERRUN_S = 180
+CONF_CIRCULATOR_PROFILE = "pump_profile"
+DEFAULT_CIRCULATOR_PROFILE = "linear_0_10v"
+CONF_CIRCULATOR_OUTPUT_SCALE = "output_scale"
+DEFAULT_CIRCULATOR_OUTPUT_SCALE = VALVE_SCALE_PERCENT
+CONF_CIRCULATOR_MIN_SPEED = "min_speed_pct"
+DEFAULT_CIRCULATOR_MIN_SPEED = 25.0
+CONF_CIRCULATOR_SUPPLY_SENSOR = "supply_temp_sensor"
+CONF_CIRCULATOR_RETURN_SENSOR = "return_temp_sensor"
+CONF_CIRCULATOR_TARGET_DELTA_T = "target_delta_t"
+DEFAULT_CIRCULATOR_TARGET_DELTA_T = 5.0
+CONF_CIRCULATOR_CUSTOM_OFF_DUTY = "custom_off_duty"
+CONF_CIRCULATOR_CUSTOM_MIN_DUTY = "custom_min_duty"
+CONF_CIRCULATOR_CUSTOM_MAX_DUTY = "custom_max_duty"
+CONF_CIRCULATOR_ALLOW_COOLING = "allow_cooling"
+DEFAULT_CIRCULATOR_ALLOW_COOLING = True
+CONF_CIRCULATOR_ANTI_SEIZE = "anti_seize_enable"
+DEFAULT_CIRCULATOR_ANTI_SEIZE = True
+
+# Mixing valve keys & safety defaults (Phase 12)
+CONF_MIXER_ID = "id"
+CONF_MIXER_NAME = "name"
+CONF_MIXER_TYPE = "type"
+MIXER_TYPE_MECHANICAL = "mechanical"
+MIXER_TYPE_LOCAL_CONTROLLER = "local_controller"
+MIXER_TYPE_DIRECT_0_10V = "direct_0_10v"
+MIXER_TYPES = (
+    MIXER_TYPE_MECHANICAL,
+    MIXER_TYPE_LOCAL_CONTROLLER,
+    MIXER_TYPE_DIRECT_0_10V,
+)
+CONF_MIXER_SETPOINT_ENTITY = "setpoint_entity"
+CONF_MIXER_VALVE_ENTITY = "valve_entity"
+CONF_MIXER_SUPPLY_SENSOR = "supply_temp_sensor"
+CONF_MIXER_RETURN_SENSOR = "return_temp_sensor"
+CONF_MIXER_MAX_FLOW_TEMP = "max_flow_temp"
+DEFAULT_MIXER_UFH_MAX_FLOW_C = 40.0
+DEFAULT_MIXER_UFH_WARN_MAX_FLOW_C = 45.0
+CONF_MIXER_MIN_FLOW_TEMP = "min_flow_temp"
+DEFAULT_MIXER_MIN_FLOW_C = 25.0
+CONF_MIXER_PRIMARY_OFFSET = "primary_offset_c"
+DEFAULT_MIXER_PRIMARY_OFFSET_C = 5.0
+CONF_MIXER_EMITTER_TYPE = "emitter_type"
+CONF_MIXER_WEATHER_CURVE = "weather_curve"
+CONF_MIXER_SOFT_START_RATE = "soft_start_rate_c_per_15m"
+DEFAULT_MIXER_SOFT_START_RATE_C = 4.0
+CONF_MIXER_EMERGENCY_OFFSET = "emergency_trip_offset_c"
+DEFAULT_MIXER_PRE_ALARM_OFFSET_C = 2.0
+DEFAULT_MIXER_EMERGENCY_OFFSET_C = 4.0
+CONF_MIXER_UFH_ABS_TRIP_TEMP = "ufh_abs_trip_temp"
+DEFAULT_MIXER_UFH_ABS_TRIP_C = 48.0
+CONF_MIXER_EMERGENCY_HOLD_S = "emergency_trip_hold_s"
+DEFAULT_MIXER_EMERGENCY_HOLD_S = 30.0
+DEFAULT_MIXER_REARM_OFFSET_C = 3.0
+DEFAULT_MIXER_MAX_TRIPS_PER_HOUR = 3
+DEFAULT_MIXER_SENSOR_STALE_S = 300.0
+DEFAULT_MIXER_FROZEN_CHECK_S = 720.0
+DEFAULT_MIXER_FROZEN_MIN_DELTA_C = 0.1
+DEFAULT_MIXER_KEEPALIVE_S = 45.0
+CONF_MIXER_HARDWARE_SAFETY_ACK = "hardware_safety_ack"
+CONF_MIXER_DEHUMIDIFIER_ENTITY = "dehumidifier_entity"
+CONF_MIXER_CONDENSATION_SENSOR = "condensation_sensor"
+
+# Phase 12.2 — Direct 0-10V / 0-100% Mixing Valve (Secondary PI & Anti-Inversion)
+CONF_MIXER_INVERT_OUTPUT = "invert_output"
+DEFAULT_MIXER_INVERT_OUTPUT = False
+CONF_MIXER_VALVE_SCALE = "valve_scale"
+DEFAULT_MIXER_VALVE_SCALE = VALVE_SCALE_PERCENT
+CONF_MIXER_PI_KP = "pi_kp"
+DEFAULT_MIXER_PI_KP = 4.0
+CONF_MIXER_PI_KI = "pi_ki"
+DEFAULT_MIXER_PI_KI = 0.02
+DEFAULT_MIXER_DEADBAND_C = 0.5
+DEFAULT_MIXER_MIN_CHANGE_PCT = 2.0
+DEFAULT_MIXER_MAX_STEP_PCT = 8.0
+DEFAULT_MIXER_INVERSION_RISE_C = 1.5
+DEFAULT_MIXER_INVERSION_WINDOW_S = 180.0

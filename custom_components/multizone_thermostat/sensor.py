@@ -34,11 +34,16 @@ from .const import (
     from_celsius,
     get_zone_role,
     is_diagnostic_zone,
+    make_circulator_device_info,
+    make_hydraulic_slug,
+    make_mixer_device_info,
     make_zone_entity_id,
     make_via_device_kwargs,
     make_zone_device_info,
     to_celsius,
 )
+from .boiler.circulator_controller import CirculatorManager
+from .boiler.mixing_valve_controller import MixingValveManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,6 +117,25 @@ async def async_setup_entry(
         entities.append(MultizoneZoneEnergyClassSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
         entities.append(MultizoneZoneRetentionTimeSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
         entities.append(MultizoneZoneRadiatorSizingSensor(hass, config_entry.entry_id, name, climate_entity_id, coordinator))
+
+    # Phase 12 — External Circulator & Mixing Valve Diagnostic Sensors
+    circ_mgr = getattr(coordinator, "circulator_manager", None)
+    if isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators:
+        for cid, cfg in circ_mgr.configs.items():
+            entities.append(
+                MultizoneCirculatorSpeedSensor(
+                    hass, config_entry.entry_id, cid, cfg.name, coordinator
+                )
+            )
+
+    mixer_mgr = getattr(coordinator, "mixing_valve_manager", None)
+    if isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves:
+        for mid, cfg in mixer_mgr.configs.items():
+            entities.append(
+                MultizoneMixerTargetFlowSensor(
+                    hass, config_entry.entry_id, mid, cfg.name, coordinator
+                )
+            )
 
     if entities:
         async_add_entities(entities)
@@ -797,6 +821,137 @@ class MultizoneZoneRadiatorSizingSensor(ThermalSensorBase):
         return {
             "power_to_loss_ratio": ratio,
         }
+
+
+class MultizoneCirculatorSpeedSensor(SensorEntity):
+    """Diagnostic sensor reporting external circulator speed (%) and ΔT telemetry."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "circulator_speed"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:pump"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        circulator_id: str,
+        circulator_name: str,
+        coordinator: Any,
+    ) -> None:
+        """Initialize the circulator speed sensor."""
+        self.hass = hass
+        self._entry_id = entry_id
+        self._circulator_id = circulator_id
+        self._circulator_name = circulator_name
+        self._coordinator = coordinator
+        safe_cid = make_hydraulic_slug(circulator_id)
+        self._attr_unique_id = f"{DOMAIN}_{entry_id}_circulator_speed_{safe_cid}"
+        self._attr_device_info = make_circulator_device_info(
+            entry_id, circulator_name, circulator_id, getattr(coordinator, "master_device_id", None)
+        )
+
+    @property
+    def native_value(self) -> float:
+        """Return logical speed percentage (0-100%)."""
+        circ_mgr = getattr(self._coordinator, "circulator_manager", None)
+        st = circ_mgr.get_state(self._circulator_id) if isinstance(circ_mgr, CirculatorManager) else None
+        return round(float(st.speed_pct), 1) if st is not None else 0.0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return circulator telemetry and profile metadata."""
+        circ_mgr = getattr(self._coordinator, "circulator_manager", None)
+        if not isinstance(circ_mgr, CirculatorManager):
+            return {"circulator_id": self._circulator_id}
+        st = circ_mgr.get_state(self._circulator_id)
+        cfg = circ_mgr.configs.get(self._circulator_id)
+        attrs = st.to_dict() if st is not None else {}
+        attrs["circulator_id"] = self._circulator_id
+        if cfg is not None:
+            attrs["pump_type"] = cfg.pump_type
+            attrs["pump_profile"] = cfg.pump_profile
+            attrs["target_entity"] = cfg.entity_id
+        return attrs
+
+    @callback
+    def _update_state(self, _) -> None:
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Periodically refresh circulator speed."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._update_state, timedelta(seconds=30))
+        )
+
+
+class MultizoneMixerTargetFlowSensor(SensorEntity):
+    """Diagnostic sensor reporting mixing valve target supply temperature (°C)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "mixer_target_flow"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = getattr(SensorDeviceClass, "TEMPERATURE", None)
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:thermometer-water"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        mixer_id: str,
+        mixer_name: str,
+        coordinator: Any,
+    ) -> None:
+        """Initialize the mixing valve target flow sensor."""
+        self.hass = hass
+        self._entry_id = entry_id
+        self._mixer_id = mixer_id
+        self._mixer_name = mixer_name
+        self._coordinator = coordinator
+        safe_mid = make_hydraulic_slug(mixer_id)
+        self._attr_unique_id = f"{DOMAIN}_{entry_id}_mixer_target_flow_{safe_mid}"
+        self._attr_device_info = make_mixer_device_info(
+            entry_id, mixer_name, mixer_id, getattr(coordinator, "master_device_id", None)
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """Return target flow temperature in °C."""
+        mixer_mgr = getattr(self._coordinator, "mixing_valve_manager", None)
+        st = mixer_mgr.get_state(self._mixer_id) if isinstance(mixer_mgr, MixingValveManager) else None
+        return st.target_flow_temp if st is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return mixing valve telemetry and limits."""
+        mixer_mgr = getattr(self._coordinator, "mixing_valve_manager", None)
+        if not isinstance(mixer_mgr, MixingValveManager):
+            return {"mixer_id": self._mixer_id}
+        st = mixer_mgr.get_state(self._mixer_id)
+        cfg = mixer_mgr.configs.get(self._mixer_id)
+        attrs = st.to_dict() if st is not None else {}
+        attrs["mixer_id"] = self._mixer_id
+        if cfg is not None:
+            attrs["mixer_type"] = cfg.mixer_type
+            attrs["max_flow_temp"] = cfg.max_flow_temp
+            attrs["primary_offset_c"] = cfg.primary_offset_c
+        return attrs
+
+    @callback
+    def _update_state(self, _) -> None:
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Periodically refresh mixer target flow temperature."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._update_state, timedelta(seconds=30))
+        )
 
 
 

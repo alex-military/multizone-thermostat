@@ -35,7 +35,9 @@
           "humidity_sensor": "Feuchtigkeitssensor (Optional)",
           "invert_switch": "Schaltlogik invertieren (Stellantrieb stromlos offen - NO)",
           "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)",
-          "zone_role": "Zonenrolle"
+          "zone_role": "Zonenrolle",
+          "circulator_id": "Zonen-Umwälzpumpe",
+          "mixing_valve_id": "Zonen-Mischventil"
         },
         "sections": {
           "trv_settings": {
@@ -99,7 +101,9 @@
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
           "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)",
-          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen."
+          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen.",
+          "circulator_id": "Externe Umwälzpumpe zuweisen oder interne Kesselpumpe verwenden.",
+          "mixing_valve_id": "Mischventilkreis zuweisen oder direkt vom Wärmeerzeuger versorgen."
         }
       },
       "trv_calibration": {
@@ -218,6 +222,91 @@
           "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
           "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
         }
+      },
+      "hydraulics": {
+        "title": "Externe Umwälzpumpen & Mischventile (Optional)",
+        "description": "Beide Schalter aus lassen, wenn nur die interne Kesselpumpe mit direkten Zonen genutzt wird.",
+        "data": {
+          "has_external_circulators": "Sind externe Umwälzpumpen vorhanden?",
+          "has_mixing_valves": "Sind Mischventile vorhanden?"
+        },
+        "sections": {
+          "dew_point_settings": {
+            "name": "Taupunkt- & Entfeuchter-Wächter (Kühlen)",
+            "data": {
+              "dehumidifier_entity": "Globaler Entfeuchter",
+              "condensation_sensor": "Globaler Kondensationssensor"
+            }
+          }
+        }
+      },
+      "add_circulator": {
+        "title": "Externe Umwälzpumpe hinzufügen",
+        "description": "Konfigurieren Sie eine EIN/AUS-Relaispumpe oder eine drehzahlgeregelte 0-10V / PWM-Pumpe.",
+        "data": {
+          "name": "Pumpenname",
+          "type": "Pumpentyp",
+          "entity_id": "Pumpen-Entität",
+          "valve_delay_s": "Ventilöffnungsverzögerung (s)",
+          "overrun_s": "Nachlaufzeit / Overrun (s)",
+          "allow_cooling": "Im Kühlbetrieb erlauben",
+          "anti_seize_enable": "Sommer-Blockierschutz",
+          "add_another": "Weitere Umwälzpumpe hinzufügen"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Drehzahl PWM / ΔT-Einstellungen",
+            "data": {
+              "pump_profile": "PWM-Kurvenprofil",
+              "output_scale": "Ausgangsskala",
+              "min_speed_pct": "Mindestdrehzahl (%)",
+              "supply_temp_sensor": "Vorlauftemperatursensor",
+              "return_temp_sensor": "Rücklauftemperatursensor",
+              "target_delta_t": "Ziel-ΔT (°C)",
+              "custom_off_duty": "Benutzerdefiniert AUS-PWM (%)",
+              "custom_min_duty": "Benutzerdefiniert Min-PWM (%)",
+              "custom_max_duty": "Benutzerdefiniert Max-PWM (%)"
+            }
+          }
+        }
+      },
+      "add_mixer": {
+        "title": "Mischventil hinzufügen",
+        "description": "Konfigurieren Sie einen mechanischen Mischer, lokalen Regler (ESPHome/PLC) oder direkten 0-10V-Mischer. Für Fußbodenheizung immer einen 50-55°C Anlegethermostat in Reihe zur Pumpe verdrahten!",
+        "data": {
+          "name": "Mischventil-Name",
+          "type": "Mischventil-Typ",
+          "emitter_type": "Heizkörper-/Flächentyp",
+          "min_flow_temp": "Min. Vorlauftemperatur (°C)",
+          "max_flow_temp": "Max. Vorlauftemperatur (°C)",
+          "primary_offset_c": "Primärkreis-Offset (°C)",
+          "setpoint_entity": "Sollwert-Entität lokaler Regler",
+          "valve_entity": "Direkte Ventil-Entität (0-10V / 0-100%)",
+          "supply_temp_sensor": "Vorlauftemperatursensor",
+          "hardware_safety_ack": "Ich bestätige, dass ein mechanischer Sicherheitsthermostat (50-55°C) in Reihe zur FBH-Pumpe verdrahtet wird.",
+          "add_another": "Weiteres Mischventil hinzufügen"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Erweiterte Sicherheit & Taupunkt",
+            "data": {
+              "soft_start_rate_c_per_15m": "Soft-Start-Rampe (°C / 15 min)",
+              "emergency_trip_offset_c": "Notabschaltungs-Offset (°C)",
+              "ufh_abs_trip_temp": "FBH Absolutes Abschaltlimit (°C)",
+              "emergency_trip_hold_s": "Notabschaltungs-Haltezeit (s)",
+              "dehumidifier_entity": "Kreis-Entfeuchter",
+              "condensation_sensor": "Kreis-Kondensationssensor",
+              "valve_scale": "Ventil-Ausgangsskala",
+              "invert_output": "Ventilausgang invertieren (100% = Geschlossen)",
+              "pi_kp": "PI-Regler Proportionalverstärkung (Kp)",
+              "pi_ki": "PI-Regler Integralverstärkung (Ki)"
+            }
+          }
+        }
+      },
+      "assign_zone_hydraulics": {
+        "title": "Zonen Pumpen & Mischern zuweisen",
+        "description": "Verknüpfen Sie jede Zone mit ihrer externen Pumpe und/oder ihrem Mischventil ({zones_list})."
       }
     },
     "abort": {
@@ -234,7 +323,16 @@
       "zone_name_exists": "Eine Zone mit diesem Namen existiert bereits.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
       "hp_temps_invalid": "Die minimale Heiz-/Kühltemperatur der Wärmepumpe muss niedriger sein als die maximale Temperatur.",
-      "temp_sensor_required": "Für eine reine Diagnose-Zone ist ein Temperatursensor erforderlich."
+      "temp_sensor_required": "Für eine reine Diagnose-Zone ist ein Temperatursensor erforderlich.",
+      "circulator_name_required": "Bitte geben Sie einen Namen für die Umwälzpumpe ein.",
+      "circulator_name_exists": "Eine Umwälzpumpe mit diesem Namen existiert bereits.",
+      "circulator_entity_required": "Bitte wählen Sie eine Entität für die Umwälzpumpe aus.",
+      "mixer_name_required": "Bitte geben Sie einen Namen für das Mischventil ein.",
+      "mixer_name_exists": "Ein Mischventil mit diesem Namen existiert bereits.",
+      "mixer_setpoint_required": "Für elektronische Mischer mit lokalem Regler ist eine Sollwert-Entität erforderlich.",
+      "hardware_safety_ack_required": "Bitte bestätigen Sie die Hardware-Sicherheit (50-55°C Anlegethermostat in Reihe zur FBH-Pumpe).",
+      "mixer_valve_required": "Für direkte 0-10V-Mischer ist eine Ventil-Entität (0-10V / 0-100%) erforderlich.",
+      "mixer_supply_sensor_required": "Für direkte 0-10V-Mischer ist ein Vorlauftemperatursensor zwingend erforderlich."
     }
   },
   "options": {
@@ -288,7 +386,9 @@
           "humidity_sensor": "Feuchtigkeitssensor (Optional)",
           "invert_switch": "Schaltlogik invertieren (Stellantrieb stromlos offen - NO)",
           "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)",
-          "zone_role": "Zonenrolle"
+          "zone_role": "Zonenrolle",
+          "circulator_id": "Zonen-Umwälzpumpe",
+          "mixing_valve_id": "Zonen-Mischventil"
         },
         "sections": {
           "trv_settings": {
@@ -355,7 +455,9 @@
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
           "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)",
-          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen."
+          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen.",
+          "circulator_id": "Externe Umwälzpumpe zuweisen oder interne Kesselpumpe verwenden.",
+          "mixing_valve_id": "Mischventilkreis zuweisen oder direkt vom Wärmeerzeuger versorgen."
         }
       },
       "remove_zone": {
@@ -377,7 +479,9 @@
           "humidity_sensor": "Feuchtigkeitssensor (Optional)",
           "invert_switch": "Schaltlogik invertieren (Stellantrieb stromlos offen - NO)",
           "invert_valve": "Ventilposition invertieren (stromlos offen / inverse Wirkung)",
-          "zone_role": "Zonenrolle"
+          "zone_role": "Zonenrolle",
+          "circulator_id": "Zonen-Umwälzpumpe",
+          "mixing_valve_id": "Zonen-Mischventil"
         },
         "sections": {
           "trv_settings": {
@@ -438,7 +542,9 @@
           "humidity_sensor": "Optionaler Raumfeuchtigkeitssensor für den Taupunktschutz beim Kühlen",
           "target_temp_step": "Schrittweite für Sollwert-Anpassungen in dieser Zone (0.5° Standard oder 0.1° Feinabstimmung für hochauflösende Sensoren)",
           "zone_role": "Hydronisch (Zentralheizung), Nur Diagnose (nur Temperatursensor, ohne Thermostat/Kessel) oder Unabhängig (Einzelheizung vom Zentralkessel ausgeschlossen)",
-          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen."
+          "emitter_type": "Heizkörper, Gebläsekonvektoren oder Fußbodenheizung (30-Min-PWM, Kurve 25–40 °C). Bei vorhandenem Mischventil (Kessel > 40 °C) aktivieren Sie 'Mischventil vorhanden' in den Kessel-/OpenTherm-Einstellungen.",
+          "circulator_id": "Externe Umwälzpumpe zuweisen oder interne Kesselpumpe verwenden.",
+          "mixing_valve_id": "Mischventilkreis zuweisen oder direkt vom Wärmeerzeuger versorgen."
         }
       },
       "edit_geofencing": {
@@ -556,6 +662,163 @@
         "title": "TRV-Konfiguration (Offset-Sensor)",
         "description": "Wählen Sie die Offset-Entitäten für jedes TRV in der Zone {zone_name}.",
         "data": {}
+      },
+      "manage_hydraulics": {
+        "title": "Hydraulik & Taupunkt verwalten",
+        "description": "Externe Pumpen, Mischventile und Kondensationsschutz hinzufügen, bearbeiten oder entfernen.",
+        "data": {
+          "hydraulics_action": "Aktion"
+        }
+      },
+      "add_circulator": {
+        "title": "Externe Umwälzpumpe hinzufügen",
+        "description": "Konfigurieren Sie eine EIN/AUS-Relaispumpe oder eine drehzahlgeregelte 0-10V / PWM-Pumpe.",
+        "data": {
+          "name": "Pumpenname",
+          "type": "Pumpentyp",
+          "entity_id": "Pumpen-Entität",
+          "valve_delay_s": "Ventilöffnungsverzögerung (s)",
+          "overrun_s": "Nachlaufzeit / Overrun (s)",
+          "allow_cooling": "Im Kühlbetrieb erlauben",
+          "anti_seize_enable": "Sommer-Blockierschutz",
+          "add_another": "Weitere Umwälzpumpe hinzufügen"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Drehzahl PWM / ΔT-Einstellungen",
+            "data": {
+              "pump_profile": "PWM-Kurvenprofil",
+              "output_scale": "Ausgangsskala",
+              "min_speed_pct": "Mindestdrehzahl (%)",
+              "supply_temp_sensor": "Vorlauftemperatursensor",
+              "return_temp_sensor": "Rücklauftemperatursensor",
+              "target_delta_t": "Ziel-ΔT (°C)",
+              "custom_off_duty": "Benutzerdefiniert AUS-PWM (%)",
+              "custom_min_duty": "Benutzerdefiniert Min-PWM (%)",
+              "custom_max_duty": "Benutzerdefiniert Max-PWM (%)"
+            }
+          }
+        }
+      },
+      "edit_circulator": {
+        "title": "Umwälzpumpe bearbeiten",
+        "description": "Wählen und aktualisieren Sie eine externe Umwälzpumpe.",
+        "data": {
+          "id": "Umwälzpumpe",
+          "name": "Pumpenname",
+          "type": "Pumpentyp",
+          "entity_id": "Pumpen-Entität",
+          "valve_delay_s": "Ventilöffnungsverzögerung (s)",
+          "overrun_s": "Nachlaufzeit / Overrun (s)",
+          "allow_cooling": "Im Kühlbetrieb erlauben",
+          "anti_seize_enable": "Sommer-Blockierschutz"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Drehzahl PWM / ΔT-Einstellungen",
+            "data": {
+              "pump_profile": "PWM-Kurvenprofil",
+              "output_scale": "Ausgangsskala",
+              "min_speed_pct": "Mindestdrehzahl (%)",
+              "supply_temp_sensor": "Vorlauftemperatursensor",
+              "return_temp_sensor": "Rücklauftemperatursensor",
+              "target_delta_t": "Ziel-ΔT (°C)",
+              "custom_off_duty": "Benutzerdefiniert AUS-PWM (%)",
+              "custom_min_duty": "Benutzerdefiniert Min-PWM (%)",
+              "custom_max_duty": "Benutzerdefiniert Max-PWM (%)"
+            }
+          }
+        }
+      },
+      "remove_circulator": {
+        "title": "Umwälzpumpe entfernen",
+        "description": "Verknüpfte Zonen fallen sicher auf die interne Kesselpumpe zurück.",
+        "data": {
+          "id": "Zu entfernende Pumpe"
+        }
+      },
+      "add_mixer": {
+        "title": "Mischventil hinzufügen",
+        "description": "Konfigurieren Sie einen mechanischen Mischer, lokalen Regler (ESPHome/PLC) oder direkten 0-10V-Mischer. Für Fußbodenheizung immer einen 50-55°C Anlegethermostat in Reihe zur Pumpe verdrahten!",
+        "data": {
+          "name": "Mischventil-Name",
+          "type": "Mischventil-Typ",
+          "emitter_type": "Heizkörper-/Flächentyp",
+          "min_flow_temp": "Min. Vorlauftemperatur (°C)",
+          "max_flow_temp": "Max. Vorlauftemperatur (°C)",
+          "primary_offset_c": "Primärkreis-Offset (°C)",
+          "setpoint_entity": "Sollwert-Entität lokaler Regler",
+          "valve_entity": "Direkte Ventil-Entität (0-10V / 0-100%)",
+          "supply_temp_sensor": "Vorlauftemperatursensor",
+          "hardware_safety_ack": "Ich bestätige, dass ein mechanischer Sicherheitsthermostat (50-55°C) in Reihe zur FBH-Pumpe verdrahtet wird.",
+          "add_another": "Weiteres Mischventil hinzufügen"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Erweiterte Sicherheit & Taupunkt",
+            "data": {
+              "soft_start_rate_c_per_15m": "Soft-Start-Rampe (°C / 15 min)",
+              "emergency_trip_offset_c": "Notabschaltungs-Offset (°C)",
+              "ufh_abs_trip_temp": "FBH Absolutes Abschaltlimit (°C)",
+              "emergency_trip_hold_s": "Notabschaltungs-Haltezeit (s)",
+              "dehumidifier_entity": "Kreis-Entfeuchter",
+              "condensation_sensor": "Kreis-Kondensationssensor",
+              "valve_scale": "Ventil-Ausgangsskala",
+              "invert_output": "Ventilausgang invertieren (100% = Geschlossen)",
+              "pi_kp": "PI-Regler Proportionalverstärkung (Kp)",
+              "pi_ki": "PI-Regler Integralverstärkung (Ki)"
+            }
+          }
+        }
+      },
+      "edit_mixer": {
+        "title": "Mischventil bearbeiten",
+        "description": "Wählen und aktualisieren Sie einen Mischventilkreis.",
+        "data": {
+          "id": "Mischventil",
+          "name": "Mischventil-Name",
+          "type": "Mischventil-Typ",
+          "emitter_type": "Heizkörper-/Flächentyp",
+          "min_flow_temp": "Min. Vorlauftemperatur (°C)",
+          "max_flow_temp": "Max. Vorlauftemperatur (°C)",
+          "primary_offset_c": "Primärkreis-Offset (°C)",
+          "setpoint_entity": "Sollwert-Entität lokaler Regler",
+          "valve_entity": "Direkte Ventil-Entität (0-10V / 0-100%)",
+          "supply_temp_sensor": "Vorlauftemperatursensor",
+          "hardware_safety_ack": "Ich bestätige, dass ein mechanischer Sicherheitsthermostat (50-55°C) in Reihe zur FBH-Pumpe verdrahtet wird."
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Erweiterte Sicherheit & Taupunkt",
+            "data": {
+              "soft_start_rate_c_per_15m": "Soft-Start-Rampe (°C / 15 min)",
+              "emergency_trip_offset_c": "Notabschaltungs-Offset (°C)",
+              "ufh_abs_trip_temp": "FBH Absolutes Abschaltlimit (°C)",
+              "emergency_trip_hold_s": "Notabschaltungs-Haltezeit (s)",
+              "dehumidifier_entity": "Kreis-Entfeuchter",
+              "condensation_sensor": "Kreis-Kondensationssensor",
+              "valve_scale": "Ventil-Ausgangsskala",
+              "invert_output": "Ventilausgang invertieren (100% = Geschlossen)",
+              "pi_kp": "PI-Regler Proportionalverstärkung (Kp)",
+              "pi_ki": "PI-Regler Integralverstärkung (Ki)"
+            }
+          }
+        }
+      },
+      "remove_mixer": {
+        "title": "Mischventil entfernen",
+        "description": "Verknüpfte Zonen fallen sicher auf direkte Versorgung zurück.",
+        "data": {
+          "id": "Zu entfernendes Mischventil"
+        }
+      },
+      "edit_dew_point": {
+        "title": "Taupunkt- & Entfeuchter-Wächter bearbeiten",
+        "description": "Globale Entfeuchtung und physischen Kondensationssensor konfigurieren.",
+        "data": {
+          "dehumidifier_entity": "Globaler Entfeuchter",
+          "condensation_sensor": "Globaler Kondensationssensor"
+        }
       }
     },
     "abort": {
@@ -574,7 +837,16 @@
       "zone_name_exists": "Eine Zone mit diesem Namen existiert bereits.",
       "hp_temps_invalid": "Die minimale Heiz-/Kühltemperatur der Wärmepumpe muss niedriger sein als die maximale Temperatur.",
       "no_plants_selected": "Mindestens ein Wärmeerzeuger muss ausgewählt sein (Gaskessel, Wärmepumpe oder Split-Zone).",
-      "temp_sensor_required": "Für eine reine Diagnose-Zone ist ein Temperatursensor erforderlich."
+      "temp_sensor_required": "Für eine reine Diagnose-Zone ist ein Temperatursensor erforderlich.",
+      "circulator_name_required": "Bitte geben Sie einen Namen für die Umwälzpumpe ein.",
+      "circulator_name_exists": "Eine Umwälzpumpe mit diesem Namen existiert bereits.",
+      "circulator_entity_required": "Bitte wählen Sie eine Entität für die Umwälzpumpe aus.",
+      "mixer_name_required": "Bitte geben Sie einen Namen für das Mischventil ein.",
+      "mixer_name_exists": "Ein Mischventil mit diesem Namen existiert bereits.",
+      "mixer_setpoint_required": "Für elektronische Mischer mit lokalem Regler ist eine Sollwert-Entität erforderlich.",
+      "hardware_safety_ack_required": "Bitte bestätigen Sie die Hardware-Sicherheit (50-55°C Anlegethermostat in Reihe zur FBH-Pumpe).",
+      "mixer_valve_required": "Für direkte 0-10V-Mischer ist eine Ventil-Entität (0-10V / 0-100%) erforderlich.",
+      "mixer_supply_sensor_required": "Für direkte 0-10V-Mischer ist ein Vorlauftemperatursensor zwingend erforderlich."
     }
   },
   "entity": {
@@ -690,6 +962,12 @@
       },
       "boiler_daily_runtime": {
         "name": "Kessellaufzeit (24h)"
+      },
+      "circulator_speed": {
+        "name": "Pumpendrehzahl"
+      },
+      "mixer_target_flow": {
+        "name": "Mischer Soll-Vorlauf"
       }
     },
     "binary_sensor": {
@@ -698,11 +976,20 @@
       },
       "zone_anomaly": {
         "name": "Anomalie"
+      },
+      "circulator_anomaly": {
+        "name": "Pumpenstörung"
+      },
+      "mixer_anomaly": {
+        "name": "Mischerstörung"
       }
     },
     "button": {
       "reset_autotuner": {
         "name": "Autotuner zurücksetzen"
+      },
+      "mixer_reset_safety": {
+        "name": "Mischer-Sicherheit zurücksetzen"
       }
     },
     "number": {
@@ -758,7 +1045,8 @@
         "remove_zone": "Zone entfernen",
         "edit_weather_comp": "Außentemperatursensor konfigurieren",
         "edit_geofencing": "Geofencing-Einstellungen bearbeiten",
-        "edit_calendar": "Globalen Kalender bearbeiten"
+        "edit_calendar": "Globalen Kalender bearbeiten",
+        "manage_hydraulics": "Umwälzpumpen, Mischer & Taupunkt verwalten"
       }
     },
     "emitter_type": {

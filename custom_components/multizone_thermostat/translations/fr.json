@@ -35,7 +35,9 @@
           "humidity_sensor": "Capteur d'Humidité (Optionnel)",
           "invert_switch": "Inverser la logique du relais (Actionneur normalement ouvert - NO)",
           "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)",
-          "zone_role": "Rôle de la zone"
+          "zone_role": "Rôle de la zone",
+          "circulator_id": "Circulateur de Zone",
+          "mixing_valve_id": "Vanne Mélangeuse de Zone"
         },
         "sections": {
           "trv_settings": {
@@ -99,7 +101,9 @@
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
           "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)",
-          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm."
+          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm.",
+          "circulator_id": "Assigner un circulateur externe ou laisser sur la pompe interne de la chaudière.",
+          "mixing_valve_id": "Assigner une vanne mélangeuse ou laisser en départ direct du générateur."
         }
       },
       "trv_calibration": {
@@ -218,6 +222,91 @@
           "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
           "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
         }
+      },
+      "hydraulics": {
+        "title": "Circulateurs externes et vannes mélangeuses (Optionnel)",
+        "description": "Laissez les deux options désactivées si votre installation utilise uniquement la pompe interne de la chaudière.",
+        "data": {
+          "has_external_circulators": "Des circulateurs externes sont-ils présents ?",
+          "has_mixing_valves": "Des vannes mélangeuses sont-elles présentes ?"
+        },
+        "sections": {
+          "dew_point_settings": {
+            "name": "Veille point de rosée et déshumidificateur (Rafraîchissement)",
+            "data": {
+              "dehumidifier_entity": "Déshumidificateur global",
+              "condensation_sensor": "Capteur de condensation global"
+            }
+          }
+        }
+      },
+      "add_circulator": {
+        "title": "Ajouter un circulateur externe",
+        "description": "Configurez une pompe relais ON/OFF ou une pompe à vitesse variable 0-10V / PWM.",
+        "data": {
+          "name": "Nom du circulateur",
+          "type": "Type de pompe",
+          "entity_id": "Entité de la pompe",
+          "valve_delay_s": "Délai d'ouverture des vannes (s)",
+          "overrun_s": "Temps de post-circulation (s)",
+          "allow_cooling": "Autoriser en mode froid",
+          "anti_seize_enable": "Anti-grippage estival",
+          "add_another": "Ajouter un autre circulateur"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Paramètres vitesse variable PWM / ΔT",
+            "data": {
+              "pump_profile": "Profil courbe PWM",
+              "output_scale": "Échelle de sortie",
+              "min_speed_pct": "Vitesse minimale (%)",
+              "supply_temp_sensor": "Sonde de départ",
+              "return_temp_sensor": "Sonde de retour",
+              "target_delta_t": "ΔT cible (°C)",
+              "custom_off_duty": "Rapport cyclique OFF perso (%)",
+              "custom_min_duty": "Rapport cyclique Min perso (%)",
+              "custom_max_duty": "Rapport cyclique Max perso (%)"
+            }
+          }
+        }
+      },
+      "add_mixer": {
+        "title": "Ajouter une vanne mélangeuse",
+        "description": "Configurez une tête mécanique, un régulateur local (ESPHome/PLC) ou un mode direct 0-10V. Pour le plancher chauffant, câblez un thermostat mécanique 50-55°C en série avec la pompe !",
+        "data": {
+          "name": "Nom de la vanne mélangeuse",
+          "type": "Type de vanne",
+          "emitter_type": "Type d'émetteur",
+          "min_flow_temp": "Temp. départ min (°C)",
+          "max_flow_temp": "Temp. départ max (°C)",
+          "primary_offset_c": "Décalage générateur primaire (°C)",
+          "setpoint_entity": "Entité de consigne locale",
+          "valve_entity": "Entité Vanne Directe (0-10V / 0-100%)",
+          "supply_temp_sensor": "Sonde de départ",
+          "hardware_safety_ack": "Je confirme qu'un thermostat mécanique de sécurité (50-55°C) doit être câblé en série avec la pompe du plancher chauffant.",
+          "add_another": "Ajouter une autre vanne mélangeuse"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Sécurité avancée et point de rosée",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampe démarrage doux (°C / 15 min)",
+              "emergency_trip_offset_c": "Marge d'arrêt d'urgence (°C)",
+              "ufh_abs_trip_temp": "Seuil absolu plancher chauffant (°C)",
+              "emergency_trip_hold_s": "Temporisation d'arrêt d'urgence (s)",
+              "dehumidifier_entity": "Déshumidificateur du circuit",
+              "condensation_sensor": "Capteur de condensation du circuit",
+              "valve_scale": "Échelle de sortie vanne",
+              "invert_output": "Inverser la sortie vanne (100% = Fermée)",
+              "pi_kp": "Gain Proportionnel PI Direct (Kp)",
+              "pi_ki": "Gain Intégral PI Direct (Ki)"
+            }
+          }
+        }
+      },
+      "assign_zone_hydraulics": {
+        "title": "Assigner les zones aux circulateurs et vannes",
+        "description": "Reliez chaque zone à son circulateur externe et/ou sa vanne mélangeuse ({zones_list})."
       }
     },
     "abort": {
@@ -234,7 +323,16 @@
       "zone_name_exists": "Une zone avec ce nom existe déjà.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
       "hp_temps_invalid": "La température minimale chaud/froid de la PAC doit être inférieure à la température maximale.",
-      "temp_sensor_required": "Un capteur de température est requis pour une zone Diagnostic seul."
+      "temp_sensor_required": "Un capteur de température est requis pour une zone Diagnostic seul.",
+      "circulator_name_required": "Veuillez saisir un nom pour le circulateur.",
+      "circulator_name_exists": "Un circulateur portant ce nom existe déjà.",
+      "circulator_entity_required": "Veuillez sélectionner une entité pour le circulateur.",
+      "mixer_name_required": "Veuillez saisir un nom pour la vanne mélangeuse.",
+      "mixer_name_exists": "Une vanne mélangeuse portant ce nom existe déjà.",
+      "mixer_setpoint_required": "Une entité de consigne est requise pour une vanne électronique avec régulateur local.",
+      "hardware_safety_ack_required": "Confirmez la sécurité matérielle (thermostat mécanique 50-55°C en série avec la pompe plancher chauffant).",
+      "mixer_valve_required": "Une entité vanne (0-10V / 0-100%) est requise pour les vannes directes 0-10V.",
+      "mixer_supply_sensor_required": "Une sonde de départ est obligatoire pour les vannes directes 0-10V."
     }
   },
   "options": {
@@ -288,7 +386,9 @@
           "humidity_sensor": "Capteur d'Humidité (Optionnel)",
           "invert_switch": "Inverser la logique du relais (Actionneur normalement ouvert - NO)",
           "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)",
-          "zone_role": "Rôle de la zone"
+          "zone_role": "Rôle de la zone",
+          "circulator_id": "Circulateur de Zone",
+          "mixing_valve_id": "Vanne Mélangeuse de Zone"
         },
         "sections": {
           "trv_settings": {
@@ -355,7 +455,9 @@
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
           "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)",
-          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm."
+          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm.",
+          "circulator_id": "Assigner un circulateur externe ou laisser sur la pompe interne de la chaudière.",
+          "mixing_valve_id": "Assigner une vanne mélangeuse ou laisser en départ direct du générateur."
         }
       },
       "remove_zone": {
@@ -377,7 +479,9 @@
           "humidity_sensor": "Capteur d'Humidité (Optionnel)",
           "invert_switch": "Inverser la logique du relais (Actionneur normalement ouvert - NO)",
           "invert_valve": "Inverser la position de la vanne (Normalement ouverte / Action inverse)",
-          "zone_role": "Rôle de la zone"
+          "zone_role": "Rôle de la zone",
+          "circulator_id": "Circulateur de Zone",
+          "mixing_valve_id": "Vanne Mélangeuse de Zone"
         },
         "sections": {
           "trv_settings": {
@@ -438,7 +542,9 @@
           "humidity_sensor": "Capteur d'humidité ambiante optionnel pour la protection contre le point de rosée en refroidissement",
           "target_temp_step": "Pas de réglage de la température cible dans cette zone (0.5° standard ou 0.1° précis pour capteurs haute résolution)",
           "zone_role": "Hydraulique (chaudière/PAC), Diagnostic seul (capteur de température uniquement, sans thermostat/chaudière) ou Indépendante (chauffage autonome exclu de la chaudière)",
-          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm."
+          "emitter_type": "Radiateurs, Ventilo-convecteurs ou Plancher Chauffant (PWM 30 min, courbe 25-40 °C). Avec vanne mélangeuse et chaudière > 40 °C, activez 'Vanne mélangeuse présente' dans les réglages Chaudière / OpenTherm.",
+          "circulator_id": "Assigner un circulateur externe ou laisser sur la pompe interne de la chaudière.",
+          "mixing_valve_id": "Assigner une vanne mélangeuse ou laisser en départ direct du générateur."
         }
       },
       "edit_geofencing": {
@@ -556,6 +662,163 @@
         "title": "Configuration TRV (Capteur d'offset)",
         "description": "Sélectionnez les entités d'offset pour chaque TRV de la zone {zone_name}.",
         "data": {}
+      },
+      "manage_hydraulics": {
+        "title": "Gérer l'hydraulique et le point de rosée",
+        "description": "Ajoutez, modifiez ou supprimez les circulateurs, vannes mélangeuses et protections condensation.",
+        "data": {
+          "hydraulics_action": "Action"
+        }
+      },
+      "add_circulator": {
+        "title": "Ajouter un circulateur externe",
+        "description": "Configurez une pompe relais ON/OFF ou une pompe à vitesse variable 0-10V / PWM.",
+        "data": {
+          "name": "Nom du circulateur",
+          "type": "Type de pompe",
+          "entity_id": "Entité de la pompe",
+          "valve_delay_s": "Délai d'ouverture des vannes (s)",
+          "overrun_s": "Temps de post-circulation (s)",
+          "allow_cooling": "Autoriser en mode froid",
+          "anti_seize_enable": "Anti-grippage estival",
+          "add_another": "Ajouter un autre circulateur"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Paramètres vitesse variable PWM / ΔT",
+            "data": {
+              "pump_profile": "Profil courbe PWM",
+              "output_scale": "Échelle de sortie",
+              "min_speed_pct": "Vitesse minimale (%)",
+              "supply_temp_sensor": "Sonde de départ",
+              "return_temp_sensor": "Sonde de retour",
+              "target_delta_t": "ΔT cible (°C)",
+              "custom_off_duty": "Rapport cyclique OFF perso (%)",
+              "custom_min_duty": "Rapport cyclique Min perso (%)",
+              "custom_max_duty": "Rapport cyclique Max perso (%)"
+            }
+          }
+        }
+      },
+      "edit_circulator": {
+        "title": "Modifier le circulateur externe",
+        "description": "Sélectionnez et mettez à jour un circulateur externe.",
+        "data": {
+          "id": "Circulateur",
+          "name": "Nom du circulateur",
+          "type": "Type de pompe",
+          "entity_id": "Entité de la pompe",
+          "valve_delay_s": "Délai d'ouverture des vannes (s)",
+          "overrun_s": "Temps de post-circulation (s)",
+          "allow_cooling": "Autoriser en mode froid",
+          "anti_seize_enable": "Anti-grippage estival"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Paramètres vitesse variable PWM / ΔT",
+            "data": {
+              "pump_profile": "Profil courbe PWM",
+              "output_scale": "Échelle de sortie",
+              "min_speed_pct": "Vitesse minimale (%)",
+              "supply_temp_sensor": "Sonde de départ",
+              "return_temp_sensor": "Sonde de retour",
+              "target_delta_t": "ΔT cible (°C)",
+              "custom_off_duty": "Rapport cyclique OFF perso (%)",
+              "custom_min_duty": "Rapport cyclique Min perso (%)",
+              "custom_max_duty": "Rapport cyclique Max perso (%)"
+            }
+          }
+        }
+      },
+      "remove_circulator": {
+        "title": "Supprimer le circulateur externe",
+        "description": "Les zones liées reviendront sur la pompe interne de la chaudière.",
+        "data": {
+          "id": "Circulateur à supprimer"
+        }
+      },
+      "add_mixer": {
+        "title": "Ajouter une vanne mélangeuse",
+        "description": "Configurez une tête mécanique, un régulateur local (ESPHome/PLC) ou un mode direct 0-10V. Pour le plancher chauffant, câblez un thermostat mécanique 50-55°C en série avec la pompe !",
+        "data": {
+          "name": "Nom de la vanne mélangeuse",
+          "type": "Type de vanne",
+          "emitter_type": "Type d'émetteur",
+          "min_flow_temp": "Temp. départ min (°C)",
+          "max_flow_temp": "Temp. départ max (°C)",
+          "primary_offset_c": "Décalage générateur primaire (°C)",
+          "setpoint_entity": "Entité de consigne locale",
+          "valve_entity": "Entité Vanne Directe (0-10V / 0-100%)",
+          "supply_temp_sensor": "Sonde de départ",
+          "hardware_safety_ack": "Je confirme qu'un thermostat mécanique de sécurité (50-55°C) doit être câblé en série avec la pompe du plancher chauffant.",
+          "add_another": "Ajouter une autre vanne mélangeuse"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Sécurité avancée et point de rosée",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampe démarrage doux (°C / 15 min)",
+              "emergency_trip_offset_c": "Marge d'arrêt d'urgence (°C)",
+              "ufh_abs_trip_temp": "Seuil absolu plancher chauffant (°C)",
+              "emergency_trip_hold_s": "Temporisation d'arrêt d'urgence (s)",
+              "dehumidifier_entity": "Déshumidificateur du circuit",
+              "condensation_sensor": "Capteur de condensation du circuit",
+              "valve_scale": "Échelle de sortie vanne",
+              "invert_output": "Inverser la sortie vanne (100% = Fermée)",
+              "pi_kp": "Gain Proportionnel PI Direct (Kp)",
+              "pi_ki": "Gain Intégral PI Direct (Ki)"
+            }
+          }
+        }
+      },
+      "edit_mixer": {
+        "title": "Modifier la vanne mélangeuse",
+        "description": "Sélectionnez et mettez à jour un circuit de vanne mélangeuse.",
+        "data": {
+          "id": "Vanne mélangeuse",
+          "name": "Nom de la vanne mélangeuse",
+          "type": "Type de vanne",
+          "emitter_type": "Type d'émetteur",
+          "min_flow_temp": "Temp. départ min (°C)",
+          "max_flow_temp": "Temp. départ max (°C)",
+          "primary_offset_c": "Décalage générateur primaire (°C)",
+          "setpoint_entity": "Entité de consigne locale",
+          "valve_entity": "Entité Vanne Directe (0-10V / 0-100%)",
+          "supply_temp_sensor": "Sonde de départ",
+          "hardware_safety_ack": "Je confirme qu'un thermostat mécanique de sécurité (50-55°C) doit être câblé en série avec la pompe du plancher chauffant."
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Sécurité avancée et point de rosée",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampe démarrage doux (°C / 15 min)",
+              "emergency_trip_offset_c": "Marge d'arrêt d'urgence (°C)",
+              "ufh_abs_trip_temp": "Seuil absolu plancher chauffant (°C)",
+              "emergency_trip_hold_s": "Temporisation d'arrêt d'urgence (s)",
+              "dehumidifier_entity": "Déshumidificateur du circuit",
+              "condensation_sensor": "Capteur de condensation du circuit",
+              "valve_scale": "Échelle de sortie vanne",
+              "invert_output": "Inverser la sortie vanne (100% = Fermée)",
+              "pi_kp": "Gain Proportionnel PI Direct (Kp)",
+              "pi_ki": "Gain Intégral PI Direct (Ki)"
+            }
+          }
+        }
+      },
+      "remove_mixer": {
+        "title": "Supprimer la vanne mélangeuse",
+        "description": "Les zones liées reviendront en départ direct du générateur.",
+        "data": {
+          "id": "Vanne à supprimer"
+        }
+      },
+      "edit_dew_point": {
+        "title": "Modifier la veille point de rosée",
+        "description": "Configurez la déshumidification globale et le capteur de condensation.",
+        "data": {
+          "dehumidifier_entity": "Déshumidificateur global",
+          "condensation_sensor": "Capteur de condensation global"
+        }
       }
     },
     "abort": {
@@ -574,7 +837,16 @@
       "zone_name_exists": "Une zone avec ce nom existe déjà.",
       "hp_temps_invalid": "La température minimale chaud/froid de la PAC doit être inférieure à la température maximale.",
       "no_plants_selected": "Vous devez sélectionner au moins un générateur (Chaudière gaz, Pompe à chaleur ou Split de zone).",
-      "temp_sensor_required": "Un capteur de température est requis pour une zone Diagnostic seul."
+      "temp_sensor_required": "Un capteur de température est requis pour une zone Diagnostic seul.",
+      "circulator_name_required": "Veuillez saisir un nom pour le circulateur.",
+      "circulator_name_exists": "Un circulateur portant ce nom existe déjà.",
+      "circulator_entity_required": "Veuillez sélectionner une entité pour le circulateur.",
+      "mixer_name_required": "Veuillez saisir un nom pour la vanne mélangeuse.",
+      "mixer_name_exists": "Une vanne mélangeuse portant ce nom existe déjà.",
+      "mixer_setpoint_required": "Une entité de consigne est requise pour une vanne électronique avec régulateur local.",
+      "hardware_safety_ack_required": "Confirmez la sécurité matérielle (thermostat mécanique 50-55°C en série avec la pompe plancher chauffant).",
+      "mixer_valve_required": "Une entité vanne (0-10V / 0-100%) est requise pour les vannes directes 0-10V.",
+      "mixer_supply_sensor_required": "Une sonde de départ est obligatoire pour les vannes directes 0-10V."
     }
   },
   "entity": {
@@ -690,6 +962,12 @@
       },
       "boiler_daily_runtime": {
         "name": "Temps de fonctionnement chaudière (24h)"
+      },
+      "circulator_speed": {
+        "name": "Vitesse Circulateur"
+      },
+      "mixer_target_flow": {
+        "name": "Départ Cible Vanne"
       }
     },
     "binary_sensor": {
@@ -698,11 +976,20 @@
       },
       "zone_anomaly": {
         "name": "Anomalie"
+      },
+      "circulator_anomaly": {
+        "name": "Anomalie Circulateur"
+      },
+      "mixer_anomaly": {
+        "name": "Anomalie Vanne Mélangeuse"
       }
     },
     "button": {
       "reset_autotuner": {
         "name": "Réinitialiser l'autoréglage"
+      },
+      "mixer_reset_safety": {
+        "name": "Réinitialiser Sécurité Vanne"
       }
     },
     "number": {
@@ -758,7 +1045,8 @@
         "remove_zone": "Supprimer une zone",
         "edit_weather_comp": "Configurer le capteur de température extérieure",
         "edit_geofencing": "Modifier Paramètres de Géorepérage",
-        "edit_calendar": "Modifier Calendrier Global"
+        "edit_calendar": "Modifier Calendrier Global",
+        "manage_hydraulics": "Gérer Circulateurs, Vannes Mélangeuses & Point de Rosée"
       }
     },
     "emitter_type": {

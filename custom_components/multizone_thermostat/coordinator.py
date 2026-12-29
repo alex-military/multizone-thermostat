@@ -112,6 +112,17 @@ class MultizoneCoordinator:
         self._hp_min_cycle_off = getattr(cfg, "hp_min_cycle_off", cfg.min_cycle_off)
         self._valve_delay = cfg.valve_delay
 
+        # Phase 12 — External circulators, mixing valves & dew-point watchdog
+        self.circulators = cfg.circulators
+        self.mixing_valves = cfg.mixing_valves
+        self.dehumidifier_entity = cfg.dehumidifier_entity
+        self.condensation_sensor = cfg.condensation_sensor
+        self.dehumidifier_rh_on = cfg.dehumidifier_rh_on
+        self.dehumidifier_rh_off = cfg.dehumidifier_rh_off
+        self.dehumidifier_min_run_s = cfg.dehumidifier_min_run_s
+        self.required_primary_flow_temp: float | None = None
+        self._has_active_direct_zones: bool = False
+
     def register_master_switch(self, switch_entity) -> None:
         """Register the master switch entity."""
         self._master_switch = switch_entity

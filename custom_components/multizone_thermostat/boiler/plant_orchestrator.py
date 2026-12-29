@@ -24,6 +24,8 @@ from ..const import (
     zone_calls_central_plant,
     get_climate_current_temperature,
     get_climate_target_temperature,
+    get_state_temp_unit,
+    to_celsius,
     HVAC_MODE_HEAT,
     HVAC_MODE_COOL,
     ZONE_MODE_BYPASS,
@@ -33,6 +35,9 @@ from ..const import (
     SOURCE_PRIORITY_ELECTRIC,
     SOURCE_PRIORITY_COMBINED,
 )
+from .circulator_controller import CirculatorManager
+from .mixing_valve_controller import MixingValveManager
+from ..safety.dew_point_watchdog import DewPointWatchdog
 from ..protocols import BoilerBackendProtocol, CoordinatorProtocol
 
 _LOGGER = logging.getLogger(__name__)
@@ -412,6 +417,137 @@ class PlantOrchestrator:
         except Exception as err:
             _LOGGER.error("Error in PlantOrchestrator.async_tick: %s", err)
 
+    def _collect_zone_demands(self) -> dict[str, float]:
+        """Collect current zone demands keyed by canonical zone entity_id."""
+        demands: dict[str, float] = {}
+        zones = getattr(self.coordinator, "zones", None)
+        dem_fn = getattr(self.demand_aggregator, "get_zone_demand", None)
+        if not isinstance(zones, list) or not callable(dem_fn):
+            return demands
+        for z in zones:
+            if not isinstance(z, dict):
+                continue
+            zname = z.get(CONF_ZONE_NAME) or z.get("zone_name") or ""
+            zcid = z.get("climate_id") or (make_zone_entity_id(zname) if zname else "")
+            if not zcid:
+                continue
+            raw_d = dem_fn(zcid)
+            try:
+                demands[zcid] = float(raw_d) if raw_d is not None and not isinstance(raw_d, bool) else 0.0
+            except (ValueError, TypeError):
+                demands[zcid] = 0.0
+        return demands
+
+    def _get_outdoor_temp_c(self) -> float | None:
+        """Read outdoor temperature in Celsius if configured and available."""
+        ws_id = getattr(self.coordinator, "weather_sensor_id", None)
+        states = getattr(self.hass, "states", None)
+        if not isinstance(ws_id, str) or not ws_id or states is None:
+            return None
+        w_st = states.get(ws_id)
+        if w_st is None or getattr(w_st, "state", None) in (None, "unavailable", "unknown"):
+            return None
+        attrs = getattr(w_st, "attributes", None) or {}
+        if ws_id.startswith("weather.") or getattr(w_st, "domain", None) == "weather":
+            raw_t = attrs.get("temperature") if hasattr(attrs, "get") else None
+        else:
+            raw_t = w_st.state
+        if raw_t is None:
+            return None
+        try:
+            return to_celsius(float(raw_t), get_state_temp_unit(w_st), self.hass)
+        except (ValueError, TypeError):
+            return None
+
+    async def _async_update_hydraulics(
+        self,
+        hvac_mode: str,
+        frost_emergency: bool,
+    ) -> tuple[bool, set[str]]:
+        """Run Phase 12 dew-point watchdog, mixing valves, and external circulators.
+
+        Returns ``(global_condensation_locked, blocked_circulators)``.
+        """
+        coord = self.coordinator
+        circ_mgr = getattr(coord, "circulator_manager", None)
+        mixer_mgr = getattr(coord, "mixing_valve_manager", None)
+        dp_watchdog = getattr(coord, "dew_point_watchdog", None)
+
+        has_circs = isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators
+        has_mixers = isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves
+        has_dp = isinstance(dp_watchdog, DewPointWatchdog)
+
+        if not (has_circs or has_mixers or has_dp):
+            return False, set()
+
+        zone_demands = self._collect_zone_demands()
+        dp_floors: dict[str, float] = {}
+        cond_blocked: set[str] = set()
+        global_cond_locked = False
+        if has_dp:
+            dp_floors, cond_blocked = await dp_watchdog.async_update(
+                hvac_mode=hvac_mode,
+                mixing_valve_manager=mixer_mgr if has_mixers else None,
+            )
+            global_cond_locked = dp_watchdog.is_global_condensation_locked()
+
+        blocked_circs: set[str] = set()
+        if has_mixers:
+            outdoor_c = self._get_outdoor_temp_c()
+            raw_curve = (
+                coord.get_persistent_data("weather_curve", 1.0)
+                if hasattr(coord, "get_persistent_data")
+                else 1.0
+            )
+            try:
+                curve_val = float(raw_curve) if raw_curve not in (None, "") else 1.0
+            except (ValueError, TypeError):
+                curve_val = 1.0
+
+            await mixer_mgr.async_update_all(
+                zone_demands=zone_demands,
+                hvac_mode=hvac_mode,
+                outdoor_temp_c=outdoor_c,
+                weather_curve=curve_val,
+                frost_emergency=frost_emergency,
+                circulator_manager=circ_mgr if has_circs else None,
+                dew_point_floor_by_mixer=dp_floors,
+                condensation_blocked_mixers=cond_blocked,
+            )
+            blocked_circs = mixer_mgr.get_blocked_circulator_ids()
+
+            # Zero demand for zones whose mixer entered a blocking safety state
+            if not frost_emergency:
+                for zcid in list(zone_demands.keys()):
+                    if mixer_mgr.is_zone_circuit_blocked(zcid):
+                        zone_demands[zcid] = 0.0
+                        self.demand_aggregator.set_zone_demand(zcid, 0.0)
+
+            coord.required_primary_flow_temp = mixer_mgr.get_required_primary_flow_temp()
+            coord._has_active_direct_zones = any(
+                dem > 0.0 and mixer_mgr.get_zone_mixer_id(zcid) is None
+                for zcid, dem in zone_demands.items()
+            )
+        else:
+            if hasattr(coord, "required_primary_flow_temp"):
+                coord.required_primary_flow_temp = None
+            if hasattr(coord, "_has_active_direct_zones"):
+                coord._has_active_direct_zones = False
+
+        if has_circs:
+            await circ_mgr.async_update_all(
+                zone_demands=zone_demands,
+                hvac_mode=hvac_mode,
+                frost_emergency=frost_emergency,
+                blocked_circulators=blocked_circs,
+            )
+            if not frost_emergency:
+                for zcid in list(zone_demands.keys()):
+                    if circ_mgr.is_zone_circuit_blocked(zcid):
+                        self.demand_aggregator.set_zone_demand(zcid, 0.0)
+
+        return global_cond_locked, blocked_circs
+
     async def _async_update_boiler(self, force_refresh_zones: bool = False) -> None:
         """Handle the logic for pushing demand to boiler and central heat pump backends."""
         coord = self.coordinator
@@ -449,6 +585,12 @@ class PlantOrchestrator:
                 _LOGGER.info("Master switch is OFF (no frost emergency): stopping plant")
                 self._master_off_logged = True
             self.last_aggregate = None
+            circ_mgr = getattr(coord, "circulator_manager", None)
+            if isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators:
+                await circ_mgr.async_emergency_stop_all("Master OFF")
+            mixer_mgr = getattr(coord, "mixing_valve_manager", None)
+            if isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves:
+                await mixer_mgr.async_emergency_close_all()
             if self.boiler_backend is not None:
                 await self.boiler_backend.async_emergency_off()
             if hp_backend is not None:
@@ -490,9 +632,18 @@ class PlantOrchestrator:
                 and getattr(coord, "enable_heat_pump", False) is True
                 and getattr(coord, "heat_pump_cooling", True) is True
             ):
+                global_cond_locked, _ = await self._async_update_hydraulics(
+                    HVAC_MODE_COOL, frost_emergency=False
+                )
                 solar_surplus = _eval_energy_flag(energy_mgr, "is_solar_surplus")
 
                 cool_demand, cool_peak = self._calculate_cooling_demand()
+                if global_cond_locked and cool_demand > 0.0:
+                    _LOGGER.warning(
+                        "Central cooling blocked by global condensation lockout; forcing cool demand to 0%%"
+                    )
+                    cool_demand = 0.0
+                    cool_peak = None
                 if solar_surplus and cool_demand > 0.0:
                     cool_demand = max(cool_demand, 100.0)
                 if cool_demand > 0.0 and self._is_gas_boiler_confirmed_on():
@@ -567,6 +718,8 @@ class PlantOrchestrator:
             # Force immediate post-DHW PID/zone re-evaluation when transitioning DHW True -> False
             await self._async_refresh_zones_proactively(force=True)
         self._prev_dhw_active = dhw_active
+        await self._async_update_hydraulics(HVAC_MODE_HEAT, frost_emergency=frost_emergency)
+
         agg = self.demand_aggregator.calculate(
             is_dhw_active=dhw_active,
             frost_emergency=frost_emergency,

@@ -10,12 +10,18 @@ from .validators import (
     validate_plants_selection,
     validate_heat_pump_temps,
     validate_heat_pump_cool_temps,
+    validate_circulator_input,
+    validate_mixer_input,
 )
 from .helpers import (
     _get_temperature_sensor_entities,
     _remove_entity_from_registry,
     flatten_zone_user_input,
     flatten_opentherm_user_input,
+    flatten_circulator_user_input,
+    flatten_mixer_user_input,
+    build_circulator_dict,
+    build_mixer_dict,
     parse_trv_calibration_input,
 )
 from ..plant_diagnostics.anomalies import find_suggested_dhw_sensor
@@ -144,6 +150,13 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         self._current_zone_name: str | None = None
         self._current_zone_data: dict[str, Any] | None = None
         self._editing_zone_index: int | None = None
+        # Phase 12 — External circulators, mixing valves & dew-point watchdog
+        self._circulators: list[dict[str, Any]] = []
+        self._mixing_valves: list[dict[str, Any]] = []
+        self._dehumidifier_entity: str | None = None
+        self._condensation_sensor: str | None = None
+        self._editing_circulator_id: str | None = None
+        self._editing_mixer_id: str | None = None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -198,6 +211,11 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             self._presence_sensor = cfg.get(CONF_PRESENCE_SENSOR)
             self._weather_sensor = cfg.get(CONF_WEATHER_SENSOR)
             self._global_calendar = cfg.get(CONF_GLOBAL_CALENDAR)
+            # Phase 12
+            self._circulators = copy.deepcopy(cfg.get(CONF_CIRCULATORS, []))
+            self._mixing_valves = copy.deepcopy(cfg.get(CONF_MIXING_VALVES, []))
+            self._dehumidifier_entity = cfg.get(CONF_DEHUMIDIFIER_ENTITY)
+            self._condensation_sensor = cfg.get(CONF_CONDENSATION_SENSOR)
 
         if user_input is not None:
             action = user_input.get("action")
@@ -207,6 +225,8 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                 return await self.async_step_edit_heat_pump()
             elif action == "edit_energy_management":
                 return await self.async_step_edit_energy_management()
+            elif action == "manage_hydraulics":
+                return await self.async_step_manage_hydraulics()
             elif action == "add_zone":
                 return await self.async_step_add_zone()
             elif action == "remove_zone":
@@ -224,6 +244,7 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             "change_boiler": "Change boiler / plant mode",
             "edit_heat_pump": "Edit Heat Pump (PDC)",
             "edit_energy_management": "Edit Solar & Energy Management",
+            "manage_hydraulics": "Manage Circulators, Mixing Valves & Dew-Point",
             "add_zone": "Add a zone",
             "edit_zone": "Edit a zone",
             "remove_zone": "Remove a zone",
@@ -512,7 +533,12 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
 
                 if user_input.get(CONF_ZONE_WINDOW_SENSOR) and user_input[CONF_ZONE_WINDOW_SENSOR] != "none":
                     zone_data[CONF_ZONE_WINDOW_SENSOR] = user_input[CONF_ZONE_WINDOW_SENSOR]
-                    
+
+                if user_input.get(CONF_ZONE_CIRCULATOR_ID) and user_input[CONF_ZONE_CIRCULATOR_ID] != "none":
+                    zone_data[CONF_ZONE_CIRCULATOR_ID] = user_input[CONF_ZONE_CIRCULATOR_ID]
+                if user_input.get(CONF_ZONE_MIXING_VALVE_ID) and user_input[CONF_ZONE_MIXING_VALVE_ID] != "none":
+                    zone_data[CONF_ZONE_MIXING_VALVE_ID] = user_input[CONF_ZONE_MIXING_VALVE_ID]
+
                 self._current_zone_data = zone_data
                 
                 if zone_role != ZONE_ROLE_DIAGNOSTIC and CONF_ZONE_TEMP_SENSOR in zone_data and climates:
@@ -522,7 +548,10 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                 self._current_zone_data = None
                 return self._save_options()
 
-        schema = get_add_zone_schema()
+        schema = get_add_zone_schema(
+            circulators=self._circulators,
+            mixing_valves=self._mixing_valves,
+        )
         return self.async_show_form(step_id="add_zone", data_schema=schema, errors=errors)
 
     async def async_step_trv_calibration_add(
@@ -772,6 +801,20 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
                             elif CONF_ZONE_WINDOW_SENSOR in self._zones[i]:
                                 del self._zones[i][CONF_ZONE_WINDOW_SENSOR]
 
+                            if CONF_ZONE_CIRCULATOR_ID in user_input:
+                                c_val = user_input.get(CONF_ZONE_CIRCULATOR_ID)
+                                if c_val and c_val != "none":
+                                    self._zones[i][CONF_ZONE_CIRCULATOR_ID] = c_val
+                                else:
+                                    self._zones[i].pop(CONF_ZONE_CIRCULATOR_ID, None)
+
+                            if CONF_ZONE_MIXING_VALVE_ID in user_input:
+                                m_val = user_input.get(CONF_ZONE_MIXING_VALVE_ID)
+                                if m_val and m_val != "none":
+                                    self._zones[i][CONF_ZONE_MIXING_VALVE_ID] = m_val
+                                else:
+                                    self._zones[i].pop(CONF_ZONE_MIXING_VALVE_ID, None)
+
                             edited_idx = i
                             break
 
@@ -824,7 +867,13 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         if zone_data.get(CONF_ZONE_WINDOW_SENSOR):
             window_desc["description"] = {"suggested_value": zone_data[CONF_ZONE_WINDOW_SENSOR]}
 
-        schema = get_options_edit_zone_schema(zone_data, temp_desc, window_desc)
+        schema = get_options_edit_zone_schema(
+            zone_data,
+            temp_desc,
+            window_desc,
+            circulators=self._circulators,
+            mixing_valves=self._mixing_valves,
+        )
         return self.async_show_form(
             step_id="edit_zone",
             data_schema=schema,
@@ -923,6 +972,320 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
         schema = get_options_edit_calendar_schema(self._global_calendar)
         return self.async_show_form(step_id="edit_calendar", data_schema=schema)
 
+    async def async_step_manage_hydraulics(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Manage external circulators, mixing valves & dew-point watchdog."""
+        if user_input is not None:
+            act = user_input.get("hydraulics_action")
+            if act == "add_circulator":
+                return await self.async_step_add_circulator()
+            if act == "edit_circulator":
+                return await self.async_step_edit_circulator()
+            if act == "remove_circulator":
+                return await self.async_step_remove_circulator()
+            if act == "add_mixer":
+                return await self.async_step_add_mixer()
+            if act == "edit_mixer":
+                return await self.async_step_edit_mixer()
+            if act == "remove_mixer":
+                return await self.async_step_remove_mixer()
+            if act == "edit_dew_point":
+                return await self.async_step_edit_dew_point()
+
+        return self.async_show_form(
+            step_id="manage_hydraulics",
+            data_schema=get_options_hydraulics_menu_schema(
+                bool(self._circulators), bool(self._mixing_valves)
+            ),
+        )
+
+    async def async_step_add_circulator(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Add an external circulator pump in Options Flow."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            flat = flatten_circulator_user_input(user_input)
+            existing_names = [str(c.get(CONF_CIRCULATOR_NAME) or "") for c in self._circulators]
+            errors.update(
+                validate_circulator_input(
+                    str(flat.get(CONF_CIRCULATOR_NAME) or ""),
+                    flat.get(CONF_CIRCULATOR_ENTITY),
+                    existing_names,
+                    str(flat.get(CONF_CIRCULATOR_TYPE) or CIRCULATOR_TYPE_ON_OFF),
+                )
+            )
+            if not errors:
+                self._circulators.append(build_circulator_dict(flat))
+                return self._save_options()
+
+        return self.async_show_form(
+            step_id="add_circulator",
+            data_schema=get_circulator_schema(include_add_another=False),
+            errors=errors,
+        )
+
+    async def async_step_edit_circulator(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Edit an existing external circulator pump."""
+        if not self._circulators:
+            return self.async_abort(reason="zone_not_found")
+        errors: dict[str, str] = {}
+
+        if self._editing_circulator_id is None:
+            if user_input is not None and CONF_CIRCULATOR_ID in user_input:
+                self._editing_circulator_id = user_input[CONF_CIRCULATOR_ID]
+            else:
+                opts = {str(c[CONF_CIRCULATOR_ID]): str(c.get(CONF_CIRCULATOR_NAME) or c[CONF_CIRCULATOR_ID]) for c in self._circulators}
+                import voluptuous as vol
+
+                return self.async_show_form(
+                    step_id="edit_circulator",
+                    data_schema=vol.Schema({vol.Required(CONF_CIRCULATOR_ID): vol.In(opts)}),
+                )
+        elif user_input is not None:
+            flat = flatten_circulator_user_input(user_input)
+            other_names = [
+                str(c.get(CONF_CIRCULATOR_NAME) or "")
+                for c in self._circulators
+                if c.get(CONF_CIRCULATOR_ID) != self._editing_circulator_id
+            ]
+            errors.update(
+                validate_circulator_input(
+                    str(flat.get(CONF_CIRCULATOR_NAME) or ""),
+                    flat.get(CONF_CIRCULATOR_ENTITY),
+                    other_names,
+                    str(flat.get(CONF_CIRCULATOR_TYPE) or CIRCULATOR_TYPE_ON_OFF),
+                )
+            )
+            if not errors:
+                updated = build_circulator_dict(flat, existing_id=self._editing_circulator_id)
+                self._circulators = [
+                    updated if c.get(CONF_CIRCULATOR_ID) == self._editing_circulator_id else c
+                    for c in self._circulators
+                ]
+                self._editing_circulator_id = None
+                return self._save_options()
+
+        target = next((c for c in self._circulators if c.get(CONF_CIRCULATOR_ID) == self._editing_circulator_id), None)
+        if target is None:
+            self._editing_circulator_id = None
+            return self.async_abort(reason="zone_not_found")
+        return self.async_show_form(
+            step_id="edit_circulator",
+            data_schema=get_circulator_schema(current_data=target, include_add_another=False),
+            errors=errors,
+        )
+
+    def _cleanup_circulator_registry(self, circulator_id: str) -> None:
+        safe_cid = make_hydraulic_slug(circulator_id)
+        try:
+            ent_reg = er.async_get(self.hass)
+            for domain_name, stem in (("sensor", "circulator_speed"), ("binary_sensor", "circulator_anomaly")):
+                eid = ent_reg.async_get_entity_id(domain_name, DOMAIN, f"{DOMAIN}_{self.config_entry.entry_id}_{stem}_{safe_cid}")
+                if eid:
+                    ent_reg.async_remove(eid)
+        except Exception as err:
+            _LOGGER.debug("Failed removing circulator entities for %s: %s", circulator_id, err)
+        try:
+            from homeassistant.helpers import device_registry as dr
+
+            dev_reg = dr.async_get(self.hass)
+            dev = async_get_device_by_identifier_compat(
+                dev_reg,
+                (DOMAIN, f"{self.config_entry.entry_id}_circulator_{safe_cid}"),
+                self.config_entry.entry_id,
+            )
+            if dev is not None:
+                dev_reg.async_remove_device(dev.id)
+        except Exception as err:
+            _LOGGER.debug("Failed removing circulator device for %s: %s", circulator_id, err)
+
+    async def async_step_remove_circulator(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Remove an external circulator and unassign it from all zones."""
+        if not self._circulators:
+            return self.async_abort(reason="zone_not_found")
+        opts = {str(c[CONF_CIRCULATOR_ID]): str(c.get(CONF_CIRCULATOR_NAME) or c[CONF_CIRCULATOR_ID]) for c in self._circulators}
+        if user_input is not None and CONF_CIRCULATOR_ID in user_input:
+            cid = user_input[CONF_CIRCULATOR_ID]
+            self._circulators = [c for c in self._circulators if c.get(CONF_CIRCULATOR_ID) != cid]
+            for z in self._zones:
+                if z.get(CONF_ZONE_CIRCULATOR_ID) == cid:
+                    z.pop(CONF_ZONE_CIRCULATOR_ID, None)
+            self._cleanup_circulator_registry(cid)
+            return self._save_options()
+
+        import voluptuous as vol
+
+        return self.async_show_form(
+            step_id="remove_circulator",
+            data_schema=vol.Schema({vol.Required(CONF_CIRCULATOR_ID): vol.In(opts)}),
+        )
+
+    async def async_step_add_mixer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Add a mixing valve circuit in Options Flow."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            flat = flatten_mixer_user_input(user_input)
+            existing_names = [str(m.get(CONF_MIXER_NAME) or "") for m in self._mixing_valves]
+            errors.update(
+                validate_mixer_input(
+                    str(flat.get(CONF_MIXER_NAME) or ""),
+                    str(flat.get(CONF_MIXER_TYPE) or MIXER_TYPE_MECHANICAL),
+                    existing_names,
+                    float(flat.get(CONF_MIXER_MIN_FLOW_TEMP, DEFAULT_MIXER_MIN_FLOW_C)),
+                    float(flat.get(CONF_MIXER_MAX_FLOW_TEMP, DEFAULT_MIXER_UFH_MAX_FLOW_C)),
+                    str(flat.get(CONF_MIXER_EMITTER_TYPE) or EMITTER_TYPE_UNDERFLOOR),
+                    setpoint_entity=flat.get(CONF_MIXER_SETPOINT_ENTITY),
+                    hardware_safety_ack=bool(flat.get(CONF_MIXER_HARDWARE_SAFETY_ACK, False)),
+                    valve_entity=flat.get(CONF_MIXER_VALVE_ENTITY),
+                    supply_temp_sensor=flat.get(CONF_MIXER_SUPPLY_SENSOR),
+                )
+            )
+            if not errors:
+                self._mixing_valves.append(build_mixer_dict(flat))
+                return self._save_options()
+
+        return self.async_show_form(
+            step_id="add_mixer",
+            data_schema=get_mixer_schema(include_add_another=False),
+            errors=errors,
+        )
+
+    async def async_step_edit_mixer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Edit an existing mixing valve circuit."""
+        if not self._mixing_valves:
+            return self.async_abort(reason="zone_not_found")
+        errors: dict[str, str] = {}
+
+        if self._editing_mixer_id is None:
+            if user_input is not None and CONF_MIXER_ID in user_input:
+                self._editing_mixer_id = user_input[CONF_MIXER_ID]
+            else:
+                opts = {str(m[CONF_MIXER_ID]): str(m.get(CONF_MIXER_NAME) or m[CONF_MIXER_ID]) for m in self._mixing_valves}
+                import voluptuous as vol
+
+                return self.async_show_form(
+                    step_id="edit_mixer",
+                    data_schema=vol.Schema({vol.Required(CONF_MIXER_ID): vol.In(opts)}),
+                )
+        elif user_input is not None:
+            flat = flatten_mixer_user_input(user_input)
+            other_names = [
+                str(m.get(CONF_MIXER_NAME) or "")
+                for m in self._mixing_valves
+                if m.get(CONF_MIXER_ID) != self._editing_mixer_id
+            ]
+            errors.update(
+                validate_mixer_input(
+                    str(flat.get(CONF_MIXER_NAME) or ""),
+                    str(flat.get(CONF_MIXER_TYPE) or MIXER_TYPE_MECHANICAL),
+                    other_names,
+                    float(flat.get(CONF_MIXER_MIN_FLOW_TEMP, DEFAULT_MIXER_MIN_FLOW_C)),
+                    float(flat.get(CONF_MIXER_MAX_FLOW_TEMP, DEFAULT_MIXER_UFH_MAX_FLOW_C)),
+                    str(flat.get(CONF_MIXER_EMITTER_TYPE) or EMITTER_TYPE_UNDERFLOOR),
+                    setpoint_entity=flat.get(CONF_MIXER_SETPOINT_ENTITY),
+                    hardware_safety_ack=bool(flat.get(CONF_MIXER_HARDWARE_SAFETY_ACK, False)),
+                    valve_entity=flat.get(CONF_MIXER_VALVE_ENTITY),
+                    supply_temp_sensor=flat.get(CONF_MIXER_SUPPLY_SENSOR),
+                )
+            )
+            if not errors:
+                updated = build_mixer_dict(flat, existing_id=self._editing_mixer_id)
+                self._mixing_valves = [
+                    updated if m.get(CONF_MIXER_ID) == self._editing_mixer_id else m
+                    for m in self._mixing_valves
+                ]
+                self._editing_mixer_id = None
+                return self._save_options()
+
+        target = next((m for m in self._mixing_valves if m.get(CONF_MIXER_ID) == self._editing_mixer_id), None)
+        if target is None:
+            self._editing_mixer_id = None
+            return self.async_abort(reason="zone_not_found")
+        return self.async_show_form(
+            step_id="edit_mixer",
+            data_schema=get_mixer_schema(current_data=target, include_add_another=False),
+            errors=errors,
+        )
+
+    def _cleanup_mixer_registry(self, mixer_id: str) -> None:
+        safe_mid = make_hydraulic_slug(mixer_id)
+        try:
+            ent_reg = er.async_get(self.hass)
+            for domain_name, stem in (
+                ("sensor", "mixer_target_flow"),
+                ("binary_sensor", "mixer_anomaly"),
+                ("button", "mixer_reset_safety"),
+            ):
+                eid = ent_reg.async_get_entity_id(domain_name, DOMAIN, f"{DOMAIN}_{self.config_entry.entry_id}_{stem}_{safe_mid}")
+                if eid:
+                    ent_reg.async_remove(eid)
+        except Exception as err:
+            _LOGGER.debug("Failed removing mixer entities for %s: %s", mixer_id, err)
+        try:
+            from homeassistant.helpers import device_registry as dr
+
+            dev_reg = dr.async_get(self.hass)
+            dev = async_get_device_by_identifier_compat(
+                dev_reg,
+                (DOMAIN, f"{self.config_entry.entry_id}_mixer_{safe_mid}"),
+                self.config_entry.entry_id,
+            )
+            if dev is not None:
+                dev_reg.async_remove_device(dev.id)
+        except Exception as err:
+            _LOGGER.debug("Failed removing mixer device for %s: %s", mixer_id, err)
+
+    async def async_step_remove_mixer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Remove a mixing valve and unassign it from all zones."""
+        if not self._mixing_valves:
+            return self.async_abort(reason="zone_not_found")
+        opts = {str(m[CONF_MIXER_ID]): str(m.get(CONF_MIXER_NAME) or m[CONF_MIXER_ID]) for m in self._mixing_valves}
+        if user_input is not None and CONF_MIXER_ID in user_input:
+            mid = user_input[CONF_MIXER_ID]
+            self._mixing_valves = [m for m in self._mixing_valves if m.get(CONF_MIXER_ID) != mid]
+            for z in self._zones:
+                if z.get(CONF_ZONE_MIXING_VALVE_ID) == mid:
+                    z.pop(CONF_ZONE_MIXING_VALVE_ID, None)
+            self._cleanup_mixer_registry(mid)
+            return self._save_options()
+
+        import voluptuous as vol
+
+        return self.async_show_form(
+            step_id="remove_mixer",
+            data_schema=vol.Schema({vol.Required(CONF_MIXER_ID): vol.In(opts)}),
+        )
+
+    async def async_step_edit_dew_point(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Edit global dew-point watchdog & dehumidifier settings."""
+        if user_input is not None:
+            dehum = user_input.get(CONF_DEHUMIDIFIER_ENTITY)
+            self._dehumidifier_entity = dehum if (dehum and dehum != "none") else None
+            cond = user_input.get(CONF_CONDENSATION_SENSOR)
+            self._condensation_sensor = cond if (cond and cond != "none") else None
+            return self._save_options()
+
+        return self.async_show_form(
+            step_id="edit_dew_point",
+            data_schema=get_options_dew_point_schema(
+                self._dehumidifier_entity, self._condensation_sensor
+            ),
+        )
+
     def _save_options(self) -> config_entries.FlowResult:
         """Save updated options into entry.data and reload entry."""
         data: dict[str, Any] = {
@@ -997,6 +1360,15 @@ class MultizoneOptionsFlow(config_entries.OptionsFlow):
             data[CONF_BATTERY_MAX_DISCHARGE_TIME] = self._battery_max_discharge_time
             data[CONF_BATTERY_POWER_INVERTED] = self._battery_power_inverted
             data[CONF_GRID_EXPORT_INVERTED] = self._grid_export_inverted
+
+        if self._circulators:
+            data[CONF_CIRCULATORS] = self._circulators
+        if self._mixing_valves:
+            data[CONF_MIXING_VALVES] = self._mixing_valves
+        if self._dehumidifier_entity:
+            data[CONF_DEHUMIDIFIER_ENTITY] = self._dehumidifier_entity
+        if self._condensation_sensor:
+            data[CONF_CONDENSATION_SENSOR] = self._condensation_sensor
 
         self.hass.config_entries.async_update_entry(
             self.config_entry, data=data, options={}

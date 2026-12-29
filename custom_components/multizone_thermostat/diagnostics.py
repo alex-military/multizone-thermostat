@@ -17,6 +17,9 @@ from .const import (
     normalize_zone_temp_step,
 )
 from .coordinator import MultizoneCoordinator
+from .boiler.circulator_controller import CirculatorManager
+from .boiler.mixing_valve_controller import MixingValveManager
+from .safety.dew_point_watchdog import DewPointWatchdog
 
 TO_REDACT = {
     "unique_id",
@@ -187,6 +190,8 @@ async def async_get_config_entry_diagnostics(
                 "split_solar_priority": zone.get("split_solar_priority"),
                 "split_quick_boost": zone.get("split_quick_boost"),
             },
+            "circulator_id": zone.get("circulator_id"),
+            "mixing_valve_id": zone.get("mixing_valve_id"),
         }
 
         if climate_entity:
@@ -217,12 +222,24 @@ async def async_get_config_entry_diagnostics(
     energy_mgr = getattr(coordinator, "energy_manager", None)
     energy_telemetry = energy_mgr.get_diagnostics() if energy_mgr is not None else None
 
+    # 7. Phase 12 Hydraulics & Dew-Point Telemetry
+    circ_mgr = getattr(coordinator, "circulator_manager", None)
+    mixer_mgr = getattr(coordinator, "mixing_valve_manager", None)
+    dp_wd = getattr(coordinator, "dew_point_watchdog", None)
+    hydraulics = {
+        "circulators": circ_mgr.get_all_states() if isinstance(circ_mgr, CirculatorManager) else {},
+        "mixing_valves": mixer_mgr.get_all_states() if isinstance(mixer_mgr, MixingValveManager) else {},
+        "dew_point_watchdog": dp_wd.get_status() if isinstance(dp_wd, DewPointWatchdog) else {},
+        "required_primary_flow_temp": getattr(coordinator, "required_primary_flow_temp", None),
+    }
+
     return {
         "timestamp": dt_util.now().isoformat(),
         "config_entry": entry_dict,
         "coordinator": coordinator_info,
         "energy_management": energy_telemetry,
         "plant_health": plant_health,
+        "hydraulics": hydraulics,
         "zones": zones_diag,
         "trace_events": trace_events,
     }

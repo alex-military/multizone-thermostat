@@ -226,6 +226,60 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         color: #ffffff;
         transform: translateY(-1px);
       }
+      .hyd-grid {
+        display: none;
+        margin-bottom: 14px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        border-radius: 14px;
+        padding: 12px 16px;
+      }
+      .hyd-items {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 10px;
+      }
+      .hyd-item {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 12px;
+      }
+      .hyd-item.hyd-fault {
+        border-color: rgba(239, 68, 68, 0.45);
+        background: rgba(239, 68, 68, 0.08);
+      }
+      .hyd-item-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+        font-weight: 700;
+      }
+      .hyd-pill {
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 7px;
+        border-radius: 9999px;
+        text-transform: uppercase;
+      }
+      .hyd-pill-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+      .hyd-pill-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+      .hyd-pill-err { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+      .hyd-reset-btn {
+        margin-top: 8px;
+        width: 100%;
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        background: rgba(239, 68, 68, 0.2);
+        color: #fecaca;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
     `;
 
     const t = (k) => getTranslation(this._hass, k);
@@ -306,6 +360,14 @@ class MultizoneThermostatPlantCard extends HTMLElement {
             <div style="font-size: 14px; font-weight: 700;" id="ot-flame-val">${t('ot_flame_off')}</div>
           </div>
         </div>
+      </div>
+
+      <div class="hyd-grid" id="hyd-grid">
+        <div style="font-weight: 700; font-size: 13px; color: #38bdf8; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+          <ha-icon icon="mdi:pump" style="--mdc-icon-size: 16px;"></ha-icon>
+          <span id="hyd-title">${t('hydraulics_title')}</span>
+        </div>
+        <div class="hyd-items" id="hyd-items"></div>
       </div>
 
       <div class="alert-box alert-ok" id="alert-box">
@@ -555,6 +617,87 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         }
       } else if (otGrid) {
         otGrid.style.display = 'none';
+      }
+
+      // Phase 12 — Secondary Circuits (Circulators & Mixing Valves)
+      const hydGrid = this.shadowRoot.getElementById('hyd-grid');
+      const hydTitle = this.shadowRoot.getElementById('hyd-title');
+      const hydItems = this.shadowRoot.getElementById('hyd-items');
+      if (hydGrid && hydItems) {
+        if (hydTitle) hydTitle.innerText = t('hydraulics_title');
+        const states = this._hass.states || {};
+        const circSensors = [];
+        const mixerSensors = [];
+        const resetButtons = {};
+        for (const [eid, st] of Object.entries(states)) {
+          if (!st || !st.attributes) continue;
+          if (eid.startsWith('sensor.') && st.attributes.circulator_id) {
+            circSensors.push({ eid, st });
+          } else if (eid.startsWith('sensor.') && st.attributes.mixer_id) {
+            mixerSensors.push({ eid, st });
+          } else if (eid.startsWith('button.') && st.attributes.multizone_type === 'mixer_reset_safety' && st.attributes.mixer_id) {
+            resetButtons[st.attributes.mixer_id] = eid;
+          }
+        }
+        if (circSensors.length === 0 && mixerSensors.length === 0) {
+          hydGrid.style.display = 'none';
+          hydItems.innerHTML = '';
+        } else {
+          hydGrid.style.display = 'block';
+          const unit = getTempUnit(this._hass);
+          const cardsHtml = [];
+          for (const { st } of circSensors) {
+            const a = st.attributes;
+            const name = escapeHtml(a.friendly_name || a.circulator_id);
+            const hasFault = (a.fault && a.fault !== 'none') || (a.delta_t_anomaly && a.delta_t_anomaly !== 'none');
+            const spd = isNaN(parseFloat(st.state)) ? '--' : `${parseFloat(st.state).toFixed(0)}%`;
+            const dtVal = (a.measured_delta_t !== null && a.measured_delta_t !== undefined && !isNaN(parseFloat(a.measured_delta_t)))
+              ? `${celsiusDeltaToDisplay(parseFloat(a.measured_delta_t), this._hass).toFixed(1)}${unit}`
+              : '--';
+            const pillClass = hasFault ? 'hyd-pill-err' : (a.in_overrun ? 'hyd-pill-warn' : 'hyd-pill-ok');
+            const pillText = hasFault ? t('hyd_state_fault') : (a.in_overrun ? t('hyd_overrun') : t('hyd_state_ok'));
+            cardsHtml.push(
+              `<div class="hyd-item${hasFault ? ' hyd-fault' : ''}">` +
+              `<div class="hyd-item-head"><span>${name}</span><span class="hyd-pill ${pillClass}">${escapeHtml(pillText)}</span></div>` +
+              `<div>${escapeHtml(t('hyd_pump_speed'))}: <b>${escapeHtml(spd)}</b> · ${escapeHtml(t('hyd_delta_t'))}: <b>${escapeHtml(dtVal)}</b></div>` +
+              `</div>`
+            );
+          }
+          for (const { st } of mixerSensors) {
+            const a = st.attributes;
+            const name = escapeHtml(a.friendly_name || a.mixer_id);
+            const isFault = Boolean(a.is_anomaly);
+            const tgt = (a.target_flow_temp !== null && a.target_flow_temp !== undefined && !isNaN(parseFloat(a.target_flow_temp)))
+              ? `${celsiusToDisplay(parseFloat(a.target_flow_temp), this._hass).toFixed(1)}${unit}`
+              : '--';
+            const sup = (a.actual_supply_temp !== null && a.actual_supply_temp !== undefined && !isNaN(parseFloat(a.actual_supply_temp)))
+              ? `${celsiusToDisplay(parseFloat(a.actual_supply_temp), this._hass).toFixed(1)}${unit}`
+              : '--';
+            const valvePart = (a.valve_position_pct !== null && a.valve_position_pct !== undefined && !isNaN(parseFloat(a.valve_position_pct)))
+              ? ` · ${escapeHtml(t('hyd_mixer_valve'))}: <b>${parseFloat(a.valve_position_pct).toFixed(0)}%</b>`
+              : '';
+            const needReset = ['manual_lockout', 'inversion_fault', 'emergency_trip'].includes(a.safety_state) && resetButtons[a.mixer_id];
+            const pillClass = isFault ? 'hyd-pill-err' : 'hyd-pill-ok';
+            const pillText = isFault ? (a.safety_state || t('hyd_state_fault')) : t('hyd_state_ok');
+            cardsHtml.push(
+              `<div class="hyd-item${isFault ? ' hyd-fault' : ''}">` +
+              `<div class="hyd-item-head"><span>${name}</span><span class="hyd-pill ${pillClass}">${escapeHtml(pillText)}</span></div>` +
+              `<div>${escapeHtml(t('hyd_mixer_target'))}: <b>${escapeHtml(tgt)}</b> · ${escapeHtml(t('hyd_mixer_supply'))}: <b>${escapeHtml(sup)}</b>${valvePart}</div>` +
+              (needReset ? `<button type="button" class="hyd-reset-btn" data-reset-entity="${escapeHtml(resetButtons[a.mixer_id])}">${escapeHtml(t('hyd_reset_safety'))}</button>` : '') +
+              `</div>`
+            );
+          }
+          hydItems.innerHTML = cardsHtml.join('');
+          hydItems.querySelectorAll('.hyd-reset-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const targetEnt = btn.getAttribute('data-reset-entity');
+              if (targetEnt && this._hass && this._hass.callService) {
+                this._hass.callService('button', 'press', { entity_id: targetEnt });
+              }
+            });
+          });
+        }
       }
     } catch (err) {
       console.error("Error updating MultizoneThermostatPlantCard:", err);

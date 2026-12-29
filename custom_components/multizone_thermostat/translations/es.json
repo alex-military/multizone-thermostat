@@ -35,7 +35,9 @@
           "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
           "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
-          "zone_role": "Rol de la zona"
+          "zone_role": "Rol de la zona",
+          "circulator_id": "Circulador de Zona",
+          "mixing_valve_id": "Válvula Mezcladora de Zona"
         },
         "sections": {
           "trv_settings": {
@@ -99,7 +101,9 @@
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
           "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
-          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm.",
+          "circulator_id": "Asigna un circulador externo o usa la bomba interna de la caldera.",
+          "mixing_valve_id": "Asigna una válvula mezcladora o usa impulsión directa del generador."
         }
       },
       "trv_calibration": {
@@ -218,6 +222,91 @@
           "battery_power_inverted": "Invert Battery Power Sign (if positive = discharge)",
           "grid_export_inverted": "Invert Grid Export Sign (if negative = exporting)"
         }
+      },
+      "hydraulics": {
+        "title": "Circuladores externos y válvulas mezcladoras (Opcional)",
+        "description": "Deja ambas opciones desactivadas si tu instalación solo utiliza la bomba interna de la caldera.",
+        "data": {
+          "has_external_circulators": "¿Hay bombas circuladoras externas?",
+          "has_mixing_valves": "¿Hay válvulas mezcladoras?"
+        },
+        "sections": {
+          "dew_point_settings": {
+            "name": "Vigilancia de punto de rocío y deshumidificador (Frío)",
+            "data": {
+              "dehumidifier_entity": "Deshumidificador global",
+              "condensation_sensor": "Sensor de condensación global"
+            }
+          }
+        }
+      },
+      "add_circulator": {
+        "title": "Añadir circulador externo",
+        "description": "Configura una bomba relé ON/OFF o una bomba de velocidad variable 0-10V / PWM.",
+        "data": {
+          "name": "Nombre del circulador",
+          "type": "Tipo de bomba",
+          "entity_id": "Entidad de la bomba",
+          "valve_delay_s": "Retardo apertura válvulas (s)",
+          "overrun_s": "Tiempo de post-circulación (s)",
+          "allow_cooling": "Permitir en modo frío",
+          "anti_seize_enable": "Anti-bloqueo estival",
+          "add_another": "Añadir otro circulador"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Ajustes velocidad variable PWM / ΔT",
+            "data": {
+              "pump_profile": "Perfil curva PWM",
+              "output_scale": "Escala de salida",
+              "min_speed_pct": "Velocidad mínima (%)",
+              "supply_temp_sensor": "Sensor de impulsión",
+              "return_temp_sensor": "Sensor de retorno",
+              "target_delta_t": "ΔT objetivo (°C)",
+              "custom_off_duty": "Ciclo OFF personalizado (%)",
+              "custom_min_duty": "Ciclo Mín personalizado (%)",
+              "custom_max_duty": "Ciclo Máx personalizado (%)"
+            }
+          }
+        }
+      },
+      "add_mixer": {
+        "title": "Añadir válvula mezcladora",
+        "description": "Configura una cabeza mecánica, controlador local (ESPHome/PLC) o modo directo 0-10V. En suelo radiante, cablea siempre un termostato mecánico 50-55°C en serie con la bomba.",
+        "data": {
+          "name": "Nombre de la válvula mezcladora",
+          "type": "Tipo de válvula",
+          "emitter_type": "Tipo de emisor",
+          "min_flow_temp": "Temp. mín impulsión (°C)",
+          "max_flow_temp": "Temp. máx impulsión (°C)",
+          "primary_offset_c": "Offset generador primario (°C)",
+          "setpoint_entity": "Entidad consigna local",
+          "valve_entity": "Entidad Válvula Directa (0-10V / 0-100%)",
+          "supply_temp_sensor": "Sensor de impulsión",
+          "hardware_safety_ack": "Confirmo que debe cablearse un termostato mecánico de seguridad (50-55°C) en serie con la bomba de suelo radiante.",
+          "add_another": "Añadir otra válvula mezcladora"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Seguridad avanzada y punto de rocío",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampa arranque suave (°C / 15 min)",
+              "emergency_trip_offset_c": "Offset disparo emergencia (°C)",
+              "ufh_abs_trip_temp": "Temp. absoluta disparo suelo radiante (°C)",
+              "emergency_trip_hold_s": "Espera disparo emergencia (s)",
+              "dehumidifier_entity": "Deshumidificador del circuito",
+              "condensation_sensor": "Sensor condensación circuito",
+              "valve_scale": "Escala de salida de válvula",
+              "invert_output": "Invertir salida de válvula (100% = Cerrada)",
+              "pi_kp": "Ganancia Proporcional PI Directo (Kp)",
+              "pi_ki": "Ganancia Integral PI Directo (Ki)"
+            }
+          }
+        }
+      },
+      "assign_zone_hydraulics": {
+        "title": "Asignar zonas a circuladores y mezcladoras",
+        "description": "Vincula cada zona a su circulador externo y/o válvula mezcladora ({zones_list})."
       }
     },
     "abort": {
@@ -234,7 +323,16 @@
       "zone_name_exists": "Ya existe una zona con este nombre.",
       "no_plants_selected": "You must select at least one central heating plant (Gas boiler or Heat pump).",
       "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima.",
-      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico."
+      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico.",
+      "circulator_name_required": "Introduce un nombre para el circulador.",
+      "circulator_name_exists": "Ya existe un circulador con este nombre.",
+      "circulator_entity_required": "Selecciona una entidad para el circulador.",
+      "mixer_name_required": "Introduce un nombre para la válvula mezcladora.",
+      "mixer_name_exists": "Ya existe una válvula mezcladora con este nombre.",
+      "mixer_setpoint_required": "Se requiere una entidad de consigna para mezcladoras con controlador local.",
+      "hardware_safety_ack_required": "Confirma la protección de seguridad hardware (termostato mecánico 50-55°C en serie con la bomba de suelo radiante).",
+      "mixer_valve_required": "Se requiere una entidad de válvula (0-10V / 0-100%) para mezcladoras directas 0-10V.",
+      "mixer_supply_sensor_required": "El sensor de impulsión es obligatorio para mezcladoras directas 0-10V."
     }
   },
   "options": {
@@ -288,7 +386,9 @@
           "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
           "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
-          "zone_role": "Rol de la zona"
+          "zone_role": "Rol de la zona",
+          "circulator_id": "Circulador de Zona",
+          "mixing_valve_id": "Válvula Mezcladora de Zona"
         },
         "sections": {
           "trv_settings": {
@@ -355,7 +455,9 @@
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
           "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
-          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm.",
+          "circulator_id": "Asigna un circulador externo o usa la bomba interna de la caldera.",
+          "mixing_valve_id": "Asigna una válvula mezcladora o usa impulsión directa del generador."
         }
       },
       "remove_zone": {
@@ -377,7 +479,9 @@
           "humidity_sensor": "Sensor de Humedad (Opcional)",
           "invert_switch": "Invertir lógica del relé (Actuador normalmente abierto - NO)",
           "invert_valve": "Invertir posición de la válvula (Normalmente abierta / Acción inversa)",
-          "zone_role": "Rol de la zona"
+          "zone_role": "Rol de la zona",
+          "circulator_id": "Circulador de Zona",
+          "mixing_valve_id": "Válvula Mezcladora de Zona"
         },
         "sections": {
           "trv_settings": {
@@ -438,7 +542,9 @@
           "humidity_sensor": "Sensor opcional de humedad de la habitación para protección contra punto de rocío en refrigeración",
           "target_temp_step": "Paso de ajuste de la temperatura objetivo en esta zona (0.5° estándar o 0.1° fino para sensores de alta resolución)",
           "zone_role": "Hidráulica (caldera/bomba de calor), Solo Diagnóstico (solo sensor de temperatura, sin termostato/caldera) o Independiente (calefactor autónomo excluido de la caldera central)",
-          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm."
+          "emitter_type": "Radiadores, Fancoils o Suelo Radiante (PWM 30 min, curva 25-40 °C). Con válvula mezcladora y caldera > 40 °C, active 'Válvula mezcladora presente' en los ajustes de Caldera / OpenTherm.",
+          "circulator_id": "Asigna un circulador externo o usa la bomba interna de la caldera.",
+          "mixing_valve_id": "Asigna una válvula mezcladora o usa impulsión directa del generador."
         }
       },
       "edit_geofencing": {
@@ -556,6 +662,163 @@
         "title": "Configuración TRV (Sensor de Offset)",
         "description": "Seleccione las entidades de compensación para cada TRV en la zona {zone_name}.",
         "data": {}
+      },
+      "manage_hydraulics": {
+        "title": "Gestionar hidráulica y punto de rocío",
+        "description": "Añade, edita o elimina circuladores externos, válvulas mezcladoras y protecciones.",
+        "data": {
+          "hydraulics_action": "Acción"
+        }
+      },
+      "add_circulator": {
+        "title": "Añadir circulador externo",
+        "description": "Configura una bomba relé ON/OFF o una bomba de velocidad variable 0-10V / PWM.",
+        "data": {
+          "name": "Nombre del circulador",
+          "type": "Tipo de bomba",
+          "entity_id": "Entidad de la bomba",
+          "valve_delay_s": "Retardo apertura válvulas (s)",
+          "overrun_s": "Tiempo de post-circulación (s)",
+          "allow_cooling": "Permitir en modo frío",
+          "anti_seize_enable": "Anti-bloqueo estival",
+          "add_another": "Añadir otro circulador"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Ajustes velocidad variable PWM / ΔT",
+            "data": {
+              "pump_profile": "Perfil curva PWM",
+              "output_scale": "Escala de salida",
+              "min_speed_pct": "Velocidad mínima (%)",
+              "supply_temp_sensor": "Sensor de impulsión",
+              "return_temp_sensor": "Sensor de retorno",
+              "target_delta_t": "ΔT objetivo (°C)",
+              "custom_off_duty": "Ciclo OFF personalizado (%)",
+              "custom_min_duty": "Ciclo Mín personalizado (%)",
+              "custom_max_duty": "Ciclo Máx personalizado (%)"
+            }
+          }
+        }
+      },
+      "edit_circulator": {
+        "title": "Editar circulador externo",
+        "description": "Selecciona y actualiza una bomba circuladora externa.",
+        "data": {
+          "id": "Circulador",
+          "name": "Nombre del circulador",
+          "type": "Tipo de bomba",
+          "entity_id": "Entidad de la bomba",
+          "valve_delay_s": "Retardo apertura válvulas (s)",
+          "overrun_s": "Tiempo de post-circulación (s)",
+          "allow_cooling": "Permitir en modo frío",
+          "anti_seize_enable": "Anti-bloqueo estival"
+        },
+        "sections": {
+          "variable_pump_settings": {
+            "name": "Ajustes velocidad variable PWM / ΔT",
+            "data": {
+              "pump_profile": "Perfil curva PWM",
+              "output_scale": "Escala de salida",
+              "min_speed_pct": "Velocidad mínima (%)",
+              "supply_temp_sensor": "Sensor de impulsión",
+              "return_temp_sensor": "Sensor de retorno",
+              "target_delta_t": "ΔT objetivo (°C)",
+              "custom_off_duty": "Ciclo OFF personalizado (%)",
+              "custom_min_duty": "Ciclo Mín personalizado (%)",
+              "custom_max_duty": "Ciclo Máx personalizado (%)"
+            }
+          }
+        }
+      },
+      "remove_circulator": {
+        "title": "Eliminar circulador externo",
+        "description": "Las zonas vinculadas volverán a la bomba interna de la caldera.",
+        "data": {
+          "id": "Circulador a eliminar"
+        }
+      },
+      "add_mixer": {
+        "title": "Añadir válvula mezcladora",
+        "description": "Configura una cabeza mecánica, controlador local (ESPHome/PLC) o modo directo 0-10V. En suelo radiante, cablea siempre un termostato mecánico 50-55°C en serie con la bomba.",
+        "data": {
+          "name": "Nombre de la válvula mezcladora",
+          "type": "Tipo de válvula",
+          "emitter_type": "Tipo de emisor",
+          "min_flow_temp": "Temp. mín impulsión (°C)",
+          "max_flow_temp": "Temp. máx impulsión (°C)",
+          "primary_offset_c": "Offset generador primario (°C)",
+          "setpoint_entity": "Entidad consigna local",
+          "valve_entity": "Entidad Válvula Directa (0-10V / 0-100%)",
+          "supply_temp_sensor": "Sensor de impulsión",
+          "hardware_safety_ack": "Confirmo que debe cablearse un termostato mecánico de seguridad (50-55°C) en serie con la bomba de suelo radiante.",
+          "add_another": "Añadir otra válvula mezcladora"
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Seguridad avanzada y punto de rocío",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampa arranque suave (°C / 15 min)",
+              "emergency_trip_offset_c": "Offset disparo emergencia (°C)",
+              "ufh_abs_trip_temp": "Temp. absoluta disparo suelo radiante (°C)",
+              "emergency_trip_hold_s": "Espera disparo emergencia (s)",
+              "dehumidifier_entity": "Deshumidificador del circuito",
+              "condensation_sensor": "Sensor condensación circuito",
+              "valve_scale": "Escala de salida de válvula",
+              "invert_output": "Invertir salida de válvula (100% = Cerrada)",
+              "pi_kp": "Ganancia Proporcional PI Directo (Kp)",
+              "pi_ki": "Ganancia Integral PI Directo (Ki)"
+            }
+          }
+        }
+      },
+      "edit_mixer": {
+        "title": "Editar válvula mezcladora",
+        "description": "Selecciona y actualiza un circuito de válvula mezcladora.",
+        "data": {
+          "id": "Válvula mezcladora",
+          "name": "Nombre de la válvula mezcladora",
+          "type": "Tipo de válvula",
+          "emitter_type": "Tipo de emisor",
+          "min_flow_temp": "Temp. mín impulsión (°C)",
+          "max_flow_temp": "Temp. máx impulsión (°C)",
+          "primary_offset_c": "Offset generador primario (°C)",
+          "setpoint_entity": "Entidad consigna local",
+          "valve_entity": "Entidad Válvula Directa (0-10V / 0-100%)",
+          "supply_temp_sensor": "Sensor de impulsión",
+          "hardware_safety_ack": "Confirmo que debe cablearse un termostato mecánico de seguridad (50-55°C) en serie con la bomba de suelo radiante."
+        },
+        "sections": {
+          "mixer_advanced_settings": {
+            "name": "Seguridad avanzada y punto de rocío",
+            "data": {
+              "soft_start_rate_c_per_15m": "Rampa arranque suave (°C / 15 min)",
+              "emergency_trip_offset_c": "Offset disparo emergencia (°C)",
+              "ufh_abs_trip_temp": "Temp. absoluta disparo suelo radiante (°C)",
+              "emergency_trip_hold_s": "Espera disparo emergencia (s)",
+              "dehumidifier_entity": "Deshumidificador del circuito",
+              "condensation_sensor": "Sensor condensación circuito",
+              "valve_scale": "Escala de salida de válvula",
+              "invert_output": "Invertir salida de válvula (100% = Cerrada)",
+              "pi_kp": "Ganancia Proporcional PI Directo (Kp)",
+              "pi_ki": "Ganancia Integral PI Directo (Ki)"
+            }
+          }
+        }
+      },
+      "remove_mixer": {
+        "title": "Eliminar válvula mezcladora",
+        "description": "Las zonas vinculadas volverán a impulsión directa del generador.",
+        "data": {
+          "id": "Válvula a eliminar"
+        }
+      },
+      "edit_dew_point": {
+        "title": "Editar vigilancia punto de rocío",
+        "description": "Configura la deshumidificación global y el sensor de condensación.",
+        "data": {
+          "dehumidifier_entity": "Deshumidificador global",
+          "condensation_sensor": "Sensor de condensación global"
+        }
       }
     },
     "abort": {
@@ -574,7 +837,16 @@
       "zone_name_exists": "Ya existe una zona con este nombre.",
       "hp_temps_invalid": "La temperatura mínima de calefacción/refrigeración de la BdC debe ser menor que la temperatura máxima.",
       "no_plants_selected": "Debe seleccionar al menos un generador (Caldera de gas, Bomba de calor o Split de zona).",
-      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico."
+      "temp_sensor_required": "Se requiere un sensor de temperatura para una zona de Solo Diagnóstico.",
+      "circulator_name_required": "Introduce un nombre para el circulador.",
+      "circulator_name_exists": "Ya existe un circulador con este nombre.",
+      "circulator_entity_required": "Selecciona una entidad para el circulador.",
+      "mixer_name_required": "Introduce un nombre para la válvula mezcladora.",
+      "mixer_name_exists": "Ya existe una válvula mezcladora con este nombre.",
+      "mixer_setpoint_required": "Se requiere una entidad de consigna para mezcladoras con controlador local.",
+      "hardware_safety_ack_required": "Confirma la protección de seguridad hardware (termostato mecánico 50-55°C en serie con la bomba de suelo radiante).",
+      "mixer_valve_required": "Se requiere una entidad de válvula (0-10V / 0-100%) para mezcladoras directas 0-10V.",
+      "mixer_supply_sensor_required": "El sensor de impulsión es obligatorio para mezcladoras directas 0-10V."
     }
   },
   "entity": {
@@ -690,6 +962,12 @@
       },
       "boiler_daily_runtime": {
         "name": "Tiempo de uso de caldera (24h)"
+      },
+      "circulator_speed": {
+        "name": "Velocidad Circulador"
+      },
+      "mixer_target_flow": {
+        "name": "Impulsión Objetivo Mezcladora"
       }
     },
     "binary_sensor": {
@@ -698,11 +976,20 @@
       },
       "zone_anomaly": {
         "name": "Anomalía"
+      },
+      "circulator_anomaly": {
+        "name": "Anomalía Circulador"
+      },
+      "mixer_anomaly": {
+        "name": "Anomalía Válvula Mezcladora"
       }
     },
     "button": {
       "reset_autotuner": {
         "name": "Reiniciar autoajuste"
+      },
+      "mixer_reset_safety": {
+        "name": "Restablecer Seguridad Mezcladora"
       }
     },
     "number": {
@@ -758,7 +1045,8 @@
         "remove_zone": "Eliminar una zona",
         "edit_weather_comp": "Configurar sensor de temperatura exterior",
         "edit_geofencing": "Editar Ajustes de Geofencing",
-        "edit_calendar": "Editar Calendario Global"
+        "edit_calendar": "Editar Calendario Global",
+        "manage_hydraulics": "Gestionar Circuladores, Válvulas Mezcladoras y Punto de Rocío"
       }
     },
     "emitter_type": {

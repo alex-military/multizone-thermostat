@@ -67,13 +67,18 @@ def is_trv_reported_closed(trv_state: Any) -> bool | None:
     return None
 
 
-def evaluate_trvs_ready(hass: Any, coordinator: Any) -> tuple[bool, bool]:
+def evaluate_trvs_ready(
+    hass: Any,
+    coordinator: Any,
+    zones_override: list[dict[str, Any]] | None = None,
+) -> tuple[bool, bool]:
     """Check whether at least one demanding heating zone has an open water path.
 
     Returns ``(trvs_ready, has_any_trvs)`` failing open when coordinator metadata
     is absent (e.g. minimal unit-test mocks) or when TRVs expose no telemetry.
+    When ``zones_override`` is provided, only those zones are inspected.
     """
-    zones = getattr(coordinator, "zones", None)
+    zones = zones_override if zones_override is not None else getattr(coordinator, "zones", None)
     if not isinstance(zones, list) or not zones:
         return True, False
 

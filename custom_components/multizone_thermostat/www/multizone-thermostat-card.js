@@ -353,7 +353,17 @@ sched_nav_title: "Programmazione",
     tel_hyst_banner: "Fase Isteresi (±0.3 °C) — Visualizzazione Errore/Demand al posto di P/I/D",
     tel_pid_chart: "Scomposizione Termini PID Live",
     tel_energy_ret: "Classe / Ritenzione",
-    tel_pid_balance: "Bilancio Live Termini Output"
+    tel_pid_balance: "Bilancio Live Termini Output",
+    hydraulics_title: "Circuiti Secondari & Valvole Miscelatrici",
+    hyd_pump_speed: "Velocità",
+    hyd_delta_t: "ΔT",
+    hyd_mixer_target: "Target",
+    hyd_mixer_supply: "Mandata",
+    hyd_mixer_valve: "Valvola",
+    hyd_overrun: "Overrun",
+    hyd_reset_safety: "Reset Sicurezza",
+    hyd_state_ok: "OK",
+    hyd_state_fault: "Blocco Sicurezza"
   },
   en: {
     active_zones: "Active Zones",
@@ -632,7 +642,17 @@ sched_nav_title: "Schedule",
     tel_hyst_banner: "Hysteresis Phase (±0.3 °C) — Showing Error/Demand instead of P/I/D",
     tel_pid_chart: "Live PID Terms Breakdown",
     tel_energy_ret: "Class / Retention",
-    tel_pid_balance: "Live Output Terms Balance"
+    tel_pid_balance: "Live Output Terms Balance",
+    hydraulics_title: "Secondary Circuits & Mixing Valves",
+    hyd_pump_speed: "Speed",
+    hyd_delta_t: "ΔT",
+    hyd_mixer_target: "Target",
+    hyd_mixer_supply: "Supply",
+    hyd_mixer_valve: "Valve",
+    hyd_overrun: "Overrun",
+    hyd_reset_safety: "Reset Safety",
+    hyd_state_ok: "OK",
+    hyd_state_fault: "Safety Trip"
   },
   ru: {
     active_zones: "Активные зоны",
@@ -911,7 +931,17 @@ sched_nav_title: "Расписание",
     tel_hyst_banner: "Режим гистерезиса (±0.3 °C) — график ошибки/запроса вместо P/I/D",
     tel_pid_chart: "Составляющие PID в реальном времени",
     tel_energy_ret: "Класс / Удержание",
-    tel_pid_balance: "Баланс составляющих выхода"
+    tel_pid_balance: "Баланс составляющих выхода",
+    hydraulics_title: "Вторичные контуры и смесители",
+    hyd_pump_speed: "Скорость",
+    hyd_delta_t: "ΔT",
+    hyd_mixer_target: "Цель",
+    hyd_mixer_supply: "Подача",
+    hyd_mixer_valve: "Клапан",
+    hyd_overrun: "Выбег",
+    hyd_reset_safety: "Сброс защиты",
+    hyd_state_ok: "OK",
+    hyd_state_fault: "Авария"
   },
   fr: {
     active_zones: "Zones actives",
@@ -1189,7 +1219,17 @@ sched_nav_title: "Programmation",
     tel_hyst_banner: "Phase Hystérésis (±0.3 °C) — Erreur/Demande affichée au lieu de P/I/D",
     tel_pid_chart: "Décomposition Live des Termes PID",
     tel_energy_ret: "Classe / Rétention",
-    tel_pid_balance: "Balance Live des Termes PID"
+    tel_pid_balance: "Balance Live des Termes PID",
+    hydraulics_title: "Circuits Secondaires & Vannes Mélangeuses",
+    hyd_pump_speed: "Vitesse",
+    hyd_delta_t: "ΔT",
+    hyd_mixer_target: "Cible",
+    hyd_mixer_supply: "Départ",
+    hyd_mixer_valve: "Vanne",
+    hyd_overrun: "Post-circ.",
+    hyd_reset_safety: "Réinit. Sécurité",
+    hyd_state_ok: "OK",
+    hyd_state_fault: "Arrêt Sécurité"
   },
   de: {
     active_zones: "Aktive Zonen",
@@ -1467,7 +1507,17 @@ sched_nav_title: "Zeitplan",
     tel_hyst_banner: "Hysterese-Phase (±0.3 °C) — Fehler/Bedarf statt P/I/D",
     tel_pid_chart: "Live-Aufschlüsselung der PID-Anteile",
     tel_energy_ret: "Klasse / Speicherung",
-    tel_pid_balance: "Live-Verteilung der PID-Anteile"
+    tel_pid_balance: "Live-Verteilung der PID-Anteile",
+    hydraulics_title: "Sekundärkreise & Mischventile",
+    hyd_pump_speed: "Drehzahl",
+    hyd_delta_t: "ΔT",
+    hyd_mixer_target: "Soll",
+    hyd_mixer_supply: "Vorlauf",
+    hyd_mixer_valve: "Ventil",
+    hyd_overrun: "Nachlauf",
+    hyd_reset_safety: "Sicherheit Reset",
+    hyd_state_ok: "OK",
+    hyd_state_fault: "Störung"
   },
   es: {
     active_zones: "Zonas activas",
@@ -1745,7 +1795,17 @@ sched_nav_title: "Programación",
     tel_hyst_banner: "Fase Histéresis (±0.3 °C) — Mostrando Error/Demanda en lugar de P/I/D",
     tel_pid_chart: "Desglose Live de Términos PID",
     tel_energy_ret: "Clase / Retención",
-    tel_pid_balance: "Balance Live de Términos PID"
+    tel_pid_balance: "Balance Live de Términos PID",
+    hydraulics_title: "Circuitos Secundarios y Mezcladoras",
+    hyd_pump_speed: "Velocidad",
+    hyd_delta_t: "ΔT",
+    hyd_mixer_target: "Objetivo",
+    hyd_mixer_supply: "Impulsión",
+    hyd_mixer_valve: "Válvula",
+    hyd_overrun: "Post-circ.",
+    hyd_reset_safety: "Reset Seguridad",
+    hyd_state_ok: "OK",
+    hyd_state_fault: "Fallo Seguridad"
   }
 };
 
@@ -7455,6 +7515,60 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         color: #ffffff;
         transform: translateY(-1px);
       }
+      .hyd-grid {
+        display: none;
+        margin-bottom: 14px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        border-radius: 14px;
+        padding: 12px 16px;
+      }
+      .hyd-items {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 10px;
+      }
+      .hyd-item {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 12px;
+      }
+      .hyd-item.hyd-fault {
+        border-color: rgba(239, 68, 68, 0.45);
+        background: rgba(239, 68, 68, 0.08);
+      }
+      .hyd-item-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+        font-weight: 700;
+      }
+      .hyd-pill {
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 7px;
+        border-radius: 9999px;
+        text-transform: uppercase;
+      }
+      .hyd-pill-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+      .hyd-pill-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+      .hyd-pill-err { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+      .hyd-reset-btn {
+        margin-top: 8px;
+        width: 100%;
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        background: rgba(239, 68, 68, 0.2);
+        color: #fecaca;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
     `;
 
     const t = (k) => getTranslation(this._hass, k);
@@ -7535,6 +7649,14 @@ class MultizoneThermostatPlantCard extends HTMLElement {
             <div style="font-size: 14px; font-weight: 700;" id="ot-flame-val">${t('ot_flame_off')}</div>
           </div>
         </div>
+      </div>
+
+      <div class="hyd-grid" id="hyd-grid">
+        <div style="font-weight: 700; font-size: 13px; color: #38bdf8; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+          <ha-icon icon="mdi:pump" style="--mdc-icon-size: 16px;"></ha-icon>
+          <span id="hyd-title">${t('hydraulics_title')}</span>
+        </div>
+        <div class="hyd-items" id="hyd-items"></div>
       </div>
 
       <div class="alert-box alert-ok" id="alert-box">
@@ -7784,6 +7906,87 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         }
       } else if (otGrid) {
         otGrid.style.display = 'none';
+      }
+
+      // Phase 12 — Secondary Circuits (Circulators & Mixing Valves)
+      const hydGrid = this.shadowRoot.getElementById('hyd-grid');
+      const hydTitle = this.shadowRoot.getElementById('hyd-title');
+      const hydItems = this.shadowRoot.getElementById('hyd-items');
+      if (hydGrid && hydItems) {
+        if (hydTitle) hydTitle.innerText = t('hydraulics_title');
+        const states = this._hass.states || {};
+        const circSensors = [];
+        const mixerSensors = [];
+        const resetButtons = {};
+        for (const [eid, st] of Object.entries(states)) {
+          if (!st || !st.attributes) continue;
+          if (eid.startsWith('sensor.') && st.attributes.circulator_id) {
+            circSensors.push({ eid, st });
+          } else if (eid.startsWith('sensor.') && st.attributes.mixer_id) {
+            mixerSensors.push({ eid, st });
+          } else if (eid.startsWith('button.') && st.attributes.multizone_type === 'mixer_reset_safety' && st.attributes.mixer_id) {
+            resetButtons[st.attributes.mixer_id] = eid;
+          }
+        }
+        if (circSensors.length === 0 && mixerSensors.length === 0) {
+          hydGrid.style.display = 'none';
+          hydItems.innerHTML = '';
+        } else {
+          hydGrid.style.display = 'block';
+          const unit = getTempUnit(this._hass);
+          const cardsHtml = [];
+          for (const { st } of circSensors) {
+            const a = st.attributes;
+            const name = escapeHtml(a.friendly_name || a.circulator_id);
+            const hasFault = (a.fault && a.fault !== 'none') || (a.delta_t_anomaly && a.delta_t_anomaly !== 'none');
+            const spd = isNaN(parseFloat(st.state)) ? '--' : `${parseFloat(st.state).toFixed(0)}%`;
+            const dtVal = (a.measured_delta_t !== null && a.measured_delta_t !== undefined && !isNaN(parseFloat(a.measured_delta_t)))
+              ? `${celsiusDeltaToDisplay(parseFloat(a.measured_delta_t), this._hass).toFixed(1)}${unit}`
+              : '--';
+            const pillClass = hasFault ? 'hyd-pill-err' : (a.in_overrun ? 'hyd-pill-warn' : 'hyd-pill-ok');
+            const pillText = hasFault ? t('hyd_state_fault') : (a.in_overrun ? t('hyd_overrun') : t('hyd_state_ok'));
+            cardsHtml.push(
+              `<div class="hyd-item${hasFault ? ' hyd-fault' : ''}">` +
+              `<div class="hyd-item-head"><span>${name}</span><span class="hyd-pill ${pillClass}">${escapeHtml(pillText)}</span></div>` +
+              `<div>${escapeHtml(t('hyd_pump_speed'))}: <b>${escapeHtml(spd)}</b> · ${escapeHtml(t('hyd_delta_t'))}: <b>${escapeHtml(dtVal)}</b></div>` +
+              `</div>`
+            );
+          }
+          for (const { st } of mixerSensors) {
+            const a = st.attributes;
+            const name = escapeHtml(a.friendly_name || a.mixer_id);
+            const isFault = Boolean(a.is_anomaly);
+            const tgt = (a.target_flow_temp !== null && a.target_flow_temp !== undefined && !isNaN(parseFloat(a.target_flow_temp)))
+              ? `${celsiusToDisplay(parseFloat(a.target_flow_temp), this._hass).toFixed(1)}${unit}`
+              : '--';
+            const sup = (a.actual_supply_temp !== null && a.actual_supply_temp !== undefined && !isNaN(parseFloat(a.actual_supply_temp)))
+              ? `${celsiusToDisplay(parseFloat(a.actual_supply_temp), this._hass).toFixed(1)}${unit}`
+              : '--';
+            const valvePart = (a.valve_position_pct !== null && a.valve_position_pct !== undefined && !isNaN(parseFloat(a.valve_position_pct)))
+              ? ` · ${escapeHtml(t('hyd_mixer_valve'))}: <b>${parseFloat(a.valve_position_pct).toFixed(0)}%</b>`
+              : '';
+            const needReset = ['manual_lockout', 'inversion_fault', 'emergency_trip'].includes(a.safety_state) && resetButtons[a.mixer_id];
+            const pillClass = isFault ? 'hyd-pill-err' : 'hyd-pill-ok';
+            const pillText = isFault ? (a.safety_state || t('hyd_state_fault')) : t('hyd_state_ok');
+            cardsHtml.push(
+              `<div class="hyd-item${isFault ? ' hyd-fault' : ''}">` +
+              `<div class="hyd-item-head"><span>${name}</span><span class="hyd-pill ${pillClass}">${escapeHtml(pillText)}</span></div>` +
+              `<div>${escapeHtml(t('hyd_mixer_target'))}: <b>${escapeHtml(tgt)}</b> · ${escapeHtml(t('hyd_mixer_supply'))}: <b>${escapeHtml(sup)}</b>${valvePart}</div>` +
+              (needReset ? `<button type="button" class="hyd-reset-btn" data-reset-entity="${escapeHtml(resetButtons[a.mixer_id])}">${escapeHtml(t('hyd_reset_safety'))}</button>` : '') +
+              `</div>`
+            );
+          }
+          hydItems.innerHTML = cardsHtml.join('');
+          hydItems.querySelectorAll('.hyd-reset-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const targetEnt = btn.getAttribute('data-reset-entity');
+              if (targetEnt && this._hass && this._hass.callService) {
+                this._hass.callService('button', 'press', { entity_id: targetEnt });
+              }
+            });
+          });
+        }
       }
     } catch (err) {
       console.error("Error updating MultizoneThermostatPlantCard:", err);

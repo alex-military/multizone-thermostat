@@ -7,6 +7,8 @@ from typing import Any
 from collections import deque
 
 from ..const import CONF_ZONE_NAME, MODE_CENTRAL, MODE_NONE, make_zone_entity_id, resolve_zone_id_safe
+from ..boiler.circulator_controller import CirculatorManager
+from ..boiler.mixing_valve_controller import MixingValveManager
 from .const import (
     ANOMALY_NONE,
     ANOMALY_VALVE_STUCK_CLOSED,
@@ -281,10 +283,66 @@ class PlantDiagnosticsEngine:
                     "description": f"OpenTherm generator fault alarm (Code: {code})",
                 })
 
+        # Phase 12 — External circulators & mixing valves health checks
+        circ_mgr = getattr(self.coordinator, "circulator_manager", None)
+        if isinstance(circ_mgr, CirculatorManager) and circ_mgr.has_circulators:
+            for cid, cfg in circ_mgr.configs.items():
+                st = circ_mgr.get_state(cid)
+                if st is None:
+                    continue
+                if st.fault == "entity_unavailable":
+                    anomalies_found.append({
+                        "zone": cfg.name,
+                        "climate_id": f"circulator_{cid}",
+                        "type": "circulator_fault",
+                        "description": st.status_reason,
+                    })
+                elif st.fault == "return_sensor_fallback":
+                    anomalies_found.append({
+                        "zone": cfg.name,
+                        "climate_id": f"circulator_{cid}",
+                        "type": "circulator_return_fallback",
+                        "description": "Return sensor unavailable; running in demand fallback mode",
+                    })
+                if st.delta_t_anomaly in ("low_delta_t", "high_delta_t"):
+                    anomalies_found.append({
+                        "zone": cfg.name,
+                        "climate_id": f"circulator_{cid}",
+                        "type": f"circulator_{st.delta_t_anomaly}",
+                        "description": f"Abnormal ΔT ({st.measured_delta_t}°C)",
+                    })
+
+        mixer_mgr = getattr(self.coordinator, "mixing_valve_manager", None)
+        if isinstance(mixer_mgr, MixingValveManager) and mixer_mgr.has_mixing_valves:
+            for mid, cfg in mixer_mgr.configs.items():
+                st = mixer_mgr.get_state(mid)
+                if st is not None and st.is_anomaly:
+                    anomalies_found.append({
+                        "zone": cfg.name,
+                        "climate_id": f"mixer_{mid}",
+                        "type": f"mixer_{st.safety_state}",
+                        "description": st.status_reason,
+                    })
+
         if not anomalies_found:
             status = "optimal"
             label = "Optimal"
-        elif any(a["type"] in (ANOMALY_VALVE_STUCK_CLOSED, ANOMALY_GHOST_HEATING, ANOMALY_STALE_SENSOR, ANOMALY_BOILER_FAULT) for a in anomalies_found):
+        elif any(
+            a["type"] in (
+                ANOMALY_VALVE_STUCK_CLOSED,
+                ANOMALY_GHOST_HEATING,
+                ANOMALY_STALE_SENSOR,
+                ANOMALY_BOILER_FAULT,
+                "circulator_fault",
+                "mixer_emergency_trip",
+                "mixer_manual_lockout",
+                "mixer_actuator_fault",
+                "mixer_sensor_fault",
+                "mixer_condensation_lockout",
+                "mixer_inversion_fault",
+            )
+            for a in anomalies_found
+        ):
             status = "critical"
             label = "Critical"
         else:

@@ -1109,6 +1109,14 @@ class ZoneSyncManager:
                 hp_hold_off = getattr(hp, "is_in_hold_off", False) is True
 
         hold_on = gas_hold_on or hp_hold_on
+        # Phase 12 — Anti-deadheading: hold zone valve open while linked external pump is in overrun
+        circ_mgr = getattr(coord, "circulator_manager", None)
+        if (
+            circ_mgr is not None
+            and getattr(circ_mgr, "has_circulators", False) is True
+            and circ_mgr.is_zone_in_pump_overrun(self._entity_id) is True
+        ):
+            hold_on = True
         if gas_active and hp_active:
             hold_off = gas_hold_off and hp_hold_off
         elif gas_active:
@@ -1345,6 +1353,25 @@ class ZoneSyncManager:
             target_pct = float(self._coordinator.get_zone_demand(self._entity_id))
 
         target_pct = max(0.0, min(100.0, target_pct))
+        # Phase 12 — Anti-deadheading: keep proportional valve partially open during pump overrun
+        circ_mgr = getattr(self._coordinator, "circulator_manager", None)
+        if (
+            target_pct <= 0.0
+            and circ_mgr is not None
+            and getattr(circ_mgr, "has_circulators", False) is True
+            and circ_mgr.is_zone_in_pump_overrun(self._entity_id) is True
+        ):
+            max_last_pct = 0.0
+            for ve in self._valves:
+                lv = self._last_valve_positions.get(ve)
+                if lv is not None:
+                    lp = (lv * 10.0) if self._valve_scale == VALVE_SCALE_VOLT else float(lv)
+                    if self._invert_valve:
+                        lp = 100.0 - lp
+                    if lp > max_last_pct:
+                        max_last_pct = lp
+            if max_last_pct > 0.0:
+                target_pct = max(20.0, min(100.0, max_last_pct))
         effective_pct = (100.0 - target_pct) if self._invert_valve else target_pct
 
         for valve_entity in self._valves:

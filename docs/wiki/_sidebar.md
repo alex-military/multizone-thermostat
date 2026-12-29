@@ -4,6 +4,7 @@
 
 * **Hybrid Plant, Splits & Cooling (v6.1)**
   * [🔥 Bivalent Plant & Solar](hybrid_energy.md)
+  * [🔧 Circulators & Mixing Valves (Beta)](hydraulics_mixers.md)
   * [❄️ Room Split Air Conditioners](split_climate.md)
   * [🔄 Summer Cooling & Dual-Track](cooling_season.md)
 
