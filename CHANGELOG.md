@@ -1,5 +1,15 @@
 # Changelog
 
+## [6.1.7] - 2026-12-29
+### Bugfix Release: Fix Weekly Scheduler Away / Sleep Self-Lock
+
+- **Prevent Scheduler Self-Lock on `Away` / `Sleep` Dominant Preset (`schedule/manager.py`, `zone_manager.py`, `calendar_manager.py`)**:
+  - Tracked scheduler-synced global presets (`_scheduler_synced_preset`) separately from explicit external preset changes (UI, Geofencing, Auto-Night, Calendar, Smart Return) so that when a weekly schedule uses `away` (or `sleep` with Auto-Night enabled) as baseline or majority preset, the next 1-minute evaluation tick no longer mistakes its own synced preset for an external `Away`/`Sleep` lock and wipes all zones' `schedule_overrides`.
+  - Allowed the weekly scheduler to transition `global_preset` back from scheduler-synced `away` to `comfort`/`eco` when later schedule blocks begin, and prevented `CalendarManager` from treating scheduler-synced `away` as a geofence lock.
+  - Cleared `schedule_overrides` and active Smart Start entries immediately inside `ZoneManager.async_set_global_preset()` when `away` (or Auto-Night `sleep`) is explicitly activated, removing up to 60s of lag before external Away temperatures take effect.
+- **Regression Tests (`tests/test_scheduler_away_self_lock_fix.py`)**:
+  - Added 5 regression tests covering `away` majority across consecutive ticks, explicit `Away` override + `Manual`/reset recovery, Geofencing `not_home` priority, Auto-Night `sleep` majority vs explicit `Sleep`, and `CalendarManager` interaction (**640 passing tests**).
+
 ## [6.1.6] - 2026-12-28
 ### Bugfix & UI Release: Single-Row PresetCard Priority Pills, Hybrid Dedup & Separate Diagnostic Zones Section
 
