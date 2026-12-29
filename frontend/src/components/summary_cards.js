@@ -66,13 +66,13 @@ function openMzStandaloneModal(type, hass) {
   const titleEl = document.createElement('div');
   titleEl.style.cssText = 'font-size: 1.2rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px;';
   titleEl.innerHTML = type === 'scheduler'
-    ? `<ha-icon icon="mdi:calendar-clock" style="color:#38bdf8;"></ha-icon> <span>${getTranslation(hass, 'sched_modal_title') || 'Weekly Schedule'}</span>`
+    ? `<ha-icon icon="mdi:calendar-clock" style="color:#38bdf8;"></ha-icon> <span>${escapeHtml(getTranslation(hass, 'sched_modal_title') || 'Weekly Schedule')}</span>`
     : (type === 'telemetry'
-      ? `<ha-icon icon="mdi:chart-areaspline" style="color:#38bdf8;"></ha-icon> <span>${getTranslation(hass, 'tel_title') || 'Telemetry & Charts'}</span>`
-      : `<ha-icon icon="mdi:chart-box-outline" style="color:#10b981;"></ha-icon> <span>${getTranslation(hass, 'diag_modal_title') || 'Plant & Diagnostics'}</span>`);
+      ? `<ha-icon icon="mdi:chart-areaspline" style="color:#38bdf8;"></ha-icon> <span>${escapeHtml(getTranslation(hass, 'tel_title') || 'Telemetry & Charts')}</span>`
+      : `<ha-icon icon="mdi:chart-box-outline" style="color:#10b981;"></ha-icon> <span>${escapeHtml(getTranslation(hass, 'diag_modal_title') || 'Plant & Diagnostics')}</span>`);
 
   const closeBtn = document.createElement('button');
-  closeBtn.innerHTML = `✕ ${getTranslation(hass, 'close_btn') || 'Close'}`;
+  closeBtn.textContent = `✕ ${getTranslation(hass, 'close_btn') || 'Close'}`;
   closeBtn.style.cssText = [
     'background: rgba(255, 255, 255, 0.14)',
     'color: #ffffff',

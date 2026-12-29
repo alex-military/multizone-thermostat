@@ -169,7 +169,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     const tempCurrentEl = this.shadowRoot.querySelector('.temp-current');
     if (tempCurrentEl) {
       const curStr = (currentTemp !== undefined && currentTemp !== null) ? `${currentTemp}${getTempUnit(this._hass)}` : '--' + getTempUnit(this._hass);
-      tempCurrentEl.innerHTML = `<span class="temp-current-val">${curStr}</span>`;
+      tempCurrentEl.innerHTML = `<span class="temp-current-val">${escapeHtml(String(curStr))}</span>`;
     }
     const step = this.getStep(climateState);
     const decimals = step.toString().includes('.') ? (step.toString().split('.')[1] || '').length : 0;
@@ -673,9 +673,9 @@ class MultizoneThermostatButtonCard extends HTMLElement {
         <div class="min-left">
           <ha-icon icon="mdi:snowflake-off" style="--mdc-icon-size: 18px; color: #64748b;"></ha-icon>
           <span style="font-weight: 600;">${escapeHtml(title)}</span>
-          <span class="min-tag">${getTranslation(this._hass, 'winter_only') || 'Solo Inverno'}</span>
+          <span class="min-tag">${escapeHtml(getTranslation(this._hass, 'winter_only') || 'Solo Inverno')}</span>
         </div>
-        <div class="min-temp">${curStr}</div>
+        <div class="min-temp">${escapeHtml(String(curStr))}</div>
       </ha-card>
     `;
     this._rendered = false;
@@ -719,7 +719,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
       const attrStep = parseFloat(state.attributes.target_temp_step);
       if (!isNaN(attrStep) && attrStep > 0) return attrStep;
     }
-    return 0.5;
+    return getTempUnit(this._hass) === '°F' ? 1.0 : 0.5;
   }
 
   changeTemp(stepOrDirection) {

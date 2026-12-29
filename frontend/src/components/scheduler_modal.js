@@ -376,6 +376,7 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
     startInput?.addEventListener('change', () => {
       startMin = parseTimeInput(startInput.value);
       endMin = Math.min(1440, startMin + durationMin);
+      durationMin = Math.max(0, endMin - startMin);
       endInput.value = formatTimeInput(endMin);
       badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
       updatePillActives(durationMin);
@@ -396,6 +397,7 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
       pill.addEventListener('click', () => {
         durationMin = parseInt(pill.getAttribute('data-minutes'), 10);
         endMin = Math.min(1440, startMin + durationMin);
+        durationMin = Math.max(0, endMin - startMin);
         endInput.value = formatTimeInput(endMin);
         badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
         updatePillActives(durationMin);
@@ -478,7 +480,7 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
 
       for (const d of checkedDays) {
         for (const z of zones) {
-          const sel = modalContainer.querySelector(`.zone-override-select[data-zone="${z.climate}"]`);
+          const sel = Array.from(modalContainer.querySelectorAll('.zone-override-select')).find(el => el.getAttribute('data-zone') === z.climate);
           const choice = sel ? sel.value : 'inherit';
           const zonePreset = choice === 'inherit' ? currentGeneralPreset : choice;
           this._applySlotToZone(profObj, d, z.climate, sVal, effectiveEndStr, zonePreset);
@@ -602,7 +604,12 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
       let expIso = '';
       let fbProf = 'standard';
       if (isTemp) {
-        expIso = dtInput.value ? new Date(dtInput.value).toISOString() : '';
+        const parsedExp = dtInput.value ? new Date(dtInput.value) : null;
+        if (!parsedExp || isNaN(parsedExp.getTime())) {
+          alert(getTranslation(this._hass, 'sched_err_invalid_expiry') || "Seleziona una data/ora di scadenza valida!");
+          return;
+        }
+        expIso = parsedExp.toISOString();
         fbProf = modalContainer.querySelector('#activate-fallback-select').value || 'standard';
       }
 
@@ -688,13 +695,15 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
         arrDate.setDate(arrDate.getDate() + 1);
       }
 
+      const unit = getTempUnit(this._hass);
       const plan = zones.map(z => {
         const targetTemp = this._resolvePresetTemp(z.climate, chosenPreset);
         const curTemp = z.current_temp;
         const delta = isCoolMode ? Math.max(0, curTemp - targetTemp) : Math.max(0, targetTemp - curTemp);
-        const rate = (isCoolMode && typeof z.cooling_rate === 'number' && z.cooling_rate > 0.05)
+        const rawRate = (isCoolMode && typeof z.cooling_rate === 'number' && z.cooling_rate > 0.05)
           ? z.cooling_rate
           : (z.heating_rate > 0.05 ? z.heating_rate : 1.0);
+        const rate = unit === '°F' ? rawRate * 1.8 : rawRate;
         const reqMin = Math.min(360, Math.round((delta / rate) * 60));
         const ignDate = new Date(arrDate.getTime() - reqMin * 60000);
         const now = new Date();
@@ -818,6 +827,15 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
 
       if (!targetId) {
         alert("Inserisci un ID per il nuovo profilo!");
+        return;
+      }
+      if (['__proto__', 'constructor', 'prototype'].includes(targetId) || !/^[a-zA-Z0-9_-]+$/.test(targetId)) {
+        alert("ID profilo non valido. Usa solo lettere, numeri, '-' e '_'.");
+        return;
+      }
+      const existingProfiles = (this._getScheduleStatus().profiles) || {};
+      if (Object.prototype.hasOwnProperty.call(existingProfiles, targetId)) {
+        alert("Esiste già un profilo con questo ID!");
         return;
       }
 

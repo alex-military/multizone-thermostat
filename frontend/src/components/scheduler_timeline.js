@@ -504,14 +504,18 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
       };
       alert(getTranslation(this._hass, 'sched_copied_alert') || "Room schedule copied! Click 📋 again on another room to paste.");
     } else {
-      if (!prof.days) prof.days = {};
-      if (!prof.days[this._selectedDay]) prof.days[this._selectedDay] = {};
-      prof.days[this._selectedDay][zoneId] = JSON.parse(JSON.stringify(this._copiedRoomSchedule.blocks));
-
       const updatedSched = JSON.parse(JSON.stringify(sched));
-      updatedSched.profiles[this._editorProfileId] = prof;
+      if (!updatedSched.profiles) updatedSched.profiles = {};
+      if (!updatedSched.profiles[this._editorProfileId]) {
+        updatedSched.profiles[this._editorProfileId] = { name: this._editorProfileId, baseline_preset: 'eco', days: {} };
+      }
+      const updatedProf = updatedSched.profiles[this._editorProfileId];
+      if (!updatedProf.days) updatedProf.days = {};
+      if (!updatedProf.days[this._selectedDay]) updatedProf.days[this._selectedDay] = {};
+      updatedProf.days[this._selectedDay][zoneId] = JSON.parse(JSON.stringify(this._copiedRoomSchedule.blocks));
+
       this._localScheduleCache = updatedSched;
-      this._saveProfileToServer(this._editorProfileId, prof);
+      this._saveProfileToServer(this._editorProfileId, updatedProf);
       this.renderMatrixRows();
       this._copiedRoomSchedule = null;
     }

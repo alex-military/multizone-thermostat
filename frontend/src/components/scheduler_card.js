@@ -233,15 +233,15 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           climate: climateId,
           switch: eid,
           name: name,
-          current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
-          target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
+          current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : celsiusToDisplay(20.0, this._hass),
+          target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : celsiusToDisplay(20.0, this._hass),
           hvac_mode: cState.state,
           heating_rate: heatingRate,
           cooling_rate: coolingRate,
           manual_override: !!cState.attributes.schedule_manual_override,
           override_until: cState.attributes.schedule_override_until || null,
           smart_start: !!cState.attributes.smart_start_active,
-          smart_start_detail: cState.attributes.smart_start_detail || ""
+          smart_start_detail: this._formatSmartStartDetail(cState.attributes.smart_start_detail)
         });
       }
     }
@@ -258,15 +258,15 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             climate: eid,
             switch: null,
             name: name,
-            current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
-            target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
+            current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : celsiusToDisplay(20.0, this._hass),
+            target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : celsiusToDisplay(20.0, this._hass),
             hvac_mode: cState.state,
             heating_rate: heatingRate,
             cooling_rate: coolingRate,
             manual_override: !!cState.attributes.schedule_manual_override,
             override_until: cState.attributes.schedule_override_until || null,
             smart_start: !!cState.attributes.smart_start_active,
-            smart_start_detail: cState.attributes.smart_start_detail || ""
+            smart_start_detail: this._formatSmartStartDetail(cState.attributes.smart_start_detail)
           });
         }
       }
@@ -274,6 +274,19 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
     zones.sort((a, b) => a.name.localeCompare(b.name));
     return zones;
+  }
+
+  _formatSmartStartDetail(detail) {
+    if (!detail) return "";
+    if (typeof detail === 'string') return detail;
+    if (typeof detail === 'object') {
+      const parts = [];
+      if (detail.start_time) parts.push(String(detail.start_time).slice(0, 5));
+      if (detail.target_time) parts.push(`→ ${String(detail.target_time).slice(0, 5)}`);
+      if (detail.preset) parts.push(`(${String(detail.preset)})`);
+      return parts.join(' ');
+    }
+    return String(detail);
   }
 
   _resolvePresetTemp(zoneId, preset) {
@@ -388,13 +401,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" id="btn-open-activate">
-            📅 ${this._t('sched_activate_btn')}
+            📅 ${escapeHtml(this._t('sched_activate_btn'))}
           </button>
           <button class="btn btn-amber" id="btn-open-sr">
-            🚗 ${this._t('sched_smart_return_btn')}
+            🚗 ${escapeHtml(this._t('sched_smart_return_btn'))}
           </button>
-          <button class="btn" id="btn-reset-overrides" title="${this._t('sched_reset_overrides')}">
-            ↺ ${this._t('sched_reset_overrides')}
+          <button class="btn" id="btn-reset-overrides" title="${escapeHtml(this._t('sched_reset_overrides'))}">
+            ↺ ${escapeHtml(this._t('sched_reset_overrides'))}
           </button>
         </div>
       </div>
@@ -495,7 +508,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           }
 
           const isOff = z.hvac_mode === 'off';
-          const zoneRate = (isCoolMode && typeof z.cooling_rate === 'number') ? z.cooling_rate : z.heating_rate;
+          const rawZoneRate = (isCoolMode && typeof z.cooling_rate === 'number') ? z.cooling_rate : z.heating_rate;
+          const zoneRate = (typeof rawZoneRate === 'number' && !isNaN(rawZoneRate))
+            ? (unit === '°F' ? rawZoneRate * 1.8 : rawZoneRate)
+            : NaN;
           return `
             <div class="zone-card" data-zone="${safeClimate}">
               <div class="zone-card-top">
@@ -560,7 +576,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     container.querySelectorAll('.btn-temp-down').forEach(btn => {
       btn.addEventListener('click', () => {
         const cid = btn.getAttribute('data-zone');
-        const cur = parseFloat(btn.getAttribute('data-target')) || 20.0;
+        const parsed = parseFloat(btn.getAttribute('data-target'));
+        const cur = Number.isFinite(parsed) ? parsed : celsiusToDisplay(20.0, this._hass);
         stepZoneTemp(cid, -1, cur);
       });
     });
@@ -568,7 +585,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     container.querySelectorAll('.btn-temp-up').forEach(btn => {
       btn.addEventListener('click', () => {
         const cid = btn.getAttribute('data-zone');
-        const cur = parseFloat(btn.getAttribute('data-target')) || 20.0;
+        const parsed = parseFloat(btn.getAttribute('data-target'));
+        const cur = Number.isFinite(parsed) ? parsed : celsiusToDisplay(20.0, this._hass);
         stepZoneTemp(cid, 1, cur);
       });
     });

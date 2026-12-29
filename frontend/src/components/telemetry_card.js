@@ -39,6 +39,10 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     if (this._styleListener) {
       window.removeEventListener('mz-style-changed', this._styleListener);
     }
+    if (this._copiedTimer) {
+      clearTimeout(this._copiedTimer);
+      this._copiedTimer = null;
+    }
   }
 
   set hass(hass) {
@@ -355,7 +359,11 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         return raw !== undefined ? celsiusToDisplay(parseFloat(raw), this._hass) : null;
       });
       const modS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.modulation_level));
-      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.outdoor_temp !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.outdoor_temp), this._hass) : null);
+      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+        if (ev.attrs.outdoor_temp === undefined || ev.attrs.outdoor_temp === null) return null;
+        const v = parseFloat(ev.attrs.outdoor_temp);
+        return Number.isFinite(v) ? v : null;
+      });
       const dhwBands = this._extractBands(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.dhw_active === true, 'rgba(56, 189, 248, 0.18)', this._t('tel_dhw_band'));
       const [yMin1, yMax1] = this._computeBounds([flowS, retS, outS], 3, 15, 75);
       const condThresh = celsiusToDisplay(55, this._hass);
@@ -392,7 +400,11 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         emptyText: this._t('tel_waiting_history'),
       };
     } else if (boilerType === 'heat_pump') {
-      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.outdoor_temp !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.outdoor_temp), this._hass) : null);
+      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+        if (ev.attrs.outdoor_temp === undefined || ev.attrs.outdoor_temp === null) return null;
+        const v = parseFloat(ev.attrs.outdoor_temp);
+        return Number.isFinite(v) ? v : null;
+      });
       const [yMinHp, yMaxHp] = this._computeBounds([outS], 3, -5, 30);
       const solarBands = this._extractBands(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.solar_boost_active === true, 'rgba(16, 185, 129, 0.16)', this._t('tel_solar_boost'));
 
@@ -855,7 +867,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     }
     this._copiedNotice = true;
     this.render();
-    setTimeout(() => {
+    if (this._copiedTimer) clearTimeout(this._copiedTimer);
+    this._copiedTimer = setTimeout(() => {
+      this._copiedTimer = null;
       this._copiedNotice = false;
       this.render();
     }, 2400);

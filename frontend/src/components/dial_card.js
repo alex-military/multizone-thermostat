@@ -104,7 +104,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
       const attrStep = parseFloat(climateState.attributes.target_temp_step);
       if (!isNaN(attrStep) && attrStep > 0) return attrStep;
     }
-    return 0.5;
+    return getTempUnit(this._hass) === '°F' ? 1.0 : 0.5;
   }
 
   getCardSize() {
@@ -1358,10 +1358,10 @@ class MultizoneThermostatDialCard extends HTMLElement {
     this._isHeating = !this._isOff && !this._isCooling && (hvacAction === "heating");
     this._isStandby = !this._isOff && !this._isHeating && !this._isCooling;
 
-    this._minTemp = climateState.attributes.min_temp !== undefined ? climateState.attributes.min_temp : 10;
-    this._maxTemp = climateState.attributes.max_temp !== undefined ? climateState.attributes.max_temp : 30;
+    this._minTemp = climateState.attributes.min_temp !== undefined ? climateState.attributes.min_temp : celsiusToDisplay(10, this._hass);
+    this._maxTemp = climateState.attributes.max_temp !== undefined ? climateState.attributes.max_temp : celsiusToDisplay(30, this._hass);
 
-    const targetTemp = typeof climateState.attributes.temperature === 'number' ? climateState.attributes.temperature : 20.0;
+    const targetTemp = typeof climateState.attributes.temperature === 'number' ? climateState.attributes.temperature : celsiusToDisplay(20.0, this._hass);
     const currentTemp = typeof climateState.attributes.current_temperature === 'number' ? climateState.attributes.current_temperature : targetTemp;
 
     this._targetTemp = targetTemp;

@@ -372,7 +372,7 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
       <div class="alert-box alert-ok" id="alert-box">
         <div class="alert-title" id="alert-title-wrap">
-          <ha-icon icon="mdi:check-circle-outline" style="--mdc-icon-size: 18px; color: #34d399;"></ha-icon>
+          <ha-icon id="alert-title-icon" icon="mdi:check-circle-outline" style="--mdc-icon-size: 18px; color: #34d399;"></ha-icon>
           <span id="alert-title-text">${t('all_circuits_ok')}</span>
         </div>
         <div id="alert-desc">${t('no_anomalies')}</div>
@@ -413,7 +413,6 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         'ot-return-label': 'ot_return_temp',
         'ot-mod-label': 'ot_modulation',
         'ot-flame-label': 'ot_flame_status',
-        'alert-title-text': 'all_circuits_ok',
       };
       for (const [elId, tKey] of Object.entries(labelMap)) {
         const lblEl = this.shadowRoot.getElementById(elId);
@@ -523,16 +522,39 @@ class MultizoneThermostatPlantCard extends HTMLElement {
       }
 
       if (alertBox && alertDesc) {
+        const alertTitleIcon = this.shadowRoot.getElementById('alert-title-icon');
+        const alertTitleText = this.shadowRoot.getElementById('alert-title-text');
         const hasAnomaly = anomalyState ? anomalyState.state === "on" : (!isHealthUnavailable && !isOptimal);
         if (hasAnomaly && healthState && healthState.attributes && healthState.attributes.anomalies && healthState.attributes.anomalies.length > 0) {
           alertBox.className = "alert-box alert-err";
+          if (alertTitleIcon) {
+            alertTitleIcon.setAttribute('icon', 'mdi:alert-circle-outline');
+            alertTitleIcon.style.color = '#f87171';
+          }
+          if (alertTitleText) {
+            alertTitleText.innerText = t('anomalies_detected') || t('warning');
+          }
           const items = healthState.attributes.anomalies.map(a => `• <b>${escapeHtml(a.zone)}</b>: ${escapeHtml(a.description)}`).join('<br>');
           alertDesc.innerHTML = items;
         } else if (isWarning) {
           alertBox.className = "alert-box alert-err";
+          if (alertTitleIcon) {
+            alertTitleIcon.setAttribute('icon', 'mdi:alert-outline');
+            alertTitleIcon.style.color = '#fbbf24';
+          }
+          if (alertTitleText) {
+            alertTitleText.innerText = t('warning');
+          }
           alertDesc.innerText = t('attention_cycles');
         } else {
           alertBox.className = "alert-box alert-ok";
+          if (alertTitleIcon) {
+            alertTitleIcon.setAttribute('icon', 'mdi:check-circle-outline');
+            alertTitleIcon.style.color = '#34d399';
+          }
+          if (alertTitleText) {
+            alertTitleText.innerText = t('all_circuits_ok');
+          }
           alertDesc.innerText = t('no_anomalies');
         }
       }
@@ -676,7 +698,7 @@ class MultizoneThermostatPlantCard extends HTMLElement {
             const valvePart = (a.valve_position_pct !== null && a.valve_position_pct !== undefined && !isNaN(parseFloat(a.valve_position_pct)))
               ? ` · ${escapeHtml(t('hyd_mixer_valve'))}: <b>${parseFloat(a.valve_position_pct).toFixed(0)}%</b>`
               : '';
-            const needReset = ['manual_lockout', 'inversion_fault', 'emergency_trip'].includes(a.safety_state) && resetButtons[a.mixer_id];
+            const needReset = ['manual_lockout', 'inversion_fault', 'emergency_trip', 'sensor_fault'].includes(a.safety_state) && resetButtons[a.mixer_id];
             const pillClass = isFault ? 'hyd-pill-err' : 'hyd-pill-ok';
             const pillText = isFault ? (a.safety_state || t('hyd_state_fault')) : t('hyd_state_ok');
             cardsHtml.push(

@@ -2260,7 +2260,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
     const tempCurrentEl = this.shadowRoot.querySelector('.temp-current');
     if (tempCurrentEl) {
       const curStr = (currentTemp !== undefined && currentTemp !== null) ? `${currentTemp}${getTempUnit(this._hass)}` : '--' + getTempUnit(this._hass);
-      tempCurrentEl.innerHTML = `<span class="temp-current-val">${curStr}</span>`;
+      tempCurrentEl.innerHTML = `<span class="temp-current-val">${escapeHtml(String(curStr))}</span>`;
     }
     const step = this.getStep(climateState);
     const decimals = step.toString().includes('.') ? (step.toString().split('.')[1] || '').length : 0;
@@ -2764,9 +2764,9 @@ class MultizoneThermostatButtonCard extends HTMLElement {
         <div class="min-left">
           <ha-icon icon="mdi:snowflake-off" style="--mdc-icon-size: 18px; color: #64748b;"></ha-icon>
           <span style="font-weight: 600;">${escapeHtml(title)}</span>
-          <span class="min-tag">${getTranslation(this._hass, 'winter_only') || 'Solo Inverno'}</span>
+          <span class="min-tag">${escapeHtml(getTranslation(this._hass, 'winter_only') || 'Solo Inverno')}</span>
         </div>
-        <div class="min-temp">${curStr}</div>
+        <div class="min-temp">${escapeHtml(String(curStr))}</div>
       </ha-card>
     `;
     this._rendered = false;
@@ -2810,7 +2810,7 @@ class MultizoneThermostatButtonCard extends HTMLElement {
       const attrStep = parseFloat(state.attributes.target_temp_step);
       if (!isNaN(attrStep) && attrStep > 0) return attrStep;
     }
-    return 0.5;
+    return getTempUnit(this._hass) === '°F' ? 1.0 : 0.5;
   }
 
   changeTemp(stepOrDirection) {
@@ -2980,7 +2980,7 @@ class MultizoneThermostatDialCard extends HTMLElement {
       const attrStep = parseFloat(climateState.attributes.target_temp_step);
       if (!isNaN(attrStep) && attrStep > 0) return attrStep;
     }
-    return 0.5;
+    return getTempUnit(this._hass) === '°F' ? 1.0 : 0.5;
   }
 
   getCardSize() {
@@ -4234,10 +4234,10 @@ class MultizoneThermostatDialCard extends HTMLElement {
     this._isHeating = !this._isOff && !this._isCooling && (hvacAction === "heating");
     this._isStandby = !this._isOff && !this._isHeating && !this._isCooling;
 
-    this._minTemp = climateState.attributes.min_temp !== undefined ? climateState.attributes.min_temp : 10;
-    this._maxTemp = climateState.attributes.max_temp !== undefined ? climateState.attributes.max_temp : 30;
+    this._minTemp = climateState.attributes.min_temp !== undefined ? climateState.attributes.min_temp : celsiusToDisplay(10, this._hass);
+    this._maxTemp = climateState.attributes.max_temp !== undefined ? climateState.attributes.max_temp : celsiusToDisplay(30, this._hass);
 
-    const targetTemp = typeof climateState.attributes.temperature === 'number' ? climateState.attributes.temperature : 20.0;
+    const targetTemp = typeof climateState.attributes.temperature === 'number' ? climateState.attributes.temperature : celsiusToDisplay(20.0, this._hass);
     const currentTemp = typeof climateState.attributes.current_temperature === 'number' ? climateState.attributes.current_temperature : targetTemp;
 
     this._targetTemp = targetTemp;
@@ -6218,13 +6218,13 @@ function openMzStandaloneModal(type, hass) {
   const titleEl = document.createElement('div');
   titleEl.style.cssText = 'font-size: 1.2rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px;';
   titleEl.innerHTML = type === 'scheduler'
-    ? `<ha-icon icon="mdi:calendar-clock" style="color:#38bdf8;"></ha-icon> <span>${getTranslation(hass, 'sched_modal_title') || 'Weekly Schedule'}</span>`
+    ? `<ha-icon icon="mdi:calendar-clock" style="color:#38bdf8;"></ha-icon> <span>${escapeHtml(getTranslation(hass, 'sched_modal_title') || 'Weekly Schedule')}</span>`
     : (type === 'telemetry'
-      ? `<ha-icon icon="mdi:chart-areaspline" style="color:#38bdf8;"></ha-icon> <span>${getTranslation(hass, 'tel_title') || 'Telemetry & Charts'}</span>`
-      : `<ha-icon icon="mdi:chart-box-outline" style="color:#10b981;"></ha-icon> <span>${getTranslation(hass, 'diag_modal_title') || 'Plant & Diagnostics'}</span>`);
+      ? `<ha-icon icon="mdi:chart-areaspline" style="color:#38bdf8;"></ha-icon> <span>${escapeHtml(getTranslation(hass, 'tel_title') || 'Telemetry & Charts')}</span>`
+      : `<ha-icon icon="mdi:chart-box-outline" style="color:#10b981;"></ha-icon> <span>${escapeHtml(getTranslation(hass, 'diag_modal_title') || 'Plant & Diagnostics')}</span>`);
 
   const closeBtn = document.createElement('button');
-  closeBtn.innerHTML = `✕ ${getTranslation(hass, 'close_btn') || 'Close'}`;
+  closeBtn.textContent = `✕ ${getTranslation(hass, 'close_btn') || 'Close'}`;
   closeBtn.style.cssText = [
     'background: rgba(255, 255, 255, 0.14)',
     'color: #ffffff',
@@ -7661,7 +7661,7 @@ class MultizoneThermostatPlantCard extends HTMLElement {
 
       <div class="alert-box alert-ok" id="alert-box">
         <div class="alert-title" id="alert-title-wrap">
-          <ha-icon icon="mdi:check-circle-outline" style="--mdc-icon-size: 18px; color: #34d399;"></ha-icon>
+          <ha-icon id="alert-title-icon" icon="mdi:check-circle-outline" style="--mdc-icon-size: 18px; color: #34d399;"></ha-icon>
           <span id="alert-title-text">${t('all_circuits_ok')}</span>
         </div>
         <div id="alert-desc">${t('no_anomalies')}</div>
@@ -7702,7 +7702,6 @@ class MultizoneThermostatPlantCard extends HTMLElement {
         'ot-return-label': 'ot_return_temp',
         'ot-mod-label': 'ot_modulation',
         'ot-flame-label': 'ot_flame_status',
-        'alert-title-text': 'all_circuits_ok',
       };
       for (const [elId, tKey] of Object.entries(labelMap)) {
         const lblEl = this.shadowRoot.getElementById(elId);
@@ -7812,16 +7811,39 @@ class MultizoneThermostatPlantCard extends HTMLElement {
       }
 
       if (alertBox && alertDesc) {
+        const alertTitleIcon = this.shadowRoot.getElementById('alert-title-icon');
+        const alertTitleText = this.shadowRoot.getElementById('alert-title-text');
         const hasAnomaly = anomalyState ? anomalyState.state === "on" : (!isHealthUnavailable && !isOptimal);
         if (hasAnomaly && healthState && healthState.attributes && healthState.attributes.anomalies && healthState.attributes.anomalies.length > 0) {
           alertBox.className = "alert-box alert-err";
+          if (alertTitleIcon) {
+            alertTitleIcon.setAttribute('icon', 'mdi:alert-circle-outline');
+            alertTitleIcon.style.color = '#f87171';
+          }
+          if (alertTitleText) {
+            alertTitleText.innerText = t('anomalies_detected') || t('warning');
+          }
           const items = healthState.attributes.anomalies.map(a => `• <b>${escapeHtml(a.zone)}</b>: ${escapeHtml(a.description)}`).join('<br>');
           alertDesc.innerHTML = items;
         } else if (isWarning) {
           alertBox.className = "alert-box alert-err";
+          if (alertTitleIcon) {
+            alertTitleIcon.setAttribute('icon', 'mdi:alert-outline');
+            alertTitleIcon.style.color = '#fbbf24';
+          }
+          if (alertTitleText) {
+            alertTitleText.innerText = t('warning');
+          }
           alertDesc.innerText = t('attention_cycles');
         } else {
           alertBox.className = "alert-box alert-ok";
+          if (alertTitleIcon) {
+            alertTitleIcon.setAttribute('icon', 'mdi:check-circle-outline');
+            alertTitleIcon.style.color = '#34d399';
+          }
+          if (alertTitleText) {
+            alertTitleText.innerText = t('all_circuits_ok');
+          }
           alertDesc.innerText = t('no_anomalies');
         }
       }
@@ -7965,7 +7987,7 @@ class MultizoneThermostatPlantCard extends HTMLElement {
             const valvePart = (a.valve_position_pct !== null && a.valve_position_pct !== undefined && !isNaN(parseFloat(a.valve_position_pct)))
               ? ` · ${escapeHtml(t('hyd_mixer_valve'))}: <b>${parseFloat(a.valve_position_pct).toFixed(0)}%</b>`
               : '';
-            const needReset = ['manual_lockout', 'inversion_fault', 'emergency_trip'].includes(a.safety_state) && resetButtons[a.mixer_id];
+            const needReset = ['manual_lockout', 'inversion_fault', 'emergency_trip', 'sensor_fault'].includes(a.safety_state) && resetButtons[a.mixer_id];
             const pillClass = isFault ? 'hyd-pill-err' : 'hyd-pill-ok';
             const pillText = isFault ? (a.safety_state || t('hyd_state_fault')) : t('hyd_state_ok');
             cardsHtml.push(
@@ -9703,6 +9725,10 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     if (this._styleListener) {
       window.removeEventListener('mz-style-changed', this._styleListener);
     }
+    if (this._copiedTimer) {
+      clearTimeout(this._copiedTimer);
+      this._copiedTimer = null;
+    }
   }
 
   set hass(hass) {
@@ -10019,7 +10045,11 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         return raw !== undefined ? celsiusToDisplay(parseFloat(raw), this._hass) : null;
       });
       const modS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => parseFloat(ev.attrs.modulation_level));
-      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.outdoor_temp !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.outdoor_temp), this._hass) : null);
+      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+        if (ev.attrs.outdoor_temp === undefined || ev.attrs.outdoor_temp === null) return null;
+        const v = parseFloat(ev.attrs.outdoor_temp);
+        return Number.isFinite(v) ? v : null;
+      });
       const dhwBands = this._extractBands(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.dhw_active === true, 'rgba(56, 189, 248, 0.18)', this._t('tel_dhw_band'));
       const [yMin1, yMax1] = this._computeBounds([flowS, retS, outS], 3, 15, 75);
       const condThresh = celsiusToDisplay(55, this._hass);
@@ -10056,7 +10086,11 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
         emptyText: this._t('tel_waiting_history'),
       };
     } else if (boilerType === 'heat_pump') {
-      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.outdoor_temp !== undefined ? celsiusToDisplay(parseFloat(ev.attrs.outdoor_temp), this._hass) : null);
+      const outS = this._sampleSeries(mdHist, mdState, startMs, endMs, N, (ev) => {
+        if (ev.attrs.outdoor_temp === undefined || ev.attrs.outdoor_temp === null) return null;
+        const v = parseFloat(ev.attrs.outdoor_temp);
+        return Number.isFinite(v) ? v : null;
+      });
       const [yMinHp, yMaxHp] = this._computeBounds([outS], 3, -5, 30);
       const solarBands = this._extractBands(mdHist, mdState, startMs, endMs, N, (ev) => ev.attrs.solar_boost_active === true, 'rgba(16, 185, 129, 0.16)', this._t('tel_solar_boost'));
 
@@ -10519,7 +10553,9 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
     }
     this._copiedNotice = true;
     this.render();
-    setTimeout(() => {
+    if (this._copiedTimer) clearTimeout(this._copiedTimer);
+    this._copiedTimer = setTimeout(() => {
+      this._copiedTimer = null;
       this._copiedNotice = false;
       this.render();
     }, 2400);
@@ -11939,15 +11975,15 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           climate: climateId,
           switch: eid,
           name: name,
-          current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
-          target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
+          current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : celsiusToDisplay(20.0, this._hass),
+          target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : celsiusToDisplay(20.0, this._hass),
           hvac_mode: cState.state,
           heating_rate: heatingRate,
           cooling_rate: coolingRate,
           manual_override: !!cState.attributes.schedule_manual_override,
           override_until: cState.attributes.schedule_override_until || null,
           smart_start: !!cState.attributes.smart_start_active,
-          smart_start_detail: cState.attributes.smart_start_detail || ""
+          smart_start_detail: this._formatSmartStartDetail(cState.attributes.smart_start_detail)
         });
       }
     }
@@ -11964,15 +12000,15 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
             climate: eid,
             switch: null,
             name: name,
-            current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
-            target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
+            current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : celsiusToDisplay(20.0, this._hass),
+            target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : celsiusToDisplay(20.0, this._hass),
             hvac_mode: cState.state,
             heating_rate: heatingRate,
             cooling_rate: coolingRate,
             manual_override: !!cState.attributes.schedule_manual_override,
             override_until: cState.attributes.schedule_override_until || null,
             smart_start: !!cState.attributes.smart_start_active,
-            smart_start_detail: cState.attributes.smart_start_detail || ""
+            smart_start_detail: this._formatSmartStartDetail(cState.attributes.smart_start_detail)
           });
         }
       }
@@ -11980,6 +12016,19 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
 
     zones.sort((a, b) => a.name.localeCompare(b.name));
     return zones;
+  }
+
+  _formatSmartStartDetail(detail) {
+    if (!detail) return "";
+    if (typeof detail === 'string') return detail;
+    if (typeof detail === 'object') {
+      const parts = [];
+      if (detail.start_time) parts.push(String(detail.start_time).slice(0, 5));
+      if (detail.target_time) parts.push(`→ ${String(detail.target_time).slice(0, 5)}`);
+      if (detail.preset) parts.push(`(${String(detail.preset)})`);
+      return parts.join(' ');
+    }
+    return String(detail);
   }
 
   _resolvePresetTemp(zoneId, preset) {
@@ -12094,13 +12143,13 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" id="btn-open-activate">
-            📅 ${this._t('sched_activate_btn')}
+            📅 ${escapeHtml(this._t('sched_activate_btn'))}
           </button>
           <button class="btn btn-amber" id="btn-open-sr">
-            🚗 ${this._t('sched_smart_return_btn')}
+            🚗 ${escapeHtml(this._t('sched_smart_return_btn'))}
           </button>
-          <button class="btn" id="btn-reset-overrides" title="${this._t('sched_reset_overrides')}">
-            ↺ ${this._t('sched_reset_overrides')}
+          <button class="btn" id="btn-reset-overrides" title="${escapeHtml(this._t('sched_reset_overrides'))}">
+            ↺ ${escapeHtml(this._t('sched_reset_overrides'))}
           </button>
         </div>
       </div>
@@ -12201,7 +12250,10 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           }
 
           const isOff = z.hvac_mode === 'off';
-          const zoneRate = (isCoolMode && typeof z.cooling_rate === 'number') ? z.cooling_rate : z.heating_rate;
+          const rawZoneRate = (isCoolMode && typeof z.cooling_rate === 'number') ? z.cooling_rate : z.heating_rate;
+          const zoneRate = (typeof rawZoneRate === 'number' && !isNaN(rawZoneRate))
+            ? (unit === '°F' ? rawZoneRate * 1.8 : rawZoneRate)
+            : NaN;
           return `
             <div class="zone-card" data-zone="${safeClimate}">
               <div class="zone-card-top">
@@ -12266,7 +12318,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     container.querySelectorAll('.btn-temp-down').forEach(btn => {
       btn.addEventListener('click', () => {
         const cid = btn.getAttribute('data-zone');
-        const cur = parseFloat(btn.getAttribute('data-target')) || 20.0;
+        const parsed = parseFloat(btn.getAttribute('data-target'));
+        const cur = Number.isFinite(parsed) ? parsed : celsiusToDisplay(20.0, this._hass);
         stepZoneTemp(cid, -1, cur);
       });
     });
@@ -12274,7 +12327,8 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     container.querySelectorAll('.btn-temp-up').forEach(btn => {
       btn.addEventListener('click', () => {
         const cid = btn.getAttribute('data-zone');
-        const cur = parseFloat(btn.getAttribute('data-target')) || 20.0;
+        const parsed = parseFloat(btn.getAttribute('data-target'));
+        const cur = Number.isFinite(parsed) ? parsed : celsiusToDisplay(20.0, this._hass);
         stepZoneTemp(cid, 1, cur);
       });
     });
@@ -12841,14 +12895,18 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
       };
       alert(getTranslation(this._hass, 'sched_copied_alert') || "Room schedule copied! Click 📋 again on another room to paste.");
     } else {
-      if (!prof.days) prof.days = {};
-      if (!prof.days[this._selectedDay]) prof.days[this._selectedDay] = {};
-      prof.days[this._selectedDay][zoneId] = JSON.parse(JSON.stringify(this._copiedRoomSchedule.blocks));
-
       const updatedSched = JSON.parse(JSON.stringify(sched));
-      updatedSched.profiles[this._editorProfileId] = prof;
+      if (!updatedSched.profiles) updatedSched.profiles = {};
+      if (!updatedSched.profiles[this._editorProfileId]) {
+        updatedSched.profiles[this._editorProfileId] = { name: this._editorProfileId, baseline_preset: 'eco', days: {} };
+      }
+      const updatedProf = updatedSched.profiles[this._editorProfileId];
+      if (!updatedProf.days) updatedProf.days = {};
+      if (!updatedProf.days[this._selectedDay]) updatedProf.days[this._selectedDay] = {};
+      updatedProf.days[this._selectedDay][zoneId] = JSON.parse(JSON.stringify(this._copiedRoomSchedule.blocks));
+
       this._localScheduleCache = updatedSched;
-      this._saveProfileToServer(this._editorProfileId, prof);
+      this._saveProfileToServer(this._editorProfileId, updatedProf);
       this.renderMatrixRows();
       this._copiedRoomSchedule = null;
     }
@@ -13403,6 +13461,7 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
     startInput?.addEventListener('change', () => {
       startMin = parseTimeInput(startInput.value);
       endMin = Math.min(1440, startMin + durationMin);
+      durationMin = Math.max(0, endMin - startMin);
       endInput.value = formatTimeInput(endMin);
       badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
       updatePillActives(durationMin);
@@ -13423,6 +13482,7 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
       pill.addEventListener('click', () => {
         durationMin = parseInt(pill.getAttribute('data-minutes'), 10);
         endMin = Math.min(1440, startMin + durationMin);
+        durationMin = Math.max(0, endMin - startMin);
         endInput.value = formatTimeInput(endMin);
         badge.innerHTML = `⏱️ ${escapeHtml(this._t('sched_duration'))} <strong>${formatDurationText(durationMin)}</strong>`;
         updatePillActives(durationMin);
@@ -13505,7 +13565,7 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
 
       for (const d of checkedDays) {
         for (const z of zones) {
-          const sel = modalContainer.querySelector(`.zone-override-select[data-zone="${z.climate}"]`);
+          const sel = Array.from(modalContainer.querySelectorAll('.zone-override-select')).find(el => el.getAttribute('data-zone') === z.climate);
           const choice = sel ? sel.value : 'inherit';
           const zonePreset = choice === 'inherit' ? currentGeneralPreset : choice;
           this._applySlotToZone(profObj, d, z.climate, sVal, effectiveEndStr, zonePreset);
@@ -13629,7 +13689,12 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
       let expIso = '';
       let fbProf = 'standard';
       if (isTemp) {
-        expIso = dtInput.value ? new Date(dtInput.value).toISOString() : '';
+        const parsedExp = dtInput.value ? new Date(dtInput.value) : null;
+        if (!parsedExp || isNaN(parsedExp.getTime())) {
+          alert(getTranslation(this._hass, 'sched_err_invalid_expiry') || "Seleziona una data/ora di scadenza valida!");
+          return;
+        }
+        expIso = parsedExp.toISOString();
         fbProf = modalContainer.querySelector('#activate-fallback-select').value || 'standard';
       }
 
@@ -13715,13 +13780,15 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
         arrDate.setDate(arrDate.getDate() + 1);
       }
 
+      const unit = getTempUnit(this._hass);
       const plan = zones.map(z => {
         const targetTemp = this._resolvePresetTemp(z.climate, chosenPreset);
         const curTemp = z.current_temp;
         const delta = isCoolMode ? Math.max(0, curTemp - targetTemp) : Math.max(0, targetTemp - curTemp);
-        const rate = (isCoolMode && typeof z.cooling_rate === 'number' && z.cooling_rate > 0.05)
+        const rawRate = (isCoolMode && typeof z.cooling_rate === 'number' && z.cooling_rate > 0.05)
           ? z.cooling_rate
           : (z.heating_rate > 0.05 ? z.heating_rate : 1.0);
+        const rate = unit === '°F' ? rawRate * 1.8 : rawRate;
         const reqMin = Math.min(360, Math.round((delta / rate) * 60));
         const ignDate = new Date(arrDate.getTime() - reqMin * 60000);
         const now = new Date();
@@ -13845,6 +13912,15 @@ Object.assign(MultizoneThermostatSchedulerCard.prototype, {
 
       if (!targetId) {
         alert("Inserisci un ID per il nuovo profilo!");
+        return;
+      }
+      if (['__proto__', 'constructor', 'prototype'].includes(targetId) || !/^[a-zA-Z0-9_-]+$/.test(targetId)) {
+        alert("ID profilo non valido. Usa solo lettere, numeri, '-' e '_'.");
+        return;
+      }
+      const existingProfiles = (this._getScheduleStatus().profiles) || {};
+      if (Object.prototype.hasOwnProperty.call(existingProfiles, targetId)) {
+        alert("Esiste già un profilo con questo ID!");
         return;
       }
 
