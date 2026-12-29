@@ -641,7 +641,15 @@ def test_frontend_beta_fixes_and_i18n_keys_present():
     assert "if (data.panels[2])" in tele_js
     assert "history.map(v => typeof v === 'number' ? celsiusToDisplay" not in tele_js
 
-    sched_js = (FRONTEND_DIR / "components" / "scheduler_card.js").read_text(encoding="utf-8")
+    sched_js = "\n".join(
+        (FRONTEND_DIR / "components" / name).read_text(encoding="utf-8")
+        for name in (
+            "scheduler_styles.js",
+            "scheduler_card.js",
+            "scheduler_timeline.js",
+            "scheduler_modal.js",
+        )
+    )
     assert "modal-overlay" in sched_js and "modal-box" in sched_js
 
     dial_js = (FRONTEND_DIR / "components" / "dial_card.js").read_text(encoding="utf-8")

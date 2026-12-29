@@ -10799,313 +10799,8 @@ class MultizoneThermostatTelemetryCard extends HTMLElement {
 if (!customElements.get('multizone-thermostat-telemetry-card')) {
   customElements.define('multizone-thermostat-telemetry-card', MultizoneThermostatTelemetryCard);
 }
-class MultizoneThermostatSchedulerCard extends HTMLElement {
-  getCardSize() { return 6; }
-
-  constructor() {
-    super();
-    this.attachShadow({ mode: 'open' });
-    this._hass = null;
-    this._config = {};
-    this._editorProfileId = 'standard';
-    const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    this._selectedDay = dayMap[new Date().getDay()] || 'mon';
-    this._activeBrush = 'comfort'; // 'comfort', 'eco', 'sleep', 'away', 'erase'
-    this._activeModal = null; // null | 'slot' | 'activate' | 'smart_return' | 'duplicate'
-    this._modalData = {};
-    this._copiedRoomSchedule = null;
-    this._localScheduleCache = null;
-    this._lastHaScheduleJson = "";
-    this._rendered = false;
-    this._refreshTimer = null;
-    this._presetRefreshTimer = null;
-    this._toastTimer = null;
-  }
-
-  setConfig(config) {
-    this._config = config || {};
-  }
-
-  set hass(hass) {
-    this._hass = hass;
-    const currentMasterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(hass) : 'heat';
-    if (!this._rendered) {
-      this.render();
-      this._rendered = true;
-      this._lastMasterHvacMode = currentMasterMode;
-      const raw = this._extractHaScheduleStatus();
-      this._lastHaScheduleJson = raw ? JSON.stringify(raw) : "";
-    } else {
-      let masterModeChanged = false;
-      if (this._lastMasterHvacMode && currentMasterMode !== this._lastMasterHvacMode) {
-        masterModeChanged = true;
-      }
-      this._lastMasterHvacMode = currentMasterMode;
-
-      const raw = this._extractHaScheduleStatus();
-      const currentJson = raw ? JSON.stringify(raw) : "";
-      if (currentJson && currentJson !== this._lastHaScheduleJson) {
-        this._lastHaScheduleJson = currentJson;
-        this._localScheduleCache = null;
-        this.renderHeader();
-        this.renderLiveZones();
-        this.renderEditor();
-        this.renderPresetMatrixTable();
-      } else {
-        if (masterModeChanged) {
-          this.renderPresetMatrixTable();
-          this.renderLiveZones();
-        }
-        this.updateDynamicState();
-      }
-    }
-  }
-
-  connectedCallback() {
-    this._refreshTimer = setInterval(() => {
-      this.updateCurrentTimeIndicator();
-    }, 60000);
-  }
-
-  disconnectedCallback() {
-    if (this._refreshTimer) {
-      clearInterval(this._refreshTimer);
-      this._refreshTimer = null;
-    }
-    if (this._presetRefreshTimer) {
-      clearTimeout(this._presetRefreshTimer);
-      this._presetRefreshTimer = null;
-    }
-    if (this._toastTimer) {
-      clearTimeout(this._toastTimer);
-      this._toastTimer = null;
-    }
-  }
-
-  _t(key) {
-    return getTranslation(this._hass, key);
-  }
-
-  _extractHaScheduleStatus() {
-    if (!this._hass || !this._hass.states) return null;
-    for (const eid of Object.keys(this._hass.states)) {
-      if (eid.startsWith('switch.') && (eid.includes('weekly_scheduler') || eid.includes('scheduler'))) {
-        const s = this._hass.states[eid];
-        if (s.attributes && s.attributes.schedule_status) {
-          return s.attributes.schedule_status;
-        }
-      }
-    }
-    const masterEid = findMasterEntity(this._hass);
-    if (masterEid && this._hass.states[masterEid]?.attributes?.schedule_status) {
-      return this._hass.states[masterEid].attributes.schedule_status;
-    }
-    for (const eid of Object.keys(this._hass.states)) {
-      if (this._hass.states[eid]?.attributes?.schedule_status) {
-        return this._hass.states[eid].attributes.schedule_status;
-      }
-    }
-    return null;
-  }
-
-  _getScheduleStatus() {
-    if (this._localScheduleCache) {
-      return this._localScheduleCache;
-    }
-    const haSched = this._extractHaScheduleStatus();
-    if (haSched) return haSched;
-    return this._getDefaultSchedule();
-  }
-
-  _getDefaultSchedule() {
-    return {
-      scheduler_enabled: true,
-      active_profile: 'standard',
-      profile_expires_at: null,
-      fallback_profile: 'standard',
-      profiles: {
-        standard: {
-          name: 'Standard',
-          baseline_preset: 'eco',
-          days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} }
-        },
-        smart_working: {
-          name: 'Smart Working',
-          baseline_preset: 'eco',
-          days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} }
-        },
-        holiday: {
-          name: 'Festivo',
-          baseline_preset: 'eco',
-          days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} }
-        }
-      },
-      manual_overrides: {},
-      smart_start_info: {},
-      smart_return: null,
-      smart_return_plan: {},
-      preset_matrix: {
-        comfort: {},
-        eco: {},
-        sleep: {},
-        away: {}
-      }
-    };
-  }
-
-  _getZones() {
-    if (!this._hass || !this._hass.states) return [];
-    const zones = [];
-    const seenClimates = new Set();
-
-    const getRates = (climateId, cState) => {
-      let heatingRate = (cState.attributes && typeof cState.attributes.heating_rate === 'number')
-        ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass)
-        : null;
-      let coolingRate = (cState.attributes && typeof cState.attributes.cooling_rate === 'number')
-        ? celsiusDeltaToDisplay(cState.attributes.cooling_rate, this._hass)
-        : null;
-
-      if ((heatingRate === null || coolingRate === null) && this._hass && this._hass.states) {
-        const slug = climateId.replace("climate.multizone_thermostat_", "").replace("climate.", "");
-        const cleanSlug = slug.replace(/^zona_/, "");
-        const isSlugMatch = (id) => {
-          if (typeof isZoneEntityMatch === 'function') return isZoneEntityMatch(id, cleanSlug);
-          const objId = (id.includes('.') ? id.split('.')[1] : id).toLowerCase();
-          const cSlug = cleanSlug.toLowerCase();
-          let stripped = objId.replace(/^(multizone_thermostat_|zona_|zone_)/, '');
-          if (stripped === cSlug) return true;
-          const sfxs = ['_heating_rate', '_velocita_riscaldamento', '_cooling_rate', '_velocita_raffrescamento'];
-          for (const sfx of sfxs) {
-            if (stripped.endsWith(sfx) && stripped.slice(0, -sfx.length) === cSlug) return true;
-          }
-          return objId.endsWith('_' + cSlug) || objId.endsWith('_zona_' + cSlug);
-        };
-
-        if (coolingRate === null) {
-          const cRateEntity = Object.keys(this._hass.states).find(k =>
-            k.startsWith('sensor.') && k.includes('cooling_rate') && isSlugMatch(k) &&
-            !['unavailable', 'unknown'].includes(this._hass.states[k].state)
-          );
-          if (cRateEntity) {
-            const stObj = this._hass.states[cRateEntity];
-            const parsed = parseFloat(stObj.state);
-            const uom = String((stObj.attributes && stObj.attributes.unit_of_measurement) || '');
-            if (!isNaN(parsed)) {
-              coolingRate = uom.includes('°F') ? parsed : celsiusDeltaToDisplay(parsed, this._hass);
-            }
-          }
-        }
-
-        if (heatingRate === null) {
-          const hRateEntity = Object.keys(this._hass.states).find(k =>
-            k.startsWith('sensor.') && k.includes('heating_rate') && isSlugMatch(k) &&
-            !['unavailable', 'unknown'].includes(this._hass.states[k].state)
-          );
-          if (hRateEntity) {
-            const stObj = this._hass.states[hRateEntity];
-            const parsed = parseFloat(stObj.state);
-            const uom = String((stObj.attributes && stObj.attributes.unit_of_measurement) || '');
-            if (!isNaN(parsed)) {
-              heatingRate = uom.includes('°F') ? parsed : celsiusDeltaToDisplay(parsed, this._hass);
-            }
-          }
-        }
-      }
-
-      return {
-        heatingRate: heatingRate !== null ? heatingRate : (isFahrenheit(this._hass) ? 1.8 : 1.0),
-        coolingRate: coolingRate
-      };
-    };
-
-    for (const eid of Object.keys(this._hass.states)) {
-      if (!eid.startsWith('select.') && !eid.startsWith('switch.')) continue;
-      const s = this._hass.states[eid];
-      if (eid.includes('pid_') || eid.includes('split_') || s.attributes?.multizone_type === 'pid_manual_unlock') continue;
-      const climateId = s.attributes ? s.attributes.climate_entity : null;
-      if (climateId && this._hass.states[climateId] && !seenClimates.has(climateId)) {
-        seenClimates.add(climateId);
-        const cState = this._hass.states[climateId];
-        const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || climateId, cState);
-        const { heatingRate, coolingRate } = getRates(climateId, cState);
-        zones.push({
-          id: climateId,
-          climate: climateId,
-          switch: eid,
-          name: name,
-          current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
-          target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
-          hvac_mode: cState.state,
-          heating_rate: heatingRate,
-          cooling_rate: coolingRate,
-          manual_override: !!cState.attributes.schedule_manual_override,
-          override_until: cState.attributes.schedule_override_until || null,
-          smart_start: !!cState.attributes.smart_start_active,
-          smart_start_detail: cState.attributes.smart_start_detail || ""
-        });
-      }
-    }
-
-    for (const eid of Object.keys(this._hass.states)) {
-      if (eid.startsWith('climate.') && (eid.includes('multizone_thermostat_') || this._hass.states[eid]?.attributes?.hybrid_zone === true)) {
-        if (!seenClimates.has(eid)) {
-          seenClimates.add(eid);
-          const cState = this._hass.states[eid];
-          const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || eid, cState);
-          const { heatingRate, coolingRate } = getRates(eid, cState);
-          zones.push({
-            id: eid,
-            climate: eid,
-            switch: null,
-            name: name,
-            current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
-            target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
-            hvac_mode: cState.state,
-            heating_rate: heatingRate,
-            cooling_rate: coolingRate,
-            manual_override: !!cState.attributes.schedule_manual_override,
-            override_until: cState.attributes.schedule_override_until || null,
-            smart_start: !!cState.attributes.smart_start_active,
-            smart_start_detail: cState.attributes.smart_start_detail || ""
-          });
-        }
-      }
-    }
-
-    zones.sort((a, b) => a.name.localeCompare(b.name));
-    return zones;
-  }
-
-  _resolvePresetTemp(zoneId, preset) {
-    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
-    const sched = this._getScheduleStatus();
-    let rawC = null;
-    if (sched.preset_matrix && sched.preset_matrix[preset]) {
-      if (typeof sched.preset_matrix[preset][zoneId] === 'number') {
-        rawC = sched.preset_matrix[preset][zoneId];
-      }
-    }
-    if (rawC === null && this._hass && zoneId && this._hass.states[zoneId]) {
-      const zState = this._hass.states[zoneId];
-      if (isCoolMode && zState.attributes && zState.attributes.presets_cool && typeof zState.attributes.presets_cool[preset] === 'number') {
-        rawC = zState.attributes.presets_cool[preset];
-      } else if (zState.attributes && zState.attributes.presets && typeof zState.attributes.presets[preset] === 'number') {
-        rawC = zState.attributes.presets[preset];
-      }
-    }
-    if (rawC === null) {
-      const defaults = isCoolMode
-        ? { comfort: 24.5, eco: 26.5, sleep: 25.5, away: 28.0 }
-        : { comfort: 21.0, eco: 19.0, sleep: 17.0, away: 15.0 };
-      rawC = defaults[preset] || (isCoolMode ? 25.0 : 20.0);
-    }
-    return celsiusToDisplay(rawC, this._hass);
-  }
-
-  render() {
-    this.shadowRoot.innerHTML = `
-      <style>
+/* ==================== SCHEDULER CARD STYLES ==================== */
+const SCHEDULER_CARD_STYLES = `
         :host {
           display: block;
           --card-border-radius: var(--ha-card-border-radius, 20px);
@@ -12008,7 +11703,314 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
           border-color: rgba(248, 113, 113, 0.6);
           color: #fee2e2;
         }
-      </style>
+`;
+class MultizoneThermostatSchedulerCard extends HTMLElement {
+  getCardSize() { return 6; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._hass = null;
+    this._config = {};
+    this._editorProfileId = 'standard';
+    const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    this._selectedDay = dayMap[new Date().getDay()] || 'mon';
+    this._activeBrush = 'comfort'; // 'comfort', 'eco', 'sleep', 'away', 'erase'
+    this._activeModal = null; // null | 'slot' | 'activate' | 'smart_return' | 'duplicate'
+    this._modalData = {};
+    this._copiedRoomSchedule = null;
+    this._localScheduleCache = null;
+    this._lastHaScheduleJson = "";
+    this._rendered = false;
+    this._refreshTimer = null;
+    this._presetRefreshTimer = null;
+    this._toastTimer = null;
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const currentMasterMode = typeof getMasterHVACMode === 'function' ? getMasterHVACMode(hass) : 'heat';
+    if (!this._rendered) {
+      this.render();
+      this._rendered = true;
+      this._lastMasterHvacMode = currentMasterMode;
+      const raw = this._extractHaScheduleStatus();
+      this._lastHaScheduleJson = raw ? JSON.stringify(raw) : "";
+    } else {
+      let masterModeChanged = false;
+      if (this._lastMasterHvacMode && currentMasterMode !== this._lastMasterHvacMode) {
+        masterModeChanged = true;
+      }
+      this._lastMasterHvacMode = currentMasterMode;
+
+      const raw = this._extractHaScheduleStatus();
+      const currentJson = raw ? JSON.stringify(raw) : "";
+      if (currentJson && currentJson !== this._lastHaScheduleJson) {
+        this._lastHaScheduleJson = currentJson;
+        this._localScheduleCache = null;
+        this.renderHeader();
+        this.renderLiveZones();
+        this.renderEditor();
+        this.renderPresetMatrixTable();
+      } else {
+        if (masterModeChanged) {
+          this.renderPresetMatrixTable();
+          this.renderLiveZones();
+        }
+        this.updateDynamicState();
+      }
+    }
+  }
+
+  connectedCallback() {
+    this._refreshTimer = setInterval(() => {
+      this.updateCurrentTimeIndicator();
+    }, 60000);
+  }
+
+  disconnectedCallback() {
+    if (this._refreshTimer) {
+      clearInterval(this._refreshTimer);
+      this._refreshTimer = null;
+    }
+    if (this._presetRefreshTimer) {
+      clearTimeout(this._presetRefreshTimer);
+      this._presetRefreshTimer = null;
+    }
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+  }
+
+  _t(key) {
+    return getTranslation(this._hass, key);
+  }
+
+  _extractHaScheduleStatus() {
+    if (!this._hass || !this._hass.states) return null;
+    for (const eid of Object.keys(this._hass.states)) {
+      if (eid.startsWith('switch.') && (eid.includes('weekly_scheduler') || eid.includes('scheduler'))) {
+        const s = this._hass.states[eid];
+        if (s.attributes && s.attributes.schedule_status) {
+          return s.attributes.schedule_status;
+        }
+      }
+    }
+    const masterEid = findMasterEntity(this._hass);
+    if (masterEid && this._hass.states[masterEid]?.attributes?.schedule_status) {
+      return this._hass.states[masterEid].attributes.schedule_status;
+    }
+    for (const eid of Object.keys(this._hass.states)) {
+      if (this._hass.states[eid]?.attributes?.schedule_status) {
+        return this._hass.states[eid].attributes.schedule_status;
+      }
+    }
+    return null;
+  }
+
+  _getScheduleStatus() {
+    if (this._localScheduleCache) {
+      return this._localScheduleCache;
+    }
+    const haSched = this._extractHaScheduleStatus();
+    if (haSched) return haSched;
+    return this._getDefaultSchedule();
+  }
+
+  _getDefaultSchedule() {
+    return {
+      scheduler_enabled: true,
+      active_profile: 'standard',
+      profile_expires_at: null,
+      fallback_profile: 'standard',
+      profiles: {
+        standard: {
+          name: 'Standard',
+          baseline_preset: 'eco',
+          days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} }
+        },
+        smart_working: {
+          name: 'Smart Working',
+          baseline_preset: 'eco',
+          days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} }
+        },
+        holiday: {
+          name: 'Festivo',
+          baseline_preset: 'eco',
+          days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} }
+        }
+      },
+      manual_overrides: {},
+      smart_start_info: {},
+      smart_return: null,
+      smart_return_plan: {},
+      preset_matrix: {
+        comfort: {},
+        eco: {},
+        sleep: {},
+        away: {}
+      }
+    };
+  }
+
+  _getZones() {
+    if (!this._hass || !this._hass.states) return [];
+    const zones = [];
+    const seenClimates = new Set();
+
+    const getRates = (climateId, cState) => {
+      let heatingRate = (cState.attributes && typeof cState.attributes.heating_rate === 'number')
+        ? celsiusDeltaToDisplay(cState.attributes.heating_rate, this._hass)
+        : null;
+      let coolingRate = (cState.attributes && typeof cState.attributes.cooling_rate === 'number')
+        ? celsiusDeltaToDisplay(cState.attributes.cooling_rate, this._hass)
+        : null;
+
+      if ((heatingRate === null || coolingRate === null) && this._hass && this._hass.states) {
+        const slug = climateId.replace("climate.multizone_thermostat_", "").replace("climate.", "");
+        const cleanSlug = slug.replace(/^zona_/, "");
+        const isSlugMatch = (id) => {
+          if (typeof isZoneEntityMatch === 'function') return isZoneEntityMatch(id, cleanSlug);
+          const objId = (id.includes('.') ? id.split('.')[1] : id).toLowerCase();
+          const cSlug = cleanSlug.toLowerCase();
+          let stripped = objId.replace(/^(multizone_thermostat_|zona_|zone_)/, '');
+          if (stripped === cSlug) return true;
+          const sfxs = ['_heating_rate', '_velocita_riscaldamento', '_cooling_rate', '_velocita_raffrescamento'];
+          for (const sfx of sfxs) {
+            if (stripped.endsWith(sfx) && stripped.slice(0, -sfx.length) === cSlug) return true;
+          }
+          return objId.endsWith('_' + cSlug) || objId.endsWith('_zona_' + cSlug);
+        };
+
+        if (coolingRate === null) {
+          const cRateEntity = Object.keys(this._hass.states).find(k =>
+            k.startsWith('sensor.') && k.includes('cooling_rate') && isSlugMatch(k) &&
+            !['unavailable', 'unknown'].includes(this._hass.states[k].state)
+          );
+          if (cRateEntity) {
+            const stObj = this._hass.states[cRateEntity];
+            const parsed = parseFloat(stObj.state);
+            const uom = String((stObj.attributes && stObj.attributes.unit_of_measurement) || '');
+            if (!isNaN(parsed)) {
+              coolingRate = uom.includes('°F') ? parsed : celsiusDeltaToDisplay(parsed, this._hass);
+            }
+          }
+        }
+
+        if (heatingRate === null) {
+          const hRateEntity = Object.keys(this._hass.states).find(k =>
+            k.startsWith('sensor.') && k.includes('heating_rate') && isSlugMatch(k) &&
+            !['unavailable', 'unknown'].includes(this._hass.states[k].state)
+          );
+          if (hRateEntity) {
+            const stObj = this._hass.states[hRateEntity];
+            const parsed = parseFloat(stObj.state);
+            const uom = String((stObj.attributes && stObj.attributes.unit_of_measurement) || '');
+            if (!isNaN(parsed)) {
+              heatingRate = uom.includes('°F') ? parsed : celsiusDeltaToDisplay(parsed, this._hass);
+            }
+          }
+        }
+      }
+
+      return {
+        heatingRate: heatingRate !== null ? heatingRate : (isFahrenheit(this._hass) ? 1.8 : 1.0),
+        coolingRate: coolingRate
+      };
+    };
+
+    for (const eid of Object.keys(this._hass.states)) {
+      if (!eid.startsWith('select.') && !eid.startsWith('switch.')) continue;
+      const s = this._hass.states[eid];
+      if (eid.includes('pid_') || eid.includes('split_') || s.attributes?.multizone_type === 'pid_manual_unlock') continue;
+      const climateId = s.attributes ? s.attributes.climate_entity : null;
+      if (climateId && this._hass.states[climateId] && !seenClimates.has(climateId)) {
+        seenClimates.add(climateId);
+        const cState = this._hass.states[climateId];
+        const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || climateId, cState);
+        const { heatingRate, coolingRate } = getRates(climateId, cState);
+        zones.push({
+          id: climateId,
+          climate: climateId,
+          switch: eid,
+          name: name,
+          current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
+          target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
+          hvac_mode: cState.state,
+          heating_rate: heatingRate,
+          cooling_rate: coolingRate,
+          manual_override: !!cState.attributes.schedule_manual_override,
+          override_until: cState.attributes.schedule_override_until || null,
+          smart_start: !!cState.attributes.smart_start_active,
+          smart_start_detail: cState.attributes.smart_start_detail || ""
+        });
+      }
+    }
+
+    for (const eid of Object.keys(this._hass.states)) {
+      if (eid.startsWith('climate.') && (eid.includes('multizone_thermostat_') || this._hass.states[eid]?.attributes?.hybrid_zone === true)) {
+        if (!seenClimates.has(eid)) {
+          seenClimates.add(eid);
+          const cState = this._hass.states[eid];
+          const name = cleanZoneTitle(cState.attributes.zone_name || cState.attributes.friendly_name || eid, cState);
+          const { heatingRate, coolingRate } = getRates(eid, cState);
+          zones.push({
+            id: eid,
+            climate: eid,
+            switch: null,
+            name: name,
+            current_temp: typeof cState.attributes.current_temperature === 'number' ? cState.attributes.current_temperature : 20.0,
+            target_temp: typeof cState.attributes.temperature === 'number' ? cState.attributes.temperature : 20.0,
+            hvac_mode: cState.state,
+            heating_rate: heatingRate,
+            cooling_rate: coolingRate,
+            manual_override: !!cState.attributes.schedule_manual_override,
+            override_until: cState.attributes.schedule_override_until || null,
+            smart_start: !!cState.attributes.smart_start_active,
+            smart_start_detail: cState.attributes.smart_start_detail || ""
+          });
+        }
+      }
+    }
+
+    zones.sort((a, b) => a.name.localeCompare(b.name));
+    return zones;
+  }
+
+  _resolvePresetTemp(zoneId, preset) {
+    const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
+    const sched = this._getScheduleStatus();
+    let rawC = null;
+    if (sched.preset_matrix && sched.preset_matrix[preset]) {
+      if (typeof sched.preset_matrix[preset][zoneId] === 'number') {
+        rawC = sched.preset_matrix[preset][zoneId];
+      }
+    }
+    if (rawC === null && this._hass && zoneId && this._hass.states[zoneId]) {
+      const zState = this._hass.states[zoneId];
+      if (isCoolMode && zState.attributes && zState.attributes.presets_cool && typeof zState.attributes.presets_cool[preset] === 'number') {
+        rawC = zState.attributes.presets_cool[preset];
+      } else if (zState.attributes && zState.attributes.presets && typeof zState.attributes.presets[preset] === 'number') {
+        rawC = zState.attributes.presets[preset];
+      }
+    }
+    if (rawC === null) {
+      const defaults = isCoolMode
+        ? { comfort: 24.5, eco: 26.5, sleep: 25.5, away: 28.0 }
+        : { comfort: 21.0, eco: 19.0, sleep: 17.0, away: 15.0 };
+      rawC = defaults[preset] || (isCoolMode ? 25.0 : 20.0);
+    }
+    return celsiusToDisplay(rawC, this._hass);
+  }
+
+  render() {
+    this.shadowRoot.innerHTML = `
+      <style>${SCHEDULER_CARD_STYLES}</style>
       <ha-card>
         <div id="header-container"></div>
         <div id="zones-container"></div>
@@ -12297,6 +12299,44 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     });
   }
 
+  _showSaveToast(message, isError = false) {
+    const toast = this.shadowRoot?.querySelector('#sched-toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.className = `sched-toast visible ${isError ? 'error' : 'success'}`;
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+    }
+    this._toastTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+      this._toastTimer = null;
+    }, isError ? 5000 : 3000);
+  }
+
+  async _saveProfileToServer(profileId, profObj) {
+    if (!this._hass) return;
+    try {
+      await this._hass.callService('multizone_thermostat', 'save_schedule_profile', {
+        profile_id: profileId,
+        name: profObj.name || profileId,
+        baseline_preset: profObj.baseline_preset || 'eco',
+        days: profObj.days || {},
+        profile: profObj
+      });
+      this._showSaveToast(this._t('sched_save_ok') || '✅ Schedule saved', false);
+    } catch (err) {
+      console.error('[Multizone Scheduler] save_schedule_profile failed:', err);
+      this._localScheduleCache = null;
+      this.renderMatrixRows();
+      const baseErr = this._t('sched_save_err') || '❌ Failed to save schedule';
+      const detail = err && err.message ? `: ${err.message}` : '';
+      this._showSaveToast(`${baseErr}${detail}`, true);
+    }
+  }
+
+}
+/* ==================== SCHEDULER CARD TIMELINE & EDITOR ==================== */
+Object.assign(MultizoneThermostatSchedulerCard.prototype, {
   renderEditor() {
     const container = this.shadowRoot.querySelector('#editor-container');
     if (!container) return;
@@ -12450,7 +12490,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     });
 
     this.renderMatrixRows();
-  }
+  },
 
   _updateBaselinePreset(newPreset) {
     const sched = JSON.parse(JSON.stringify(this._getScheduleStatus()));
@@ -12461,7 +12501,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this._localScheduleCache = sched;
     this._saveProfileToServer(this._editorProfileId, sched.profiles[this._editorProfileId]);
     this.renderMatrixRows();
-  }
+  },
 
   _copyDayToRange(targetDays) {
     const sched = JSON.parse(JSON.stringify(this._getScheduleStatus()));
@@ -12477,7 +12517,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this._localScheduleCache = sched;
     this._saveProfileToServer(this._editorProfileId, prof);
     this.renderMatrixRows();
-  }
+  },
 
   _computeBaselineGaps(blocks, baselinePreset) {
     const base = baselinePreset || 'eco';
@@ -12514,7 +12554,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       });
     }
     return gaps;
-  }
+  },
 
   _computeGeneralDayBlocks(zones, daySchedule) {
     if (!zones || zones.length === 0) return [];
@@ -12579,7 +12619,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       preset: m.preset,
       mixed: m.mixed,
     }));
-  }
+  },
 
   renderMatrixRows() {
     const rowsContainer = this.shadowRoot.querySelector('#matrix-rows-container');
@@ -12786,7 +12826,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         }
       });
     });
-  }
+  },
 
   _handleRoomCopyPaste(zoneId) {
     const sched = this._getScheduleStatus();
@@ -12812,19 +12852,19 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       this.renderMatrixRows();
       this._copiedRoomSchedule = null;
     }
-  }
+  },
 
   _toMinutes(timeStr) {
     if (!timeStr) return 0;
     const parts = timeStr.split(':').map(Number);
     return (parts[0] || 0) * 60 + (parts[1] || 0);
-  }
+  },
 
   _toTimeStr(min) {
     const h = String(Math.floor(min / 60)).padStart(2, '0');
     const m = String(min % 60).padStart(2, '0');
     return h + ":" + m;
-  }
+  },
 
   _applySlotToZone(prof, day, zoneId, startStr, endStr, preset) {
     if (!prof.days) prof.days = {};
@@ -12884,7 +12924,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       end: b.endMin >= 1440 ? "24:00" : this._toTimeStr(b.endMin),
       preset: b.preset
     }));
-  }
+  },
 
   _addSlot(zoneId, day, start, end, preset) {
     const sched = JSON.parse(JSON.stringify(this._getScheduleStatus()));
@@ -12901,7 +12941,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this._localScheduleCache = sched;
     this._saveProfileToServer(this._editorProfileId, prof);
     this.renderMatrixRows();
-  }
+  },
 
   _deleteSlot(zoneId, day, blockIndex) {
     const sched = JSON.parse(JSON.stringify(this._getScheduleStatus()));
@@ -12912,42 +12952,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       this._saveProfileToServer(this._editorProfileId, prof);
       this.renderMatrixRows();
     }
-  }
-
-  _showSaveToast(message, isError = false) {
-    const toast = this.shadowRoot?.querySelector('#sched-toast');
-    if (!toast) return;
-    toast.textContent = message;
-    toast.className = `sched-toast visible ${isError ? 'error' : 'success'}`;
-    if (this._toastTimer) {
-      clearTimeout(this._toastTimer);
-    }
-    this._toastTimer = setTimeout(() => {
-      toast.classList.remove('visible');
-      this._toastTimer = null;
-    }, isError ? 5000 : 3000);
-  }
-
-  async _saveProfileToServer(profileId, profObj) {
-    if (!this._hass) return;
-    try {
-      await this._hass.callService('multizone_thermostat', 'save_schedule_profile', {
-        profile_id: profileId,
-        name: profObj.name || profileId,
-        baseline_preset: profObj.baseline_preset || 'eco',
-        days: profObj.days || {},
-        profile: profObj
-      });
-      this._showSaveToast(this._t('sched_save_ok') || '✅ Schedule saved', false);
-    } catch (err) {
-      console.error('[Multizone Scheduler] save_schedule_profile failed:', err);
-      this._localScheduleCache = null;
-      this.renderMatrixRows();
-      const baseErr = this._t('sched_save_err') || '❌ Failed to save schedule';
-      const detail = err && err.message ? `: ${err.message}` : '';
-      this._showSaveToast(`${baseErr}${detail}`, true);
-    }
-  }
+  },
 
   updateCurrentTimeIndicator() {
     const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -12959,7 +12964,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
     this.shadowRoot.querySelectorAll('.current-time-line').forEach(el => {
       el.style.left = nowPercent + '%';
     });
-  }
+  },
 
   renderPresetMatrixTable() {
     const container = this.shadowRoot.querySelector('#preset-matrix-container');
@@ -13019,7 +13024,9 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       });
     });
   }
-
+});
+/* ==================== SCHEDULER CARD MODALS & REGISTRATION ==================== */
+Object.assign(MultizoneThermostatSchedulerCard.prototype, {
   openPresetModal(zone, preset, currentTemp) {
     this._activeModal = 'preset';
     const isCoolMode = (typeof getMasterHVACMode === 'function' && getMasterHVACMode(this._hass) === 'cool');
@@ -13096,15 +13103,14 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
         this.renderPresetMatrixTable();
       }, 300);
     });
-  }
-  /* ==================== MODALS ==================== */
+  },
 
   closeModal() {
     this._activeModal = null;
     this._modalData = {};
     const modalBox = this.shadowRoot.querySelector('#modal-container');
     if (modalBox) modalBox.innerHTML = '';
-  }
+  },
 
   openSlotModal(data) {
     this._activeModal = 'slot';
@@ -13511,7 +13517,9 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       this.renderMatrixRows();
       this.closeModal();
     });
-  }  openActivateModal() {
+  },
+
+  openActivateModal() {
     this._activeModal = 'activate';
     const modalContainer = this.shadowRoot.querySelector('#modal-container');
     if (!modalContainer) return;
@@ -13634,7 +13642,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       }
       this.closeModal();
     });
-  }
+  },
 
   openSmartReturnModal() {
     this._activeModal = 'smart_return';
@@ -13790,7 +13798,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       }
       this.closeModal();
     });
-  }
+  },
 
   openDuplicateModal() {
     this._activeModal = 'duplicate';
@@ -13861,7 +13869,7 @@ class MultizoneThermostatSchedulerCard extends HTMLElement {
       this.renderEditor();
     });
   }
-}
+});
 
 if (!customElements.get("multizone-thermostat-scheduler-card")) {
   customElements.define("multizone-thermostat-scheduler-card", MultizoneThermostatSchedulerCard);

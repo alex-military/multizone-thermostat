@@ -39,7 +39,10 @@ SRC_FILES = [
     "components/zone_energy_card.js",
     "components/chart_engine.js",
     "components/telemetry_card.js",
+    "components/scheduler_styles.js",
     "components/scheduler_card.js",
+    "components/scheduler_timeline.js",
+    "components/scheduler_modal.js",
     "components/style_switcher.js",
     "strategies/dashboard_strategy.js",
 ]
