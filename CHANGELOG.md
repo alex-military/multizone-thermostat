@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.1.8] - 2026-12-30
+### Improvement Release: Room-Compensated `FlowCurve` & Bounded Recovery Boost (#27)
+
+- **Room-Compensated Weather Curve (`boiler/flow_curve.py`)**:
+  - Fixed double attenuation in `FlowCurve.flow_for_demand()` where the EN 12831 climatic equilibrium temperature `ceiling(t_out)` was treated as a ceiling at `100%` demand and multiplied again by `demand %`, starving partial-load flow and low-temperature condensing setups.
+  - Added `NOMINAL_DEMAND_PIVOT = 0.5`:
+    - `0%` → `50%` demand modulates smoothly from `t_min` to steady-state climatic equilibrium `ceiling(t_out)` (`ceiling()` unchanged).
+    - `50%` → `100%` demand adds a bounded, stateless recovery boost up to `min(t_max, ceiling(t_out) + boost_headroom)` (`+10 °C` radiators, `+8 °C` fancoil, `+5 °C` underfloor).
+  - Preserved strict linear mapping (`t_min .. t_max`) when `weather_curve == 0.0` or when no outdoor temperature sensor is available.
+  - Preserved physical safety limits: dedicated underfloor and mixed underfloor plants without a mixing valve stay strictly clamped to `t_max <= 40.0 °C` and `boost_headroom <= 5.0 °C`.
+- **Tests & Validation (`tests/test_flow_curve_emitters.py`, `tests/test_phase8_9_10_features.py`)**:
+  - Updated unit tests covering equilibrium pivot, recovery boost headroom, monotonicity, linear fallback, low-temperature condensing recovery, and mixed-UFH safety caps (**642 passing tests** on `master`).
+
 ## [6.1.7] - 2026-12-29
 ### Bugfix Release: Fix Weekly Scheduler Away / Sleep Self-Lock
 
