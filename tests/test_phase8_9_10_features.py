@@ -196,7 +196,8 @@ async def test_opentherm_dynamic_weather_curve():
         blocking=False,
     )
 
-    # 2. With weather_curve = 1.0 and outdoor_temp = 12.0°C, FlowCurve dynamically modulates ceiling
+    # 2. With weather_curve = 1.0 and outdoor_temp = 12.0°C, FlowCurve hits climatic equilibrium at 50%
+    # and adds bounded recovery boost (+10°C -> 52.9°C, still 22.1°C below 75°C) at 100%
     hass.services.async_call.reset_mock()
     states_map["weather.home"] = State("weather.home", "sunny", {"temperature": 12.0})
     settings["weather_curve"] = 1.0
@@ -204,13 +205,23 @@ async def test_opentherm_dynamic_weather_curve():
     hass.services.async_call.assert_any_call(
         "climate",
         "set_temperature",
+        {"entity_id": "climate.ot_boiler", "temperature": 52.9},
+        blocking=False,
+    )
+
+    # 3. At 50% demand with outdoor_temp = 12.0°C, flow reaches climatic equilibrium ceiling(12.0) -> 42.9°C
+    hass.services.async_call.reset_mock()
+    await backend.async_update(demand=50.0, peak_zone="Living", frost_emergency=False)
+    hass.services.async_call.assert_any_call(
+        "climate",
+        "set_temperature",
         {"entity_id": "climate.ot_boiler", "temperature": 42.9},
         blocking=False,
     )
 
-    # 3. At 50% demand with outdoor_temp = 12.0°C, flow is modulated between t_min (35.0) and top (42.8) -> 38.9°C
+    # 4. At 25% demand with outdoor_temp = 12.0°C, flow modulates smoothly below equilibrium -> 38.9°C
     hass.services.async_call.reset_mock()
-    await backend.async_update(demand=50.0, peak_zone="Living", frost_emergency=False)
+    await backend.async_update(demand=25.0, peak_zone="Living", frost_emergency=False)
     hass.services.async_call.assert_any_call(
         "climate",
         "set_temperature",
