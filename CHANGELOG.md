@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.1.9] - 2026-12-31
+### Bugfix Release: Fix Concurrent Master OFF/ON & Mode Race Condition (#28)
+
+- **Serialized Master Operations (`master_controller.py`)**:
+  - Added a per-coordinator `asyncio.Lock` (`_master_op_lock`) serializing `async_apply_master_on()`, `async_apply_master_off()`, and `async_set_master_hvac_mode()` without cancelling in-flight device I/O.
+  - Added a monotonic request token (`_master_op_seq`, incremented before acquiring the lock) so superseded sequences exit immediately before advancing to another zone, before applying a target setpoint (`_async_apply_zone_target`), and before invoking `boiler_backend.async_emergency_off()` / `heat_pump_backend.async_emergency_off()`. Intermediate queued toggles are skipped completely.
+  - Added a dedicated monotonic mode token (`_master_mode_seq`) for `async_set_master_hvac_mode()` (`heat ↔ cool`) so rapid mode switches converge to the latest choice without aborting an in-flight `Master OFF` when the system is off.
+  - Preserved `bypass` zone handling and active anti-frost protection (keeping central generators available when a zone is in frost emergency).
+- **Regression Tests (`tests/test_master_controller_race_fix.py`)**:
+  - Added 7 async regression tests covering exact Issue `#28` repro (`OFF → ON`), reverse (`ON → OFF`), repeated toggles (`OFF → ON → OFF`), `OFF` superseded on the last zone, `bypass` & frost emergency, mode change while `OFF`, and rapid `COOL → HEAT` (**649 passing tests** on `master`).
+
 ## [6.1.8] - 2026-12-30
 ### Improvement Release: Room-Compensated `FlowCurve` & Bounded Recovery Boost (#27)
 
